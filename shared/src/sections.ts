@@ -1,0 +1,692 @@
+// Definição de todos os módulos (cadastros) da propriedade.
+// Usada pelo frontend (formulários/tabelas) e pela API (validação).
+
+export type FieldType =
+  | 'text'
+  | 'number'
+  | 'positive'
+  | 'integer'
+  | 'year'
+  | 'date'
+  | 'select'
+  | 'textarea'
+  | 'photo'
+  | 'safra'
+  | 'area' // referência a um talhão (id)
+  | 'animal' // referência a um animal/lote do rebanho (id)
+  | 'machine'; // referência a uma máquina (id)
+
+export interface Field {
+  name: string;
+  label: string;
+  type: FieldType;
+  required?: boolean;
+  options?: string[];
+  /** Calculado automaticamente; não aparece no formulário. */
+  computed?: boolean;
+  /** Campos mostrados apenas quando a condição é verdadeira. */
+  showIf?: (r: Rec) => boolean;
+  hint?: string;
+}
+
+export type Rec = Record<string, string> & { id?: string };
+
+export type SectorKey =
+  | 'agricultura'
+  | 'pecuaria'
+  | 'forragens'
+  | 'maquinas'
+  | 'financeiro'
+  | 'estoque'
+  | 'clima';
+
+export type GroupKey = 'gestao' | 'agricultura' | 'pecuaria' | 'administracao';
+
+export interface Section {
+  key: string;
+  title: string;
+  desc: string;
+  group: GroupKey;
+  sector: SectorKey;
+  fields: Field[];
+  /** Campo exibido como título do registro em listas e referências. */
+  labelField: string;
+  /** Colunas exibidas na tabela (por padrão, as 6 primeiras). */
+  columns?: string[];
+}
+
+const f = (
+  name: string,
+  label: string,
+  type: FieldType = 'text',
+  required = false,
+  options?: string[],
+  extra: Partial<Field> = {},
+): Field => ({ name, label, type, required, options, ...extra });
+
+export const UNIDADES_BASE = ['kg', 'L', 'dose', 'un', 'h', 'sc', 't'];
+
+export const CATEGORIAS_INSUMO = [
+  'Sementes',
+  'Fertilizantes',
+  'Biológicos',
+  'Herbicidas',
+  'Fungicidas',
+  'Inseticidas',
+  'Adjuvantes',
+  'Corretivos',
+  'Combustível',
+  'Serviços',
+  'Arrendamento',
+  'Mão de obra',
+  'Frete',
+  'Secagem',
+  'Armazenagem',
+  'Outros',
+];
+
+export const CATEGORIAS_FINANCEIRO = [
+  'Venda de grãos',
+  'Venda de animais',
+  'Venda de leite',
+  'Sementes',
+  'Fertilizantes',
+  'Defensivos',
+  'Alimentação animal',
+  'Medicamentos',
+  'Combustível',
+  'Máquinas / manutenção',
+  'Mão de obra',
+  'Arrendamento',
+  'Financiamento',
+  'Energia',
+  'Impostos',
+  'Outros',
+];
+
+export const FASES_CUSTO = [
+  'Cobertura pré-plantio',
+  'Dessecação pré-plantio',
+  'Correção do solo',
+  'Plantio',
+  'Vegetativo',
+  'Reprodutivo',
+  'Colheita',
+  'Pós-colheita',
+  'Custos indiretos',
+];
+
+export const ORIGENS_REBANHO = ['Própria propriedade', 'De fora da propriedade'];
+
+const isMilho = (r: Rec) => /milho/i.test(r.cultura ?? '');
+const isCobertura = (r: Rec) => r.tipo === 'Adubação de cobertura';
+
+const list: Section[] = [
+  // ---------------- Agricultura ----------------
+  {
+    key: 'areas',
+    title: 'Talhões',
+    desc: 'Cadastre as áreas de produção e pastagens. Importe o contorno do Google Earth (KML) para ver no mapa.',
+    group: 'agricultura',
+    sector: 'agricultura',
+    labelField: 'nome',
+    fields: [
+      f('nome', 'Nome do talhão', 'text', true),
+      f('area', 'Área (ha)', 'positive', true),
+      f('posse', 'Tipo de posse', 'select', false, ['Própria', 'Arrendada', 'Outra']),
+      f('uso', 'Uso atual', 'select', false, ['Lavoura', 'Pastagem', 'Reserva', 'Outro']),
+      f('obs', 'Observações', 'textarea'),
+      f('geo', 'Contorno (GeoJSON)', 'text', false, undefined, { computed: true }),
+    ],
+    columns: ['nome', 'area', 'posse', 'uso'],
+  },
+  {
+    key: 'plantios',
+    title: 'Plantios',
+    desc: 'Registre as semeaduras por safra e talhão. Dose de semente e adubo são calculadas a partir da população e das sacas.',
+    group: 'agricultura',
+    sector: 'agricultura',
+    labelField: 'cultura',
+    fields: [
+      f('data', 'Data de plantio', 'date', true),
+      f('safra', 'Safra', 'safra', true),
+      f('talhao', 'Talhão', 'area', true),
+      f('cultura', 'Cultura', 'text', true),
+      f('cultivar', 'Cultivar / híbrido'),
+      f('area', 'Área semeada (ha)', 'positive', true),
+      f('sementesMetro', 'Sementes por metro', 'number'),
+      f('espacamento', 'Espaçamento (cm)', 'positive'),
+      f('pms', 'PMS (g)', 'positive', false, undefined, { showIf: (r) => !isMilho(r) }),
+      f('sementesSaca', 'Sementes por saca (milho)', 'positive', false, undefined, { showIf: isMilho, hint: 'Padrão: 60.000' }),
+      f('precoSemente', 'Preço da semente (R$ por kg ou saca)', 'number'),
+      f('fertilizante', 'Fertilizante de base (ex.: 10-20-20)'),
+      f('sacas', 'Adubo (sacas/ha)', 'number'),
+      f('pesoSaca', 'Peso da saca (kg)', 'positive', false, undefined, { hint: 'Padrão: 50' }),
+      f('precoAdubo', 'Preço do adubo (R$/saca)', 'number'),
+      f('n', 'N (%)', 'number'),
+      f('p', 'P₂O₅ (%)', 'number'),
+      f('k', 'K₂O (%)', 'number'),
+      f('s', 'S (%)', 'number'),
+      f('semente', 'Sementes (kg/ha ou sc/ha)', 'number', false, undefined, { computed: true }),
+      f('adubo', 'Adubo de base (kg/ha)', 'number', false, undefined, { computed: true }),
+      f('obs', 'Observações', 'textarea'),
+    ],
+    columns: ['data', 'safra', 'talhao', 'cultura', 'cultivar', 'area'],
+  },
+  {
+    key: 'aplicacoes',
+    title: 'Aplicações',
+    desc: 'Histórico de operações agrícolas e insumos. O custo é calculado por preço × dose × área.',
+    group: 'agricultura',
+    sector: 'agricultura',
+    labelField: 'produto',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('safra', 'Safra', 'safra'),
+      f('talhao', 'Talhão', 'area', true),
+      f('tipo', 'Operação', 'select', true, [
+        'Herbicida',
+        'Fungicida',
+        'Inseticida',
+        'Adubação',
+        'Adubação de cobertura',
+        'Adubação foliar',
+        'Correção do solo',
+        'Outro',
+      ]),
+      f('produto', 'Produto / insumo', 'text', true),
+      f('cultura', 'Cultura beneficiada'),
+      f('estadio', 'Estádio da cultura'),
+      f('abrangencia', 'Abrangência', 'select', false, ['Total', 'Parcial'], { hint: 'Total usa a área do talhão' }),
+      f('area', 'Área tratada (ha)', 'number'),
+      f('doseNum', 'Dose por ha', 'number', false, undefined, { showIf: (r) => !isCobertura(r) }),
+      f('unidade', 'Unidade', 'select', false, ['L', 'mL', 'kg', 'g'], { showIf: (r) => !isCobertura(r) }),
+      f('sacasCob', 'Adubo (sacas/ha)', 'number', false, undefined, { showIf: isCobertura }),
+      f('pesoCob', 'Peso da saca de adubo (kg)', 'positive', false, undefined, { showIf: isCobertura }),
+      f('preco', 'Preço por unidade da dose (R$)', 'number'),
+      f('calda', 'Calda (L/ha)', 'number'),
+      f('tanque', 'Capacidade do tanque (L)', 'positive'),
+      f('operador', 'Operador'),
+      f('maquina', 'Máquina', 'machine'),
+      f('temperatura', 'Temperatura (°C)', 'number'),
+      f('umidadeAr', 'Umidade relativa (%)', 'number'),
+      f('vento', 'Vento (km/h)', 'number'),
+      f('n', 'N (%)', 'number', false, undefined, { showIf: isCobertura }),
+      f('p', 'P₂O₅ (%)', 'number', false, undefined, { showIf: isCobertura }),
+      f('k', 'K₂O (%)', 'number', false, undefined, { showIf: isCobertura }),
+      f('s', 'S (%)', 'number', false, undefined, { showIf: isCobertura }),
+      f('custo', 'Custo total (R$)', 'number', false, undefined, { computed: true }),
+      f('obs', 'Observações', 'textarea'),
+    ],
+    columns: ['data', 'talhao', 'tipo', 'produto', 'area', 'custo'],
+  },
+  {
+    key: 'precos',
+    title: 'Preços e cotações',
+    desc: 'Cadastre cada compra ou cotação. Quantidade e dose devem usar a mesma unidade base (ex.: tonelada de adubo = 1000 kg).',
+    group: 'agricultura',
+    sector: 'agricultura',
+    labelField: 'produto',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('safra', 'Safra', 'safra'),
+      f('tipo', 'Tipo de registro', 'select', false, ['Compra', 'Cotação']),
+      f('produto', 'Produto / cultivar / formulação', 'text', true),
+      f('categoria', 'Categoria', 'select', true, CATEGORIAS_INSUMO),
+      f('fornecedor', 'Fornecedor'),
+      f('unidade', 'Unidade base', 'select', true, UNIDADES_BASE),
+      f('quantidade', 'Quantidade na embalagem ou compra', 'positive', true),
+      f('valor', 'Preço total (R$)', 'number', true),
+      f('obs', 'Lote / nota / condições', 'textarea'),
+    ],
+    columns: ['data', 'tipo', 'produto', 'fornecedor', 'quantidade', 'valor'],
+  },
+  {
+    key: 'custos',
+    title: 'Custos detalhados',
+    desc: 'Cada insumo ou serviço consumido, atribuído à cultura principal beneficiada. Plantios e aplicações com preço já geram custos automáticos.',
+    group: 'agricultura',
+    sector: 'agricultura',
+    labelField: 'produto',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('safra', 'Safra', 'safra', true),
+      f('talhao', 'Talhão', 'area', true),
+      f('cultura', 'Cultura principal beneficiada', 'text', true),
+      f('fase', 'Etapa', 'select', true, FASES_CUSTO),
+      f('categoria', 'Categoria', 'select', true, CATEGORIAS_INSUMO),
+      f('produto', 'Produto / serviço', 'text', true),
+      f('unidade', 'Unidade base', 'select', true, UNIDADES_BASE),
+      f('dose', 'Quantidade por hectare', 'positive', true),
+      f('area', 'Área atendida (ha)', 'positive', true),
+      f('preco', 'Preço por unidade base (R$)', 'number', true),
+      f('obs', 'Observações', 'textarea'),
+    ],
+    columns: ['data', 'talhao', 'cultura', 'fase', 'produto', 'area'],
+  },
+  {
+    key: 'colheitas',
+    title: 'Colheitas',
+    desc: 'Registre cada carga conforme o romaneio. Informe os descontos reais em kg e os teores medidos em %.',
+    group: 'agricultura',
+    sector: 'agricultura',
+    labelField: 'cultura',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('safra', 'Safra', 'safra', true),
+      f('talhao', 'Talhão', 'area', true),
+      f('cultura', 'Cultura', 'text', true),
+      f('area', 'Área colhida (ha)', 'positive', true),
+      f('nota', 'Nota fiscal / romaneio'),
+      f('bruto', 'Peso bruto (kg)', 'number'),
+      f('umidade', 'Umidade (%)', 'number'),
+      f('umidadeKg', 'Desconto por umidade (kg)', 'number'),
+      f('impureza', 'Impureza (%)', 'number'),
+      f('impurezaKg', 'Desconto por impureza (kg)', 'number'),
+      f('kg', 'Produção líquida (kg)', 'number', true),
+      f('placa', 'Placa'),
+      f('destino', 'Destino'),
+      f('obs', 'Observações', 'textarea'),
+    ],
+    columns: ['data', 'talhao', 'cultura', 'area', 'nota', 'kg'],
+  },
+  {
+    key: 'graos',
+    title: 'Comercialização de grãos',
+    desc: 'Controle contratos e entregas. Registre os recebimentos no financeiro.',
+    group: 'agricultura',
+    sector: 'agricultura',
+    labelField: 'cultura',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('safra', 'Safra', 'safra', true),
+      f('cultura', 'Cultura', 'text', true),
+      f('comprador', 'Comprador / armazém'),
+      f('kg', 'Quantidade (kg)', 'positive', true),
+      f('preco', 'Preço por saca de 60 kg (R$)', 'number'),
+      f('status', 'Situação', 'select', true, ['Armazenado', 'Contratado', 'Entregue']),
+      f('obs', 'Observações', 'textarea'),
+    ],
+    columns: ['data', 'cultura', 'comprador', 'kg', 'preco', 'status'],
+  },
+  {
+    key: 'clima',
+    title: 'Chuvas',
+    desc: 'Registre a chuva medida no pluviômetro por data e local.',
+    group: 'agricultura',
+    sector: 'clima',
+    labelField: 'local',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('local', 'Local / pluviômetro', 'text', true),
+      f('mm', 'Precipitação (mm)', 'number', true),
+      f('obs', 'Observações', 'textarea'),
+    ],
+  },
+
+  // ---------------- Pecuária ----------------
+  {
+    key: 'rebanho',
+    title: 'Rebanho',
+    desc: 'Cadastre o brinco e o lote em campos separados. A identificação deve ser única; evite contar o mesmo animal duas vezes.',
+    group: 'pecuaria',
+    sector: 'pecuaria',
+    labelField: 'idAnimal',
+    fields: [
+      f('idAnimal', 'Brinco / identificação', 'text', true),
+      f('lote', 'Lote'),
+      f('especie', 'Espécie', 'select', true, ['Bovinos', 'Ovinos', 'Suínos', 'Equinos', 'Caprinos', 'Outro']),
+      f('raca', 'Raça'),
+      f('nascimento', 'Nascimento', 'date'),
+      f('sexo', 'Sexo', 'select', false, ['Macho', 'Fêmea', 'Misto']),
+      f('quantidade', 'Quantidade de animais', 'integer', true, undefined, { hint: '1 para animal individual' }),
+      f('pesoInicial', 'Peso de entrada (kg por animal)', 'number'),
+      f('peso', 'Peso atual (kg por animal)', 'number'),
+      f('situacao', 'Situação', 'select', true, ['Ativo', 'Vendido', 'Óbito', 'Transferido']),
+      f('finalidade', 'Finalidade', 'select', false, ['Matriz', 'Reprodutor', 'Cria', 'Recria', 'Engorda']),
+      f('chegada', 'Data de chegada', 'date'),
+      f('origem', 'Origem', 'select', false, ORIGENS_REBANHO),
+      f('compra', 'Valor total de compra (R$)', 'number'),
+      f('venda', 'Valor total de venda (R$)', 'number'),
+      f('pesoFinal', 'Peso de saída (kg por animal)', 'number'),
+      f('saida', 'Data de saída', 'date'),
+      f('outros', 'Outros custos (R$ total)', 'number'),
+      f('mae', 'Mãe', 'animal', false, undefined, { computed: true }),
+      f('pai', 'Pai', 'animal', false, undefined, { computed: true }),
+      f('obs', 'Observações', 'textarea'),
+    ],
+    columns: ['idAnimal', 'lote', 'especie', 'sexo', 'quantidade', 'situacao'],
+  },
+  {
+    key: 'pesagens',
+    title: 'Pesagens',
+    desc: 'Histórico de peso individual ou médio do lote. Ao salvar, o peso atual do animal é atualizado.',
+    group: 'pecuaria',
+    sector: 'pecuaria',
+    labelField: 'animal',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('animal', 'Animal / lote', 'animal', true),
+      f('peso', 'Peso (kg)', 'positive', true),
+      f('frequencia', 'Frequência (dias)', 'integer', false, undefined, { hint: '7, 15, 30… preenche a próxima pesagem' }),
+      f('proximo', 'Próxima pesagem', 'date'),
+    ],
+  },
+  {
+    key: 'crias',
+    title: 'Reprodução e crias',
+    desc: 'Cada cria viva é cadastrada automaticamente no rebanho. Use o mesmo identificador de parto para gêmeos.',
+    group: 'pecuaria',
+    sector: 'pecuaria',
+    labelField: 'cria',
+    fields: [
+      f('data', 'Nascimento', 'date', true),
+      f('mae', 'Matriz', 'animal', true),
+      f('pai', 'Reprodutor', 'animal'),
+      f('paiExterno', 'Pai externo / sêmen'),
+      f('cria', 'Identificação da cria', 'text', true),
+      f('parto', 'Identificador do parto'),
+      f('tipoParto', 'Tipo de parto', 'select', false, ['Normal', 'Assistido', 'Cesariana']),
+      f('sexo', 'Sexo', 'select', false, ['Macho', 'Fêmea']),
+      f('raca', 'Raça'),
+      f('peso', 'Peso ao nascer (kg)', 'number'),
+      f('condicao', 'Condição', 'select', true, ['Viva', 'Natimorta', 'Óbito']),
+      f('dataDesmame', 'Data do desmame', 'date'),
+      f('desmame', 'Peso ao desmame (kg)', 'number'),
+    ],
+    columns: ['data', 'mae', 'cria', 'sexo', 'peso', 'condicao'],
+  },
+  {
+    key: 'manejos',
+    title: 'Manejo animal',
+    desc: 'Vacinações, vermifugações, reprodução, tratamentos e outros manejos.',
+    group: 'pecuaria',
+    sector: 'pecuaria',
+    labelField: 'tipo',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('animal', 'Animal / lote', 'animal', true),
+      f('tipo', 'Tipo de manejo', 'select', true, [
+        'Vacinação',
+        'Vermifugação',
+        'Pesagem',
+        'Inseminação / cobertura',
+        'Diagnóstico de gestação',
+        'Parto',
+        'Alimentação',
+        'Tratamento',
+        'Banho',
+        'Modificador orgânico',
+        'Tratamento de miíase',
+        'Outro',
+      ]),
+      f('descricao', 'Descrição'),
+      f('alvo', 'Doença / parasita alvo'),
+      f('produto', 'Produto'),
+      f('loteProduto', 'Lote do produto'),
+      f('validade', 'Validade', 'date'),
+      f('quantidade', 'Quantidade utilizada', 'number'),
+      f('unidade', 'Unidade', 'select', false, ['mL', 'L', 'g', 'kg', 'dose', 'un']),
+      f('volumeFrasco', 'Quantidade na embalagem (mesma unidade)', 'positive'),
+      f('precoFrasco', 'Preço da embalagem (R$)', 'number'),
+      f('preco', 'Preço por unidade (R$)', 'number'),
+      f('custo', 'Custo total (R$)', 'number'),
+      f('carencia', 'Carência'),
+      f('responsavel', 'Responsável'),
+      f('proximo', 'Próximo manejo previsto', 'date'),
+      f('foto', 'Foto do produto', 'photo'),
+      f('obs', 'Observações', 'textarea'),
+    ],
+    columns: ['data', 'animal', 'tipo', 'produto', 'proximo', 'custo'],
+  },
+  {
+    key: 'forragens',
+    title: 'Forragens',
+    desc: 'Produção ou compra de alimentos. Informe custos totais, não por hectare.',
+    group: 'pecuaria',
+    sector: 'forragens',
+    labelField: 'produto',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('safra', 'Safra', 'safra'),
+      f('produto', 'Alimento', 'text', true),
+      f('origem', 'Origem', 'select', true, ['Produção própria', 'Compra']),
+      f('area', 'Área (ha)', 'number'),
+      f('sementes', 'Sementes (R$)', 'number'),
+      f('adubo', 'Adubação (R$)', 'number'),
+      f('defensivos', 'Defensivos (R$)', 'number'),
+      f('maquinas', 'Máquinas (R$)', 'number'),
+      f('colheita', 'Colheita (R$)', 'number'),
+      f('armazenagem', 'Armazenagem (R$)', 'number'),
+      f('compra', 'Compra / outros (R$)', 'number'),
+      f('kg', 'Quantidade produzida/comprada (kg)', 'positive', true),
+      f('ms', 'Matéria seca (%)', 'number'),
+    ],
+    columns: ['data', 'produto', 'origem', 'area', 'kg', 'ms'],
+  },
+  {
+    key: 'alimentacao',
+    title: 'Consumo de alimentos',
+    desc: 'Registre o consumo total do animal ou lote no período.',
+    group: 'pecuaria',
+    sector: 'forragens',
+    labelField: 'produto',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('animal', 'Animal / lote', 'animal', true),
+      f('produto', 'Alimento (silagem, feno, ração…)', 'text', true),
+      f('kg', 'Quantidade total (kg)', 'positive', true),
+      f('preco', 'Custo por kg (R$)', 'number', true),
+      f('dias', 'Dias de fornecimento', 'positive'),
+    ],
+  },
+
+  // ---------------- Administração ----------------
+  {
+    key: 'financeiro',
+    title: 'Financeiro',
+    desc: 'Valores realizados e contas a pagar ou receber. Realizado exige data de pagamento; pendente exige vencimento.',
+    group: 'administracao',
+    sector: 'financeiro',
+    labelField: 'descricao',
+    fields: [
+      f('tipo', 'Tipo', 'select', true, ['Receita', 'Despesa']),
+      f('status', 'Situação', 'select', true, ['Realizado', 'Pendente']),
+      f('data', 'Data de pagamento / recebimento', 'date'),
+      f('vencimento', 'Vencimento', 'date'),
+      f('atividade', 'Atividade', 'select', true, ['Agricultura', 'Pecuária', 'Geral']),
+      f('categoria', 'Categoria', 'select', true, CATEGORIAS_FINANCEIRO),
+      f('descricao', 'Descrição', 'text', true),
+      f('valor', 'Valor (R$)', 'positive', true),
+      f('safra', 'Safra (opcional)', 'safra'),
+      f('talhao', 'Talhão (opcional)', 'area'),
+      f('cultura', 'Cultura (opcional)'),
+      f('obs', 'Observações', 'textarea'),
+    ],
+    columns: ['data', 'vencimento', 'tipo', 'categoria', 'descricao', 'valor', 'status'],
+  },
+  {
+    key: 'estoque',
+    title: 'Estoque',
+    desc: 'Posição atual dos insumos. Atualize a quantidade após as movimentações.',
+    group: 'administracao',
+    sector: 'estoque',
+    labelField: 'produto',
+    fields: [
+      f('produto', 'Produto', 'text', true),
+      f('categoria', 'Categoria', 'select', true, [
+        'Sementes',
+        'Fertilizantes',
+        'Defensivos',
+        'Ração',
+        'Medicamentos',
+        'Combustível',
+        'Grãos',
+        'Outros',
+      ]),
+      f('quantidade', 'Quantidade disponível', 'number', true),
+      f('unidade', 'Unidade', 'select', true, ['kg', 'L', 't', 'sc', 'un', 'dose']),
+      f('minimo', 'Estoque mínimo', 'number'),
+      f('validade', 'Validade', 'date'),
+      f('obs', 'Observações', 'textarea'),
+    ],
+  },
+  {
+    key: 'maquinas',
+    title: 'Máquinas',
+    desc: 'Frota de tratores, colheitadeiras, veículos e implementos.',
+    group: 'administracao',
+    sector: 'maquinas',
+    labelField: 'nome',
+    fields: [
+      f('nome', 'Identificação', 'text', true),
+      f('tipo', 'Tipo', 'select', true, ['Trator', 'Colheitadeira', 'Pulverizador', 'Plantadeira', 'Veículo', 'Implemento', 'Outro']),
+      f('modelo', 'Marca / modelo'),
+      f('ano', 'Ano', 'year'),
+      f('horimetro', 'Horímetro atual (h)', 'number'),
+      f('obs', 'Observações', 'textarea'),
+    ],
+  },
+  {
+    key: 'diesel',
+    title: 'Diesel',
+    desc: 'Compras de combustível por posto e safra. O consumo vai em Abastecimentos.',
+    group: 'administracao',
+    sector: 'maquinas',
+    labelField: 'posto',
+    fields: [
+      f('data', 'Data de compra', 'date', true),
+      f('safra', 'Safra', 'safra', true),
+      f('posto', 'Posto / fornecedor', 'text', true),
+      f('tipo', 'Tipo', 'select', true, ['S10', 'S500', 'Outro']),
+      f('nota', 'Nota fiscal'),
+      f('litros', 'Litros', 'positive', true),
+      f('preco', 'Preço por litro (R$)', 'number', true),
+    ],
+  },
+  {
+    key: 'abastecimentos',
+    title: 'Abastecimentos',
+    desc: 'Consumo de diesel por máquina e safra.',
+    group: 'administracao',
+    sector: 'maquinas',
+    labelField: 'maquina',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('safra', 'Safra', 'safra', true),
+      f('maquina', 'Máquina', 'machine', true),
+      f('tipo', 'Tipo', 'select', true, ['S10', 'S500', 'Outro']),
+      f('talhao', 'Talhão', 'area'),
+      f('operacao', 'Operação'),
+      f('litros', 'Litros', 'positive', true),
+      f('horimetro', 'Horímetro', 'number'),
+    ],
+  },
+  {
+    key: 'manutencoes',
+    title: 'Manutenções',
+    desc: 'Serviços e revisões da frota. Registre os pagamentos separadamente no financeiro.',
+    group: 'administracao',
+    sector: 'maquinas',
+    labelField: 'tipo',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('maquina', 'Máquina', 'machine', true),
+      f('tipo', 'Tipo', 'select', true, ['Revisão', 'Reparo', 'Abastecimento', 'Troca de óleo', 'Outro']),
+      f('horimetro', 'Horímetro (h)', 'number'),
+      f('litros', 'Combustível (L)', 'number'),
+      f('custo', 'Custo (R$)', 'number'),
+      f('proximo', 'Próxima revisão', 'date'),
+      f('obs', 'Descrição', 'textarea'),
+    ],
+  },
+  {
+    key: 'operacoes',
+    title: 'Horas de máquinas',
+    desc: 'Trabalho por máquina e talhão.',
+    group: 'administracao',
+    sector: 'maquinas',
+    labelField: 'maquina',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('maquina', 'Máquina', 'machine', true),
+      f('talhao', 'Talhão', 'area'),
+      f('safra', 'Safra', 'safra'),
+      f('horas', 'Horas trabalhadas', 'positive', true),
+      f('litros', 'Combustível (L)', 'number'),
+      f('obs', 'Atividade', 'textarea'),
+    ],
+  },
+  {
+    key: 'contratos',
+    title: 'Contratos',
+    desc: 'Arrendamentos e financiamentos. As parcelas devem ser lançadas no financeiro.',
+    group: 'administracao',
+    sector: 'financeiro',
+    labelField: 'nome',
+    fields: [
+      f('nome', 'Contrato / credor', 'text', true),
+      f('tipo', 'Tipo', 'select', true, ['Arrendamento', 'Financiamento', 'Empréstimo']),
+      f('data', 'Início', 'date'),
+      f('vencimento', 'Vencimento', 'date'),
+      f('valor', 'Valor contratado (R$)', 'number'),
+      f('saldo', 'Saldo devedor (R$)', 'number'),
+      f('obs', 'Condições / parcelas', 'textarea'),
+    ],
+  },
+  {
+    key: 'patrimonio',
+    title: 'Patrimônio',
+    desc: 'Inventário de bens e dívidas pelo valor atual informado.',
+    group: 'administracao',
+    sector: 'financeiro',
+    labelField: 'nome',
+    fields: [
+      f('nome', 'Identificação', 'text', true),
+      f('tipo', 'Tipo', 'select', true, ['Bem', 'Dívida']),
+      f('categoria', 'Categoria'),
+      f('valor', 'Valor atual (R$)', 'number', true),
+      f('data', 'Data da avaliação', 'date'),
+      f('obs', 'Observações', 'textarea'),
+    ],
+  },
+  {
+    key: 'tarefas',
+    title: 'Agenda',
+    desc: 'Planeje atividades da propriedade e acompanhe os compromissos.',
+    group: 'administracao',
+    sector: 'clima',
+    labelField: 'descricao',
+    fields: [
+      f('data', 'Data prevista', 'date', true),
+      f('atividade', 'Atividade', 'select', true, ['Agricultura', 'Pecuária', 'Financeiro', 'Máquinas', 'Geral']),
+      f('descricao', 'Descrição', 'text', true),
+      f('status', 'Situação', 'select', true, ['Pendente', 'Concluída']),
+      f('obs', 'Observações', 'textarea'),
+    ],
+  },
+];
+
+export const SECTIONS: Record<string, Section> = Object.fromEntries(list.map((s) => [s.key, s]));
+export const SECTION_KEYS = list.map((s) => s.key);
+
+export const SECTORS: Record<SectorKey, { title: string; color: string }> = {
+  agricultura: { title: 'Agricultura', color: '#2E6A48' },
+  pecuaria: { title: 'Pecuária', color: '#7A5538' },
+  forragens: { title: 'Alimentação e forragens', color: '#647F35' },
+  maquinas: { title: 'Máquinas e diesel', color: '#8A6726' },
+  financeiro: { title: 'Financeiro', color: '#2F6378' },
+  estoque: { title: 'Estoque e compras', color: '#5F6283' },
+  clima: { title: 'Clima e agenda', color: '#3A76A0' },
+};
+
+/** Campos de referência entre módulos: tipo do campo → seção referenciada. */
+export const REF_TARGET: Partial<Record<FieldType, string>> = {
+  area: 'areas',
+  animal: 'rebanho',
+  machine: 'maquinas',
+};
+
+export function hasField(section: string, name: string) {
+  return SECTIONS[section]?.fields.some((x) => x.name === name) ?? false;
+}

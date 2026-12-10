@@ -1,0 +1,24 @@
+{
+  "name": "gestao-agropecuaria",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Gestão Agropecuária — React + Node.js",
+  "type": "module",
+  "workspaces": [
+    "shared",
+    "api",
+    "web"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c green,cyan \"npm run dev -w api\" \"npm run dev -w web\"",
+    "build": "npm run build -w web",
+    "start": "npm run start -w api",
+    "test": "npm test -w shared",
+    "typecheck": "tsc -p shared && tsc -p api && tsc -p web"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

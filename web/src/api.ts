@@ -1,0 +1,60 @@
+import type { Rec } from '@agro/shared';
+
+export interface User {
+  id: string;
+  email: string;
+  nome: string;
+}
+export interface Farm {
+  id: string;
+  nome: string;
+  propriedade: Record<string, any>;
+  safras: string[];
+  safra_ativa: string;
+  logo: string;
+}
+export type Records = Record<string, Rec[]>;
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public fields?: Record<string, string>) {
+    super(message);
+  }
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch('/api' + path, {
+      method,
+      credentials: 'same-origin',
+      headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, 'Sem conexão com o servidor. Verifique se a API está rodando.');
+  }
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, json.error ?? 'Erro inesperado.', json.fields);
+  return json as T;
+}
+
+export const api = {
+  me: () => request<{ user: User; farms: Farm[] }>('GET', '/auth/me'),
+  login: (email: string, senha: string) => request<{ user: User; farms: Farm[] }>('POST', '/auth/login', { email, senha }),
+  register: (d: { email: string; senha: string; nome: string; fazenda: string }) =>
+    request<{ user: User; farms: Farm[] }>('POST', '/auth/register', d),
+  logout: () => request('POST', '/auth/logout'),
+
+  createFarm: (d: Partial<Farm>) => request<Farm>('POST', '/farms', d),
+  updateFarm: (id: string, d: Partial<Farm>) => request<Farm>('PUT', `/farms/${id}`, d),
+  deleteFarm: (id: string) => request('DELETE', `/farms/${id}`),
+
+  records: (farmId: string) => request<Records>('GET', `/farms/${farmId}/records`),
+  create: (farmId: string, section: string, data: Rec) => request<Rec>('POST', `/farms/${farmId}/records/${section}`, data),
+  update: (farmId: string, section: string, id: string, data: Rec) =>
+    request<Rec>('PUT', `/farms/${farmId}/records/${section}/${id}`, data),
+  remove: (farmId: string, section: string, id: string) => request('DELETE', `/farms/${farmId}/records/${section}/${id}`),
+
+  backup: (farmId: string) => request<unknown>('GET', `/farms/${farmId}/backup`),
+  restore: (farmId: string, data: unknown) => request<{ count: number }>('POST', `/farms/${farmId}/restore`, data),
+};

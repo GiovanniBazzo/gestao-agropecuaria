@@ -1,0 +1,117 @@
+// Cria uma conta de demonstração com dados de exemplo.
+// Uso (com a API rodando): npm run seed -w api
+// Login: demo@exemplo.com / demo12345
+const base = process.argv[2] ?? 'http://localhost:3001';
+let cookie = '';
+async function call(method, path, body) {
+  const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', cookie }, body: body && JSON.stringify(body) });
+  const set = res.headers.get('set-cookie');
+  if (set) cookie = set.split(';')[0];
+  const json = await res.json();
+  if (!res.ok) throw new Error(`${method} ${path}: ${json.error} ${JSON.stringify(json.fields ?? '')}`);
+  return json;
+}
+
+const email = 'demo@exemplo.com';
+const senha = 'demo12345';
+let s;
+try {
+  s = await call('POST', '/api/auth/register', { email, senha, nome: 'Produtor Demo', fazenda: 'Fazenda Boa Vista' });
+} catch {
+  s = await call('POST', '/api/auth/login', { email, senha });
+  console.log('Conta demo já existe — entrando e substituindo os dados.');
+}
+const farm = s.farms[0];
+const F = `/api/farms/${farm.id}`;
+await call('POST', `${F}/restore`, { format: 'gestao-agropecuaria-react', farm: { nome: 'Fazenda Boa Vista', safras: ['2024/25', '2025/26'] }, records: {} });
+await call('PUT', F, {
+  nome: 'Fazenda Boa Vista',
+  safras: ['2024/25', '2025/26'],
+  safra_ativa: '2025/26',
+  propriedade: { responsavel: 'Produtor Demo', municipio: 'Passo Fundo / RS', area: '420', app: '18', reserva: '84', culturas: [{ cultura: 'Soja', area: '230' }, { cultura: 'Milho', area: '60' }, { cultura: 'Pastagem', area: '28' }] },
+});
+const add = (section, data) => call('POST', `${F}/records/${section}`, data);
+
+const sq = (x0, y0, dx, dy) => JSON.stringify([[[y0, x0], [y0, x0 + dx], [y0 - dy, x0 + dx + 0.002], [y0 - dy, x0]]]);
+const t1 = await add('areas', { nome: 'Coxilha', area: '120', posse: 'Própria', uso: 'Lavoura', geo: sq(-52.62, -28.12, 0.012, 0.009) });
+const t2 = await add('areas', { nome: 'Sanga Funda', area: '110', posse: 'Arrendada', uso: 'Lavoura', geo: sq(-52.605, -28.122, 0.011, 0.01) });
+const t3 = await add('areas', { nome: 'Várzea', area: '60', posse: 'Própria', uso: 'Lavoura' });
+const t4 = await add('areas', { nome: 'Potreiro do Açude', area: '28', posse: 'Própria', uso: 'Pastagem' });
+
+const trator = await add('maquinas', { nome: 'Trator JD 6110', tipo: 'Trator', modelo: 'John Deere 6110J', ano: '2019', horimetro: '5320' });
+const colhe = await add('maquinas', { nome: 'Colheitadeira S550', tipo: 'Colheitadeira', modelo: 'John Deere S550', ano: '2016', horimetro: '3100' });
+await add('maquinas', { nome: 'Pulverizador 3000', tipo: 'Pulverizador', modelo: 'Jacto Uniport 3030', ano: '2020' });
+
+for (const [safra, ano, sc] of [['2024/25', 2024, 58], ['2025/26', 2025, 66]]) {
+  for (const [t, cult, area] of [[t1, 'Soja', '120'], [t2, 'Soja', '110'], [t3, 'Milho', '60']]) {
+    const milho = cult === 'Milho';
+    await add('plantios', {
+      data: `${ano}-10-${milho ? '05' : '22'}`, safra, talhao: t.id, cultura: cult, cultivar: milho ? 'P3016' : 'NS 5445', area,
+      sementesMetro: milho ? '3.2' : '13', espacamento: milho ? '50' : '45', pms: milho ? '' : '175', precoSemente: milho ? '1450' : '6.8',
+      fertilizante: milho ? '08-20-20' : '02-20-20', sacas: milho ? '8' : '6', pesoSaca: '50', precoAdubo: '165',
+    });
+    await add('aplicacoes', { data: `${ano}-12-10`, safra, talhao: t.id, tipo: 'Fungicida', produto: 'Fox Xpro', cultura: cult, abrangencia: 'Total', doseNum: '0.5', unidade: 'L', preco: '210', calda: '120', tanque: '3000', maquina: trator.id, operador: 'Joel' });
+    const total = (Number(area) * (milho ? sc * 2.6 : sc)) * 60;
+    for (let i = 0; i < 3; i++) {
+      const kg = Math.round(total / 3);
+      await add('colheitas', { data: `${ano + 1}-0${milho ? 2 : 3}-${10 + i}`, safra, talhao: t.id, cultura: cult, area, nota: `${safra.slice(2, 4)}${t.nome.slice(0, 2)}${i}`, bruto: String(Math.round(kg * 1.06)), umidade: String(14 + i), umidadeKg: String(Math.round(kg * 0.03)), impureza: '1', impurezaKg: String(Math.round(kg * 0.01)), kg: String(kg), destino: 'Cotrijal' });
+    }
+    const receita = (total / 60) * (milho ? 68 : 128);
+    await add('financeiro', { tipo: 'Receita', status: 'Realizado', data: `${ano + 1}-04-15`, atividade: 'Agricultura', categoria: 'Venda de grãos', descricao: `Venda ${cult} ${t.nome}`, valor: String(Math.round(receita)), safra, talhao: t.id, cultura: cult });
+    await add('financeiro', { tipo: 'Despesa', status: 'Realizado', data: `${ano}-09-20`, atividade: 'Agricultura', categoria: 'Fertilizantes', descricao: `Adubo ${t.nome}`, valor: String(Math.round(Number(area) * 990)), safra, talhao: t.id, cultura: cult });
+    await add('financeiro', { tipo: 'Despesa', status: 'Realizado', data: `${ano}-12-12`, atividade: 'Agricultura', categoria: 'Defensivos', descricao: `Defensivos ${t.nome}`, valor: String(Math.round(Number(area) * 1450)), safra, talhao: t.id, cultura: cult });
+  }
+  await add('graos', { data: `${ano + 1}-04-20`, safra, cultura: 'Soja', comprador: 'Cotrijal', kg: '600000', preco: '128', status: ano === 2025 ? 'Contratado' : 'Entregue' });
+  await add('graos', { data: `${ano + 1}-05-02`, safra, cultura: 'Soja', comprador: 'Bunge', kg: '400000', preco: '131', status: 'Armazenado' });
+  await add('diesel', { data: `${ano}-09-01`, safra, posto: 'Posto Rodoviário', tipo: 'S10', nota: `NF${ano}1`, litros: '8000', preco: ano === 2025 ? '6.19' : '5.92' });
+  await add('abastecimentos', { data: `${ano}-10-20`, safra, maquina: trator.id, tipo: 'S10', talhao: t1.id, operacao: 'Plantio', litros: '2100', horimetro: '5100' });
+  await add('abastecimentos', { data: `${ano + 1}-03-10`, safra, maquina: colhe.id, tipo: 'S10', talhao: t2.id, operacao: 'Colheita', litros: '3400' });
+  await add('operacoes', { data: `${ano}-10-21`, safra, maquina: trator.id, talhao: t1.id, horas: '46', litros: '2100', obs: 'Plantio' });
+  await add('operacoes', { data: `${ano + 1}-03-11`, safra, maquina: colhe.id, talhao: t2.id, horas: '62', litros: '3400', obs: 'Colheita' });
+}
+await add('custos', { data: '2025-08-10', safra: '2025/26', talhao: t1.id, cultura: 'Soja', fase: 'Correção do solo', categoria: 'Corretivos', produto: 'Calcário dolomítico', unidade: 't', dose: '2', area: '120', preco: '185' });
+await add('custos', { data: '2025-06-01', safra: '2025/26', talhao: t1.id, cultura: 'Soja', fase: 'Cobertura pré-plantio', categoria: 'Sementes', produto: 'Aveia preta', unidade: 'kg', dose: '60', area: '120', preco: '1.9' });
+await add('precos', { data: '2024-08-01', safra: '2024/25', tipo: 'Compra', produto: '02-20-20', categoria: 'Fertilizantes', fornecedor: 'Cotrijal', unidade: 'kg', quantidade: '36000', valor: '113400' });
+await add('precos', { data: '2025-08-03', safra: '2025/26', tipo: 'Compra', produto: '02-20-20', categoria: 'Fertilizantes', fornecedor: 'Cotrijal', unidade: 'kg', quantidade: '36000', valor: '118800' });
+await add('precos', { data: '2024-09-10', safra: '2024/25', tipo: 'Compra', produto: 'Glifosato 480', categoria: 'Herbicidas', fornecedor: 'Agro Sul', unidade: 'L', quantidade: '400', valor: '9600' });
+await add('precos', { data: '2025-09-02', safra: '2025/26', tipo: 'Compra', produto: 'Glifosato 480', categoria: 'Herbicidas', fornecedor: 'Agro Sul', unidade: 'L', quantidade: '400', valor: '8800' });
+
+for (const [i, mm] of [42, 18, 65, 110, 31, 77, 24, 58, 96, 12, 40, 83].entries())
+  await add('clima', { data: `2025-${String(i + 1).padStart(2, '0')}-15`, local: i % 2 ? 'Sede' : 'Coxilha', mm: String(mm) });
+
+const animais = [];
+for (const [id, sexo, fin, lote, peso] of [
+  ['BR-101', 'Fêmea', 'Matriz', 'Matrizes', '455'],
+  ['BR-102', 'Fêmea', 'Matriz', 'Matrizes', '470'],
+  ['BR-103', 'Fêmea', 'Matriz', 'Matrizes', '440'],
+  ['TR-01', 'Macho', 'Reprodutor', 'Matrizes', '780'],
+  ['NV-201', 'Macho', 'Engorda', 'Novilhos', '310'],
+  ['NV-202', 'Macho', 'Engorda', 'Novilhos', '298'],
+  ['NV-203', 'Macho', 'Engorda', 'Novilhos', '325'],
+]) {
+  animais.push(
+    await add('rebanho', { idAnimal: id, lote, especie: 'Bovinos', raca: 'Angus', sexo, quantidade: '1', pesoInicial: peso, situacao: 'Ativo', finalidade: fin, chegada: '2025-06-01', origem: 'De fora da propriedade', compra: String(Number(peso) * 13) }),
+  );
+}
+for (const a of animais.slice(4))
+  for (const [d, g] of [['2025-08-01', 52], ['2025-10-01', 105], ['2025-12-01', 160]])
+    await add('pesagens', { data: d, animal: a.id, peso: String(Number(a.pesoInicial) + g + Math.round(Math.random() * 15)), frequencia: '60' });
+await add('crias', { data: '2025-09-14', mae: animais[0].id, pai: animais[3].id, cria: 'BZ-301', sexo: 'Fêmea', peso: '34', condicao: 'Viva', tipoParto: 'Normal', raca: 'Angus' });
+for (const a of animais) await add('manejos', { data: '2025-11-05', animal: a.id, tipo: 'Vacinação', produto: 'Aftosa', quantidade: '5', unidade: 'mL', volumeFrasco: '50', precoFrasco: '42', proximo: '2026-05-05', responsavel: 'Joel' });
+await add('manejos', { data: '2025-12-01', animal: animais[4].id, tipo: 'Vermifugação', produto: 'Ivermectina 1%', quantidade: '6', unidade: 'mL', preco: '0.45', proximo: '2026-12-12' });
+await add('forragens', { data: '2025-11-20', safra: '2025/26', produto: 'Silagem de milho', origem: 'Produção própria', area: '8', sementes: '9800', adubo: '7600', defensivos: '2100', maquinas: '6400', colheita: '5200', armazenagem: '3100', kg: '320000', ms: '33' });
+for (const a of animais.slice(4)) await add('alimentacao', { data: '2025-12-01', animal: a.id, produto: 'Silagem de milho', kg: '1500', preco: '0.11', dias: '60' });
+await add('financeiro', { tipo: 'Despesa', status: 'Pendente', vencimento: '2026-12-01', atividade: 'Geral', categoria: 'Arrendamento', descricao: 'Arrendamento Sanga Funda', valor: '96000' });
+await add('financeiro', { tipo: 'Despesa', status: 'Pendente', vencimento: '2026-12-20', atividade: 'Geral', categoria: 'Energia', descricao: 'Conta de energia', valor: '1840' });
+await add('financeiro', { tipo: 'Receita', status: 'Pendente', vencimento: '2027-01-15', atividade: 'Pecuária', categoria: 'Venda de animais', descricao: 'Venda novilhos (2ª parcela)', valor: '38000' });
+await add('estoque', { produto: 'Glifosato 480', categoria: 'Defensivos', quantidade: '60', unidade: 'L', minimo: '100' });
+await add('estoque', { produto: 'Semente soja NS 5445', categoria: 'Sementes', quantidade: '180', unidade: 'sc', minimo: '40' });
+await add('estoque', { produto: 'Vacina aftosa', categoria: 'Medicamentos', quantidade: '2', unidade: 'dose', minimo: '10', validade: '2026-11-30' });
+await add('manutencoes', { data: '2026-06-10', maquina: trator.id, tipo: 'Revisão', horimetro: '5300', custo: '3800', proximo: '2026-12-14', obs: 'Revisão 5.000 h' });
+await add('contratos', { nome: 'Arrendamento Sanga Funda', tipo: 'Arrendamento', data: '2023-07-01', vencimento: '2028-06-30', valor: '480000', saldo: '240000' });
+await add('contratos', { nome: 'Pronaf — colheitadeira', tipo: 'Financiamento', data: '2021-03-01', vencimento: '2029-03-01', valor: '900000', saldo: '410000' });
+await add('patrimonio', { nome: 'Terra própria (310 ha)', tipo: 'Bem', categoria: 'Imóvel', valor: '18600000', data: '2025-12-01' });
+await add('patrimonio', { nome: 'Máquinas e implementos', tipo: 'Bem', categoria: 'Máquinas', valor: '2350000', data: '2025-12-01' });
+await add('tarefas', { data: '2026-12-02', atividade: 'Máquinas', descricao: 'Calibrar pulverizador', status: 'Pendente' });
+await add('tarefas', { data: '2026-12-18', atividade: 'Pecuária', descricao: 'Pesagem dos novilhos', status: 'Pendente' });
+console.log(`Dados de demonstração criados. Entre com ${email} / ${senha}`);

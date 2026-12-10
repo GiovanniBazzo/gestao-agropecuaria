@@ -1,0 +1,384 @@
+import express, { type Request, type Response, type NextFunction } from 'express';
+import cookieParser from 'cookie-parser';
+import bcrypt from 'bcryptjs';
+import {
+  SECTIONS,
+  SECTION_KEYS,
+  REF_TARGET,
+  normalizeRecord,
+  validateRecord,
+  referencesTo,
+  isValidSafra,
+  type Db,
+  type Rec,
+} from '@agro/shared';
+import { store, type Farm, type StoredRecord } from './db.ts';
+import { requireAuth, setSession, clearSession } from './auth.ts';
+
+export const app = express();
+app.use(express.json({ limit: '8mb' }));
+app.use(cookieParser());
+
+class HttpError extends Error {
+  constructor(public status: number, message: string, public details?: unknown) {
+    super(message);
+  }
+}
+const wrap =
+  (fn: (req: Request, res: Response) => unknown) =>
+  (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const out = fn(req, res);
+      if (out instanceof Promise) out.catch(next);
+    } catch (e) {
+      next(e);
+    }
+  };
+
+const publicUser = (u: { id: string; email: string; nome: string }) => ({ id: u.id, email: u.email, nome: u.nome });
+const toClient = (r: StoredRecord): Rec => ({ ...r.data, id: r.id, _v: String(r.version) });
+
+function loadDb(farmId: string): { db: Db; byId: Map<string, StoredRecord> } {
+  const db: Db = Object.fromEntries(SECTION_KEYS.map((k) => [k, []]));
+  const byId = new Map<string, StoredRecord>();
+  for (const r of store.records(farmId)) {
+    byId.set(r.id, r);
+    (db[r.section] ??= []).push({ ...r.data, id: r.id });
+  }
+  return { db, byId };
+}
+
+function getFarm(req: Request): Farm {
+  const farm = store.farm(req.userId!, String(req.params.farmId));
+  if (!farm) throw new HttpError(404, 'Propriedade não encontrada.');
+  return farm;
+}
+function getSection(req: Request) {
+  const section = String(req.params.section);
+  if (!SECTIONS[section]) throw new HttpError(404, 'Módulo desconhecido.');
+  return section;
+}
+
+// ---------------- Auth ----------------
+app.post(
+  '/api/auth/register',
+  wrap(async (req, res) => {
+    const email = String(req.body?.email ?? '').trim().toLowerCase();
+    const senha = String(req.body?.senha ?? '');
+    const nome = String(req.body?.nome ?? '').trim();
+    const fazenda = String(req.body?.fazenda ?? '').trim() || 'Minha propriedade';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, 'Informe um e-mail válido.');
+    if (senha.length < 8) throw new HttpError(400, 'A senha precisa ter pelo menos 8 caracteres.');
+    if (store.userByEmail(email)) throw new HttpError(409, 'Já existe uma conta com esse e-mail. Entre com sua senha.');
+    const user = store.createUser(email, nome, await bcrypt.hash(senha, 10));
+    const year = new Date().getFullYear();
+    const safra = `${year}/${String((year + 1) % 100).padStart(2, '0')}`;
+    store.createFarm(user.id, { nome: fazenda, safras: [safra], safra_ativa: safra });
+    setSession(res, user.id);
+    res.status(201).json({ user: publicUser(user), farms: store.farms(user.id) });
+  }),
+);
+
+app.post(
+  '/api/auth/login',
+  wrap(async (req, res) => {
+    const email = String(req.body?.email ?? '').trim().toLowerCase();
+    const user = store.userByEmail(email);
+    if (!user || !(await bcrypt.compare(String(req.body?.senha ?? ''), user.password_hash)))
+      throw new HttpError(401, 'E-mail ou senha incorretos.');
+    setSession(res, user.id);
+    res.json({ user: publicUser(user), farms: store.farms(user.id) });
+  }),
+);
+
+app.post('/api/auth/logout', (_req, res) => {
+  clearSession(res);
+  res.json({ ok: true });
+});
+
+app.use('/api', requireAuth);
+
+app.get(
+  '/api/auth/me',
+  wrap((req, res) => {
+    const user = store.userById(req.userId!);
+    if (!user) {
+      clearSession(res);
+      throw new HttpError(401, 'Conta não encontrada.');
+    }
+    res.json({ user: publicUser(user), farms: store.farms(user.id) });
+  }),
+);
+
+// ---------------- Propriedades ----------------
+function farmInput(body: Record<string, unknown>): Partial<Farm> {
+  const out: Partial<Farm> = {};
+  if (body.nome !== undefined) {
+    const nome = String(body.nome).trim();
+    if (!nome) throw new HttpError(400, 'Informe o nome da propriedade.', { nome: 'Preencha este campo.' });
+    out.nome = nome;
+  }
+  if (body.propriedade && typeof body.propriedade === 'object') out.propriedade = body.propriedade as Record<string, unknown>;
+  if (Array.isArray(body.safras)) {
+    const safras = [...new Set(body.safras.map(String))];
+    const bad = safras.find((s) => !isValidSafra(s));
+    if (bad) throw new HttpError(400, `Safra inválida: ${bad}. Use o formato 2025/26.`);
+    out.safras = safras.sort();
+  }
+  if (body.safra_ativa !== undefined) out.safra_ativa = String(body.safra_ativa);
+  if (body.logo !== undefined) {
+    const logo = String(body.logo);
+    if (logo && !/^data:image\/(webp|png|jpeg);base64,/.test(logo)) throw new HttpError(400, 'Logo inválido.');
+    if (logo.length > 600_000) throw new HttpError(400, 'Logo muito grande.');
+    out.logo = logo;
+  }
+  return out;
+}
+
+app.get('/api/farms', wrap((req, res) => res.json(store.farms(req.userId!))));
+app.post(
+  '/api/farms',
+  wrap((req, res) => {
+    const input = farmInput({ nome: 'Nova propriedade', ...req.body });
+    const year = new Date().getFullYear();
+    const safra = `${year}/${String((year + 1) % 100).padStart(2, '0')}`;
+    res.status(201).json(store.createFarm(req.userId!, { safras: [safra], safra_ativa: safra, ...input }));
+  }),
+);
+app.put(
+  '/api/farms/:farmId',
+  wrap((req, res) => {
+    getFarm(req);
+    res.json(store.updateFarm(req.userId!, String(req.params.farmId), farmInput(req.body ?? {})));
+  }),
+);
+app.delete(
+  '/api/farms/:farmId',
+  wrap((req, res) => {
+    getFarm(req);
+    if (store.farms(req.userId!).length <= 1) throw new HttpError(400, 'Mantenha pelo menos uma propriedade.');
+    store.deleteFarm(req.userId!, String(req.params.farmId));
+    res.json({ ok: true });
+  }),
+);
+
+// ---------------- Registros ----------------
+app.get(
+  '/api/farms/:farmId/records',
+  wrap((req, res) => {
+    const farm = getFarm(req);
+    const out: Record<string, Rec[]> = Object.fromEntries(SECTION_KEYS.map((k) => [k, []]));
+    for (const r of store.records(farm.id)) (out[r.section] ??= []).push(toClient(r));
+    res.json(out);
+  }),
+);
+
+/** Efeitos colaterais de negócio após salvar um registro. */
+function afterSave(farmId: string, section: string, rec: Rec, isNew: boolean) {
+  const { db, byId } = loadDb(farmId);
+  if (section === 'crias' && isNew && rec.condicao === 'Viva') {
+    const mae = db.rebanho.find((a) => a.id === rec.mae);
+    store.insertRecord(farmId, 'rebanho', {
+      idAnimal: rec.cria,
+      lote: mae?.lote ?? '',
+      especie: mae?.especie ?? 'Bovinos',
+      raca: rec.raca ?? mae?.raca ?? '',
+      nascimento: rec.data,
+      sexo: rec.sexo ?? '',
+      quantidade: '1',
+      pesoInicial: rec.peso ?? '',
+      peso: rec.peso ?? '',
+      situacao: 'Ativo',
+      finalidade: 'Cria',
+      origem: 'Própria propriedade',
+      mae: rec.mae,
+      pai: rec.pai ?? '',
+    });
+  }
+  if (section === 'pesagens' && rec.animal) syncAnimalWeight(farmId, rec.animal, db, byId);
+}
+function syncAnimalWeight(farmId: string, animalId: string, db: Db, byId: Map<string, StoredRecord>) {
+  const last = db.pesagens.filter((p) => p.animal === animalId).sort((a, b) => a.data.localeCompare(b.data)).at(-1);
+  const animal = byId.get(animalId);
+  if (!animal || !last || animal.data.peso === last.peso) return;
+  store.updateRecord(farmId, animalId, { ...animal.data, peso: last.peso }, animal.version);
+}
+
+function prepare(farm: Farm, section: string, body: Rec, id?: string) {
+  const { db } = loadDb(farm.id);
+  const rec = normalizeRecord(section, { ...body, id: id ?? '' }, db);
+  if (!id) delete rec.id;
+  const errors = validateRecord(section, rec, db, farm.safras);
+  if (Object.keys(errors).length) throw new HttpError(422, 'Revise os campos destacados.', errors);
+  // Remove referências vazias e campos que não pertencem ao módulo.
+  return rec;
+}
+
+app.post(
+  '/api/farms/:farmId/records/:section',
+  wrap((req, res) => {
+    const farm = getFarm(req);
+    const section = getSection(req);
+    const out = store.transaction(() => {
+      const rec = prepare(farm, section, req.body ?? {});
+      const saved = store.insertRecord(farm.id, section, rec);
+      afterSave(farm.id, section, { ...saved.data, id: saved.id }, true);
+      return saved;
+    });
+    res.status(201).json(toClient(out));
+  }),
+);
+
+app.put(
+  '/api/farms/:farmId/records/:section/:id',
+  wrap((req, res) => {
+    const farm = getFarm(req);
+    const section = getSection(req);
+    const id = String(req.params.id);
+    const cur = store.record(farm.id, id);
+    if (!cur || cur.section !== section) throw new HttpError(404, 'Registro não encontrado.');
+    const version = Number(req.body?._v ?? cur.version);
+    const out = store.transaction(() => {
+      const prevAnimal = cur.data.animal;
+      const rec = prepare(farm, section, req.body ?? {}, id);
+      const saved = store.updateRecord(farm.id, id, rec, version);
+      if (saved === 'conflict')
+        throw new HttpError(409, 'Este registro foi alterado em outra janela. Recarregue a página e tente de novo.');
+      if (!saved) throw new HttpError(404, 'Registro não encontrado.');
+      afterSave(farm.id, section, { ...saved.data, id }, false);
+      if (section === 'pesagens' && prevAnimal && prevAnimal !== saved.data.animal) {
+        const { db, byId } = loadDb(farm.id);
+        syncAnimalWeight(farm.id, prevAnimal, db, byId);
+      }
+      return saved;
+    });
+    res.json(toClient(out));
+  }),
+);
+
+app.delete(
+  '/api/farms/:farmId/records/:section/:id',
+  wrap((req, res) => {
+    const farm = getFarm(req);
+    const section = getSection(req);
+    const id = String(req.params.id);
+    const cur = store.record(farm.id, id);
+    if (!cur || cur.section !== section) throw new HttpError(404, 'Registro não encontrado.');
+    const { db } = loadDb(farm.id);
+    const refs = referencesTo(section, id, db);
+    if (refs.length)
+      throw new HttpError(
+        409,
+        'Não é possível excluir: existem registros vinculados em ' +
+          refs.map((r) => `${SECTIONS[r.section].title} (${r.count})`).join(', ') +
+          '. Exclua ou altere esses registros primeiro.',
+      );
+    store.transaction(() => {
+      store.deleteRecord(farm.id, id);
+      if (section === 'pesagens' && cur.data.animal) {
+        const fresh = loadDb(farm.id);
+        syncAnimalWeight(farm.id, cur.data.animal, fresh.db, fresh.byId);
+      }
+    });
+    res.json({ ok: true });
+  }),
+);
+
+// ---------------- Backup ----------------
+app.get(
+  '/api/farms/:farmId/backup',
+  wrap((req, res) => {
+    const farm = getFarm(req);
+    const { db } = loadDb(farm.id);
+    res.json({
+      format: 'gestao-agropecuaria-react',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      farm: { nome: farm.nome, propriedade: farm.propriedade, safras: farm.safras, safra_ativa: farm.safra_ativa, logo: farm.logo },
+      records: db,
+    });
+  }),
+);
+
+/** Converte o backup do app antigo (referências por nome) para o formato novo (referências por id). */
+function fromLegacy(dados: Record<string, unknown>) {
+  const prop = (dados.propriedade ?? {}) as Record<string, string>;
+  let safras: string[] = [];
+  try {
+    safras = JSON.parse(prop.safras827 ?? '[]');
+  } catch {
+    /* sem safras */
+  }
+  const records: Db = {};
+  for (const k of SECTION_KEYS) records[k] = Array.isArray(dados[k]) ? (dados[k] as Rec[]).map((r) => ({ ...r })) : [];
+  for (const k of SECTION_KEYS) for (const r of records[k]) if (r.safra && isValidSafra(r.safra)) safras.push(r.safra);
+  const index = (section: string, field: string) =>
+    new Map(records[section].map((r) => [String(r[field] ?? '').trim().toLowerCase(), r.id!]));
+  const maps: Record<string, Map<string, string>> = {
+    areas: index('areas', 'nome'),
+    rebanho: index('rebanho', 'idAnimal'),
+    maquinas: index('maquinas', 'nome'),
+  };
+  for (const s of Object.values(SECTIONS))
+    for (const f of s.fields) {
+      const target = REF_TARGET[f.type];
+      if (!target) continue;
+      for (const r of records[s.key]) {
+        const v = r[f.name];
+        if (v) r[f.name] = maps[target].get(String(v).trim().toLowerCase()) ?? '';
+      }
+    }
+  const { safras827, safraAtiva827, logo, nome, ...rest } = prop;
+  return {
+    farm: {
+      nome: nome || 'Propriedade importada',
+      propriedade: rest,
+      safras: [...new Set(safras)].sort(),
+      safra_ativa: safraAtiva827 ?? '',
+      logo: typeof logo === 'string' && logo.startsWith('data:image') ? logo : '',
+    },
+    records,
+  };
+}
+
+app.post(
+  '/api/farms/:farmId/restore',
+  wrap((req, res) => {
+    const farm = getFarm(req);
+    const body = req.body ?? {};
+    const parsed =
+      body.format === 'gestao-agropecuaria-react'
+        ? { farm: body.farm ?? {}, records: (body.records ?? {}) as Db }
+        : fromLegacy(body);
+    const randomUUID = () => crypto.randomUUID();
+    let count = 0;
+    store.transaction(() => {
+      store.deleteAllRecords(farm.id);
+      store.updateFarm(req.userId!, farm.id, farmInput({ ...parsed.farm, nome: parsed.farm.nome || farm.nome }));
+      // ids novos, mantendo os vínculos internos
+      const idMap = new Map<string, string>();
+      for (const k of SECTION_KEYS) for (const r of parsed.records[k] ?? []) idMap.set(String(r.id), randomUUID());
+      for (const s of Object.values(SECTIONS))
+        for (const r of parsed.records[s.key] ?? []) {
+          const data: Rec = {};
+          for (const f of s.fields) {
+            const v = r[f.name];
+            if (v === undefined || v === null || v === '') continue;
+            data[f.name] = REF_TARGET[f.type] ? (idMap.get(String(v)) ?? '') : String(v);
+          }
+          store.insertRecord(farm.id, s.key, data, idMap.get(String(r.id)));
+          count++;
+        }
+    });
+    res.json({ ok: true, count });
+  }),
+);
+
+// ---------------- Erros ----------------
+app.use('/api', (_req, res) => res.status(404).json({ error: 'Rota não encontrada.' }));
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, fields: err.details });
+  if (err instanceof SyntaxError) return res.status(400).json({ error: 'JSON inválido.' });
+  console.error(err);
+  res.status(500).json({ error: 'Erro interno. Tente novamente.' });
+});
