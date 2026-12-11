@@ -144,15 +144,29 @@ async function tidbDriver(url: string): Promise<Driver> {
     connectionLimit: Number(process.env.DB_POOL ?? 5),
     waitForConnections: true,
     enableKeepAlive: true,
+    connectTimeout: 10_000,
+    // fecha conexões paradas antes que o TiDB ou a rede as derrubem sem avisar
+    maxIdle: 1,
+    idleTimeout: 60_000,
   });
   type Q = Pick<typeof pool, 'query'>;
-  const execOn = (c: Q): Exec => ({
+  // Fora de transação, uma conexão que caiu é trocada por outra e a consulta é repetida uma vez.
+  const QUEDA = ['ETIMEDOUT', 'ECONNRESET', 'EPIPE', 'PROTOCOL_CONNECTION_LOST', 'ECONNREFUSED'];
+  const tentar = async <T,>(fn: () => Promise<T>, repetir: boolean): Promise<T> => {
+    try {
+      return await fn();
+    } catch (e) {
+      if (!repetir || !QUEDA.includes((e as { code?: string })?.code ?? '')) throw e;
+      return fn();
+    }
+  };
+  const execOn = (c: Q, repetir = false): Exec => ({
     async all(sql, params = []) {
-      const [rows] = await c.query(sql, params);
+      const [rows] = await tentar(() => c.query(sql, params), repetir);
       return rows as Row[];
     },
     async run(sql, params = []) {
-      const [res] = await c.query(sql, params);
+      const [res] = await tentar(() => c.query(sql, params), repetir);
       return (res as { affectedRows: number }).affectedRows;
     },
   });
@@ -190,7 +204,7 @@ async function tidbDriver(url: string): Promise<Driver> {
   for (const sql of ddl) await pool.query(sql);
   return {
     name: 'tidb',
-    ...execOn(pool),
+    ...execOn(pool, true),
     async transaction(fn) {
       const conn = await pool.getConnection();
       try {
@@ -210,8 +224,8 @@ async function tidbDriver(url: string): Promise<Driver> {
 
 // Aceita a string colada com aspas ou espaços em volta.
 const url = process.env.DATABASE_URL?.trim().replace(/^["']|["']$/g, '').trim();
-const driverReady: Promise<Driver> =
-  url && /^mysql:\/\//.test(url)
+function criarDriver(): Promise<Driver> {
+  return url && /^mysql:\/\//.test(url)
     ? tidbDriver(url)
     : process.env.VERCEL
       ? Promise.reject(
@@ -225,16 +239,31 @@ const driverReady: Promise<Driver> =
           ),
         )
       : sqliteDriver();
-driverReady.then(
-  (d) => console.log(`Banco: ${d.name === 'tidb' ? 'TiDB/MySQL' : 'SQLite local'}`),
-  (e) => console.error('Falha ao conectar no banco:', e instanceof Error ? e.message : e),
-);
-export const dbName = () => driverReady.then((d) => d.name);
+}
+// Conecta na primeira consulta. Se falhar (ex.: rede instável na partida do servidor),
+// a próxima requisição tenta de novo em vez de ficar presa no erro para sempre.
+let driverAtual: Promise<Driver> | null = null;
+function driverReady(): Promise<Driver> {
+  if (!driverAtual) {
+    const p = criarDriver();
+    driverAtual = p;
+    p.then(
+      (d) => console.log(`Banco: ${d.name === 'tidb' ? 'TiDB/MySQL' : 'SQLite local'}`),
+      (e) => {
+        console.error('Falha ao conectar no banco:', e instanceof Error ? e.message : e);
+        if (driverAtual === p) driverAtual = null;
+      },
+    );
+  }
+  return driverAtual;
+}
+driverReady().catch(() => {});
+export const dbName = () => driverReady().then((d) => d.name);
 
 // Dentro de store.transaction, as consultas usam a conexão da transação.
 const txContext = new AsyncLocalStorage<Exec>();
 async function q(): Promise<Exec> {
-  return txContext.getStore() ?? (await driverReady);
+  return txContext.getStore() ?? (await driverReady());
 }
 async function one(sql: string, params: Param[]) {
   return (await (await q()).all(sql, params))[0];
@@ -348,7 +377,7 @@ export const store = {
   /** Tudo que rodar dentro de `fn` vai junto (commit) ou é desfeito (rollback). */
   async transaction<T>(fn: () => Promise<T>): Promise<T> {
     if (txContext.getStore()) return fn(); // já estamos numa transação
-    const driver = await driverReady;
+    const driver = await driverReady();
     return driver.transaction((tx) => txContext.run(tx, fn));
   },
 };
