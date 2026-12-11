@@ -1,5 +1,6 @@
-import type { CSSProperties } from 'react';
-import { NavLink, Outlet } from 'react-router';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router';
+import { BRAND, LogoMark, Wordmark } from './Brand.tsx';
 import { SECTORS, SECTIONS, fmt, sum, type SectorKey } from '@agro/shared';
 import { useApp } from '../state.tsx';
 
@@ -64,16 +65,27 @@ export const MENU: { title: string; items: Item[] }[] = [
 export function Layout() {
   const { farm, farms, selectFarm, safraFiltro, setSafraFiltro, user, logout, db } = useApp();
   const areaTotal = Number(farm.propriedade.area) || sum(db.areas ?? [], 'area');
+  const [menuAberto, setMenuAberto] = useState(false);
+  const loc = useLocation();
+  useEffect(() => setMenuAberto(false), [loc.pathname]);
+  useEffect(() => {
+    document.body.classList.toggle('menu-aberto', menuAberto);
+    if (!menuAberto) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setMenuAberto(false);
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [menuAberto]);
   return (
     <div className="app">
       <header className="faixa">
+        <button className="btn-menu" aria-label="Abrir menu" aria-expanded={menuAberto} aria-controls="menu" onClick={() => setMenuAberto(true)}>
+          <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden><path d="M3.5 6.5h17M3.5 12h17M3.5 17.5h17" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
+        </button>
         <div className="faixa-logo" aria-hidden>
           {farm.logo ? (
             <img src={farm.logo} alt="" />
           ) : (
-            <svg width="34" height="34" viewBox="0 0 32 32">
-              <path d="M16 27V10m0 7c-3.4-.6-5.6-2.9-6-6 3.3.3 5.5 2.5 6 6zm0-3c3.4-.6 5.6-2.9 6-6-3.3.3-5.5 2.5-6 6zm0 8c-3.6-.6-6-3.1-6.4-6.4 3.5.3 5.9 2.7 6.4 6.4zm0 0c3.6-.6 6-3.1 6.4-6.4-3.5.3-5.9 2.7-6.4 6.4z" fill="none" stroke="#D9B45A" strokeWidth="1.6" strokeLinecap="round" />
-            </svg>
+            <LogoMark size={40} tone="escuro" />
           )}
         </div>
         <div>
@@ -115,7 +127,14 @@ export function Layout() {
         </div>
       </header>
       <div className="corpo">
-        <nav className="menu" aria-label="Módulos">
+        {menuAberto && <div className="menu-fundo" onClick={() => setMenuAberto(false)} />}
+        <nav id="menu" className={'menu' + (menuAberto ? ' aberto' : '')} aria-label="Módulos">
+          <div className="menu-marca">
+            <Wordmark />
+            <button className="btn texto fechar-menu" onClick={() => setMenuAberto(false)} aria-label="Fechar menu">
+              Fechar
+            </button>
+          </div>
           {MENU.map((g) => (
             <div className="menu-grupo" key={g.title}>
               <h2>{g.title}</h2>
@@ -136,6 +155,9 @@ export function Layout() {
         </nav>
         <main className="conteudo">
           <Outlet />
+          <footer className="rodape no-print">
+            {BRAND.nome} · {BRAND.slogan}
+          </footer>
         </main>
       </div>
     </div>

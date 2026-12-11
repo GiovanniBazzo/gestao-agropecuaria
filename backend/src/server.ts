@@ -16,7 +16,7 @@ app.listen(port, (err?: Error) => {
   if (err) {
     console.error(
       (err as NodeJS.ErrnoException).code === 'EADDRINUSE'
-        ? `A porta ${port} já está em uso. Feche o outro processo ou defina PORT no api/.env.`
+        ? `A porta ${port} já está em uso. Feche o outro processo ou defina PORT no backend/.env.`
         : err,
     );
     process.exit(1);

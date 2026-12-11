@@ -1,5 +1,5 @@
 {
-  "name": "gestao-agropecuaria",
+  "name": "integrare",
   "private": true,
   "description": "Atalhos para rodar backend e frontend juntos. Cada pasta também roda sozinha.",
   "scripts": {

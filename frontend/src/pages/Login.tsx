@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { api, ApiError, type Farm, type User } from '../api.ts';
+import { BRAND, LogoMark } from '../components/Brand.tsx';
 
 export function Login(props: { onLogin: (u: User, f: Farm[]) => void }) {
   const [modo, setModo] = useState<'entrar' | 'criar'>('entrar');
@@ -24,17 +25,17 @@ export function Login(props: { onLogin: (u: User, f: Farm[]) => void }) {
 
   return (
     <div className="entrada">
-      <section className="entrada-faixa">
-        <div>
-          <h1>Gestão Agropecuária</h1>
-          <p>Talhões, safras, rebanho, máquinas e caixa da propriedade num só lugar, com os números calculados para você.</p>
+      <section className="entrada-marca">
+        <div className="entrada-logo">
+          <LogoMark size={132} tone="escuro" title={BRAND.nome} />
+          <h1 className="marca-titulo">{BRAND.nome}</h1>
+          <p className="marca-sub">{BRAND.subtitulo}</p>
+          <hr />
+          <p className="marca-slogan">{BRAND.slogan}</p>
         </div>
-        <ul>
-          <li>Agricultura</li>
-          <li>Pecuária</li>
-          <li>Máquinas e diesel</li>
-          <li>Financeiro</li>
-        </ul>
+        <p className="entrada-proposito">
+          Talhões, safras, rebanho, máquinas e caixa da propriedade numa única plataforma, com os números calculados para você.
+        </p>
       </section>
       <section className="entrada-form">
         <form onSubmit={submit}>
@@ -72,7 +73,7 @@ export function Login(props: { onLogin: (u: User, f: Farm[]) => void }) {
               {erro}
             </p>
           )}
-          <button className="btn primario" disabled={busy} style={{ justifyContent: 'center', padding: '10px' }}>
+          <button className="btn primario grande" disabled={busy}>
             {busy ? 'Aguarde…' : modo === 'entrar' ? 'Entrar' : 'Criar conta'}
           </button>
           <p className="alternar">

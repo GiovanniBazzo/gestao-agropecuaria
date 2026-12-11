@@ -1,6 +1,6 @@
-# Gestão Agropecuária
+# Integrare — Gestão & inteligência agropecuária
 
-Sistema de gestão da propriedade rural: agricultura, pecuária, máquinas e financeiro.
+*O campo conectado. A gestão simplificada.* Sistema de gestão da propriedade rural: agricultura, pecuária, máquinas e financeiro.
 Recriado em **React (frontend) + Node.js (backend)** a partir do app de página única original.
 
 ```

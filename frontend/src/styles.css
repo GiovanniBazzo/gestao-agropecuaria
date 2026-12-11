@@ -1,13 +1,17 @@
 /*
-  Gestão Agropecuária — sistema visual
-  Mata #1E4A35 · Névoa #EEF2EC · Tinta #16241C · Linha #D3DDD5 · Grão #B9821C · Alerta #A62A22
+  Integrare — sistema visual
+  Cores da marca: Mata #1F4A36 · Folha #6B9A5E · Trigo #BE9F5C
+  Interface: Névoa #EEF2EC · Tinta #16241C · Linha #D3DDD5 · Alerta #A62A22
   Tipo: Archivo (variável, eixo de largura). Condensada para títulos e números; normal no corpo.
   O elemento marcante é a faixa da propriedade com curvas de nível; o resto fica quieto.
 */
 @import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource-variable/archivo/wdth-italic.css';
 
 :root {
-  --mata: #1e4a35;
+  --mata: #1f4a36;
+  --folha: #6b9a5e;
+  --trigo: #be9f5c;
   --mata-escura: #143526;
   --mata-clara: #2e6a48;
   --nevoa: #eef2ec;
@@ -17,7 +21,7 @@
   --tinta-3: #6f8077;
   --linha: #d3ddd5;
   --linha-forte: #b9c7bd;
-  --grao: #b9821c;
+  --grao: #b08a3e;
   --grao-claro: #f6ecd6;
   --alerta: #a62a22;
   --alerta-claro: #f8e5e2;
@@ -213,6 +217,62 @@ table th.n {
   background: rgba(255, 255, 255, 0.1);
 }
 
+/* ---------------- marca ---------------- */
+.marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.marca-nome {
+  font-weight: 700;
+  font-size: 17px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  font-variation-settings: 'wdth' 110;
+}
+.marca-claro .marca-nome {
+  color: var(--mata);
+}
+.marca-escuro .marca-nome {
+  color: #f4f4f1;
+}
+.btn-menu {
+  display: none;
+  background: transparent;
+  border: 0;
+  color: #fff;
+  border-radius: 10px;
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  margin-left: -8px;
+  place-items: center;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.btn-menu:active {
+  background: rgba(255, 255, 255, 0.08);
+}
+.menu-marca {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2px 10px 16px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--linha);
+}
+.fechar-menu,
+.menu-fundo {
+  display: none;
+}
+.rodape {
+  margin-top: 40px;
+  padding-top: 14px;
+  border-top: 1px solid var(--linha);
+  font-size: var(--t-xs);
+  color: var(--tinta-3);
+}
+
 /* ---------------- estrutura ---------------- */
 .app {
   min-height: 100vh;
@@ -327,7 +387,7 @@ table th.n {
 .grade {
   display: grid;
   gap: 16px;
-  grid-template-columns: repeat(auto-fit, minmax(var(--min, 300px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(var(--min, 300px), 100%), 1fr));
   align-items: start;
 }
 .grade > .painel,
@@ -338,7 +398,7 @@ table th.n {
 /* ---------------- indicadores ---------------- */
 .metricas {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
   gap: 0;
   background: var(--papel);
   border: 1px solid var(--linha);
@@ -379,7 +439,7 @@ table th.n {
 /* ---------------- setores (visão geral) ---------------- */
 .setores {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr));
   gap: 14px;
 }
 .setor {
@@ -429,6 +489,7 @@ table th.n {
 }
 .alertas li {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: baseline;
   padding: 7px 0;
@@ -513,7 +574,7 @@ table th.n {
 /* ---------------- formulários ---------------- */
 .campos {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr));
   gap: 12px 16px;
 }
 .campo {
@@ -617,11 +678,12 @@ table th.n {
   align-items: center;
   margin-bottom: 12px;
 }
-.filtro input {
-  min-width: 240px;
+.filtro {
+  flex: 1 1 240px;
+  max-width: 360px;
 }
-.filtro select {
-  min-width: 150px;
+.filtro:has(select) {
+  flex: 0 1 200px;
 }
 .tabela-wrap {
   overflow-x: auto;
@@ -702,6 +764,41 @@ tfoot td {
   fill: var(--tinta);
   font-weight: 600;
 }
+.barras {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: minmax(90px, max-content) minmax(60px, 1fr) max-content;
+  gap: 6px 10px;
+  align-items: center;
+  font-size: var(--t-xs);
+}
+.barras li {
+  display: contents;
+}
+.barra-rotulo {
+  color: var(--tinta-2);
+  text-align: right;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.barra-trilho {
+  display: block;
+  height: 16px;
+}
+.barra {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+.barra-valor {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .legenda {
   display: flex;
   flex-wrap: wrap;
@@ -722,7 +819,7 @@ tfoot td {
 /* ---------------- talhões / mapa ---------------- */
 .talhoes {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
   gap: 14px;
 }
 .talhao-card {
@@ -755,41 +852,65 @@ tfoot td {
 /* ---------------- login ---------------- */
 .entrada {
   min-height: 100vh;
+  min-height: 100dvh;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(380px, 0.9fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(min(380px, 100%), 0.9fr);
 }
-.entrada-faixa {
+.entrada-marca {
   background-color: var(--mata);
   background-image: var(--contorno);
   background-size: 520px 180px;
-  color: #fff;
+  color: #f4f4f1;
   padding: 48px 56px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
+  align-items: center;
+  gap: 40px;
+  text-align: center;
 }
-.entrada-faixa h1 {
-  font-size: clamp(40px, 6vw, 76px);
-  font-variation-settings: 'wdth' 62;
-  font-weight: 780;
-  line-height: 0.95;
-  max-width: 10ch;
-}
-.entrada-faixa p {
-  color: rgba(255, 255, 255, 0.78);
-  max-width: 46ch;
-  font-size: var(--t-md);
-  margin-top: 16px;
-}
-.entrada-faixa ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
+.entrada-logo {
   display: flex;
-  gap: 8px 22px;
-  flex-wrap: wrap;
-  color: rgba(255, 255, 255, 0.75);
+  flex-direction: column;
+  align-items: center;
+}
+.marca-titulo {
+  margin-top: 28px;
+  font-size: clamp(34px, 5vw, 58px);
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  margin-right: -0.2em; /* compensa o espaçamento da última letra */
+  text-transform: uppercase;
+  font-variation-settings: 'wdth' 110;
+  line-height: 1;
+}
+.marca-sub {
+  margin-top: 14px;
+  font-size: clamp(12px, 1.3vw, 15px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(244, 244, 241, 0.72);
+}
+.entrada-logo hr {
+  width: min(420px, 80%);
+  border: 0;
+  border-top: 1px solid rgba(244, 244, 241, 0.22);
+  margin: 22px 0 18px;
+}
+.marca-slogan {
+  font-style: italic;
+  font-size: clamp(16px, 1.8vw, 21px);
+  color: #d2b36c;
+}
+.entrada-proposito {
+  max-width: 44ch;
+  color: rgba(244, 244, 241, 0.7);
   font-size: var(--t-sm);
+}
+.btn.grande {
+  justify-content: center;
+  padding: 11px;
+  font-size: var(--t-base);
 }
 .entrada-form {
   display: grid;
@@ -854,9 +975,14 @@ tfoot td {
 /* ---------------- responsivo ---------------- */
 @media (max-width: 860px) {
   .faixa {
-    grid-template-columns: auto 1fr;
-    padding: 14px 16px;
+    grid-template-columns: auto auto 1fr;
+    padding: 12px 14px;
+    padding-top: max(12px, env(safe-area-inset-top));
     align-items: center;
+    gap: 10px 12px;
+  }
+  .faixa-sub {
+    gap: 4px 12px;
   }
   .faixa-nome {
     font-size: var(--t-xl);
@@ -879,35 +1005,39 @@ tfoot td {
   .corpo {
     grid-template-columns: 1fr;
   }
+  .btn-menu {
+    display: grid;
+  }
   .menu {
-    position: static;
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: min(300px, 86vw);
     max-height: none;
-    display: flex;
-    overflow-x: auto;
-    gap: 14px;
-    padding: 8px 10px;
-    border-right: 0;
-    border-bottom: 1px solid var(--linha);
+    height: 100dvh;
+    z-index: 900;
+    transform: translateX(-105%);
+    transition: transform 0.22s ease;
+    box-shadow: 0 0 40px rgba(22, 36, 28, 0.3);
+    padding-bottom: calc(40px + env(safe-area-inset-bottom));
   }
-  .menu-grupo {
-    display: flex;
-    gap: 2px;
-    align-items: center;
-  }
-  .menu-grupo + .menu-grupo {
-    margin-top: 0;
-  }
-  .menu-grupo h2 {
-    display: none;
+  .menu.aberto {
+    transform: none;
   }
   .menu a {
-    white-space: nowrap;
-    border-left: 0;
-    border-bottom: 3px solid transparent;
-    border-radius: 4px 4px 0 0;
+    padding: 10px 10px;
   }
-  .menu a.ativo {
-    border-bottom-color: var(--setor, var(--mata));
+  .fechar-menu {
+    display: inline-flex;
+  }
+  .menu-fundo {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(22, 36, 28, 0.45);
+    z-index: 800;
+  }
+  body.menu-aberto {
+    overflow: hidden;
   }
   .conteudo {
     padding: 18px 14px 50px;
@@ -919,9 +1049,56 @@ tfoot td {
   .entrada {
     grid-template-columns: 1fr;
   }
-  .entrada-faixa {
-    padding: 32px 24px;
-    gap: 20px;
+  .entrada-marca {
+    padding: 36px 20px 30px;
+    gap: 18px;
+  }
+  .entrada-logo svg {
+    width: 84px;
+    height: auto;
+  }
+  .marca-titulo {
+    margin-top: 16px;
+  }
+  .entrada-form {
+    padding: 28px 18px 40px;
+    place-items: start center;
+  }
+  .mapa {
+    height: 300px !important;
+  }
+  .painel {
+    padding: 14px;
+  }
+  .metricas {
+    grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
+  }
+  .filtro {
+    max-width: none;
+  }
+  /* evita o zoom automático do iPhone ao tocar num campo */
+  .campo input,
+  .campo select,
+  .campo textarea,
+  .filtro input,
+  .filtro select {
+    font-size: 16px;
+    min-height: 44px;
+  }
+  td.acoes .btn {
+    padding: 8px 8px;
+  }
+  .barra-rotulo {
+    max-width: 120px;
+  }
+}
+
+@media (min-width: 861px) and (max-width: 1100px) {
+  :root {
+    --sidebar: 208px;
+  }
+  .conteudo {
+    padding: 22px 20px 50px;
   }
 }
 
@@ -936,6 +1113,7 @@ tfoot td {
 @media print {
   .faixa,
   .menu,
+  .menu-fundo,
   .no-print,
   .filtros,
   td.acoes,

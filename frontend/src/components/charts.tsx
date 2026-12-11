@@ -1,5 +1,19 @@
 // Gráficos SVG leves, sem biblioteca externa.
+import { useCallback, useRef, useState } from 'react';
 import { fmt } from '@agro/shared';
+
+/** Largura atual do elemento (para desenhar o SVG no tamanho real, sem encolher o texto). */
+function useLargura(inicial = 520) {
+  const [w, setW] = useState(inicial);
+  const obs = useRef<ResizeObserver | null>(null);
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    obs.current?.disconnect();
+    if (!el) return;
+    obs.current = new ResizeObserver(([e]) => setW(Math.max(240, Math.round(e.contentRect.width))));
+    obs.current.observe(el);
+  }, []);
+  return [ref, w] as const;
+}
 
 export const PALETA = ['#2E6A48', '#B9821C', '#3F7896', '#7A5538', '#7E9437', '#A85A45', '#3A7E80', '#6B6290'];
 
@@ -9,34 +23,32 @@ export interface Ponto {
   color?: string;
 }
 
-/** Barras horizontais: rótulos legíveis mesmo com nomes longos. */
+/** Barras horizontais em HTML: o texto mantém o tamanho legível em qualquer tela. */
 export function BarChart(props: { data: Ponto[]; format?: (v: number) => string; color?: string; title: string }) {
   const { data } = props;
   const f = props.format ?? ((v: number) => fmt(v));
   if (!data.length) return <p className="muted small">Sem dados para o gráfico.</p>;
   const max = Math.max(...data.map((d) => Math.abs(d.value)), 1);
-  const row = 26;
-  const labelW = 130;
-  const w = 520;
-  const h = data.length * row + 4;
   return (
-    <svg className="grafico" viewBox={`0 0 ${w} ${h}`} width={w} height={h} style={{ maxWidth: '100%', height: 'auto' }} role="img" aria-label={props.title}>
-      {data.map((d, i) => {
-        const bw = Math.max(2, (Math.abs(d.value) / max) * (w - labelW - 110));
-        const y = i * row + 4;
-        return (
-          <g key={d.label + i}>
-            <text x={labelW - 8} y={y + 13} textAnchor="end">
-              {d.label.length > 20 ? d.label.slice(0, 19) + '…' : d.label}
-            </text>
-            <rect x={labelW} y={y + 2} width={bw} height={16} rx={3} fill={d.color ?? (d.value < 0 ? '#A62A22' : (props.color ?? PALETA[0]))} />
-            <text className="valor" x={labelW + bw + 6} y={y + 14}>
-              {f(d.value)}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+    <ul className="barras" role="img" aria-label={props.title}>
+      {data.map((d, i) => (
+        <li key={d.label + i}>
+          <span className="barra-rotulo" title={d.label}>
+            {d.label}
+          </span>
+          <span className="barra-trilho">
+            <span
+              className="barra"
+              style={{
+                width: `${Math.max(1.5, (Math.abs(d.value) / max) * 100)}%`,
+                background: d.color ?? (d.value < 0 ? '#A62A22' : (props.color ?? PALETA[0])),
+              }}
+            />
+          </span>
+          <span className="barra-valor">{f(d.value)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -86,9 +98,9 @@ export function Donut(props: { data: Ponto[]; format?: (v: number) => string; ti
 
 export function LineChart(props: { data: Ponto[]; format?: (v: number) => string; title: string; color?: string }) {
   const { data } = props;
+  const [ref, w] = useLargura();
   const f = props.format ?? ((v: number) => fmt(v));
   if (data.length < 2) return <p className="muted small">São necessários pelo menos dois pontos.</p>;
-  const w = 520;
   const h = 180;
   const pad = { l: 46, r: 14, t: 14, b: 28 };
   const vals = data.map((d) => d.value);
@@ -98,9 +110,10 @@ export function LineChart(props: { data: Ponto[]; format?: (v: number) => string
   const x = (i: number) => pad.l + (i / (data.length - 1)) * (w - pad.l - pad.r);
   const y = (v: number) => pad.t + (1 - (v - min) / span) * (h - pad.t - pad.b);
   const path = data.map((d, i) => `${i ? 'L' : 'M'}${x(i)},${y(d.value)}`).join(' ');
-  const step = Math.ceil(data.length / 6);
+  const step = Math.ceil(data.length / Math.max(2, Math.floor(w / 80)));
   return (
-    <svg className="grafico" viewBox={`0 0 ${w} ${h}`} width={w} height={h} style={{ maxWidth: '100%', height: 'auto' }} role="img" aria-label={props.title}>
+    <div ref={ref}>
+    <svg className="grafico" viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" aria-label={props.title}>
       {[min, (min + max) / 2, max].map((v) => (
         <g key={v}>
           <line x1={pad.l} x2={w - pad.r} y1={y(v)} y2={y(v)} stroke="#D3DDD5" />
@@ -123,5 +136,6 @@ export function LineChart(props: { data: Ponto[]; format?: (v: number) => string
         </g>
       ))}
     </svg>
+    </div>
   );
 }
