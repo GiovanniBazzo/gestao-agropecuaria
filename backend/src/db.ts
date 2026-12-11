@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import type { Rec } from '@agro/shared';
+import type { Rec } from './shared/index.ts';
 
 export interface User {
   id: string;

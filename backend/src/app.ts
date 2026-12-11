@@ -11,7 +11,7 @@ import {
   isValidSafra,
   type Db,
   type Rec,
-} from '@agro/shared';
+} from './shared/index.ts';
 import { store, type Farm, type StoredRecord } from './db.ts';
 import { requireAuth, setSession, clearSession } from './auth.ts';
 
