@@ -126,13 +126,13 @@ const list: Section[] = [
   {
     key: 'areas',
     title: 'Talhões',
-    desc: 'Cadastre as áreas de produção e pastagens. Importe o mapa do Google Earth (KML ou KMZ) para ver os talhões sobre a imagem de satélite.',
+    desc: 'Os talhões são cadastrados importando o mapa do Google Earth (KML). A área é sempre a medida no mapa de satélite.',
     group: 'agricultura',
     sector: 'agricultura',
     labelField: 'nome',
     fields: [
       f('nome', 'Nome do talhão', 'text', true),
-      f('area', 'Área (ha)', 'positive', true),
+      f('area', 'Área medida no mapa (ha)', 'positive', false, undefined, { computed: true }),
       f('posse', 'Tipo de posse', 'select', false, ['Própria', 'Arrendada', 'Outra']),
       f('uso', 'Uso atual', 'select', false, ['Lavoura', 'Pastagem', 'Reserva', 'Outro']),
       f('obs', 'Observações', 'textarea'),

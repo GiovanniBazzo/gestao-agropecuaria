@@ -83,7 +83,7 @@ const ACEITA = '.kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.g
 function ImportarMapa() {
   const { db, farm, reload, toast } = useApp();
   const [busy, setBusy] = useState(false);
-  const [resultado, setResultado] = useState<{ arquivo: string; criados: string[]; atualizados: string[]; falhas: string[] } | null>(null);
+  const [resultado, setResultado] = useState<{ arquivo: string; criados: string[]; ignorados: string[]; falhas: string[] } | null>(null);
 
   async function importar(file?: File) {
     if (!file) return;
@@ -92,24 +92,20 @@ function ImportarMapa() {
       const lidas = await lerMapa(file);
       const existentes = new Map((db.areas ?? []).map((a) => [a.nome.trim().toLowerCase(), a]));
       const usados = new Set(existentes.keys());
-      const r = { arquivo: file.name, criados: [] as string[], atualizados: [] as string[], falhas: [] as string[] };
+      const r = { arquivo: file.name, criados: [] as string[], ignorados: [] as string[], falhas: [] as string[] };
       for (const a of lidas) {
         const geo = JSON.stringify(a.polys);
         const chave = a.nome.trim().toLowerCase();
-        const alvo = existentes.get(chave);
         try {
-          if (alvo) {
-            // mesmo nome de um talhão cadastrado: só troca o desenho
-            await api.update(farm.id, 'areas', alvo.id!, { ...alvo, geo });
-            existentes.delete(chave); // um segundo polígono com o mesmo nome vira talhão novo
-            r.atualizados.push(alvo.nome);
+          if (existentes.has(chave)) {
+            // nunca substitui um talhão já cadastrado
+            r.ignorados.push(existentes.get(chave)!.nome);
           } else {
             let nome = a.nome.trim();
             for (let i = 2; usados.has(nome.toLowerCase()); i++) nome = `${a.nome.trim()} (${i})`;
             usados.add(nome.toLowerCase());
-            const ha = Math.round(geoStats(a.polys).ha * 100) / 100;
-            await api.create(farm.id, 'areas', { nome, area: String(ha), uso: 'Lavoura', geo });
-            r.criados.push(`${nome} (${fmt(ha)} ha)`);
+            const salvo = await api.create(farm.id, 'areas', { nome, uso: 'Lavoura', geo });
+            r.criados.push(`${nome} (${fmt(n(salvo.area))} ha)`);
           }
         } catch (e) {
           const msg = e instanceof ApiError && e.fields ? Object.values(e.fields)[0] : e instanceof Error ? e.message : 'erro';
@@ -118,7 +114,7 @@ function ImportarMapa() {
       }
       setResultado(r);
       await reload();
-      const total = r.criados.length + r.atualizados.length;
+      const total = r.criados.length;
       if (total) toast(`${total} ${total === 1 ? 'talhão importado' : 'talhões importados'} do mapa.`);
       else toast('Nenhum talhão foi importado.', 'erro');
     } catch (e) {
@@ -149,14 +145,16 @@ function ImportarMapa() {
       }
     >
       <p className="muted small" style={{ margin: 0 }}>
-        No Google Earth, desenhe cada talhão como polígono e salve como KML ou KMZ. Ao importar, cada polígono vira um talhão com a
-        área medida no mapa. Se o nome for igual ao de um talhão já cadastrado, só o desenho dele é atualizado.
+        No Google Earth, desenhe cada talhão como polígono e salve como KML. Ao importar, cada polígono vira um talhão com a área
+        medida no mapa de satélite. Talhões já cadastrados nunca são alterados pela importação.
       </p>
       {resultado && (
         <div className="import-resultado" role="status">
           <strong>{resultado.arquivo}</strong>
           {resultado.criados.length > 0 && <p>Criados: {resultado.criados.join(', ')}.</p>}
-          {resultado.atualizados.length > 0 && <p>Desenho atualizado: {resultado.atualizados.join(', ')}.</p>}
+          {resultado.ignorados.length > 0 && (
+            <p className="erro-texto">Já cadastrados, não foram alterados: {resultado.ignorados.join(', ')}. Para trocar o desenho, exclua o talhão e importe de novo.</p>
+          )}
           {resultado.falhas.length > 0 && <p className="erro-texto">Não importados: {resultado.falhas.join('; ')}.</p>}
         </div>
       )}
@@ -175,6 +173,7 @@ export function Talhoes() {
     <ModulePage
       section="areas"
       onOpen={(r) => nav(`/talhoes/${r.id}`)}
+      semCadastro
       before={
         <>
           {areas.length > 0 && (
@@ -221,7 +220,7 @@ export function Talhoes() {
 
 export function FichaTalhao() {
   const { id } = useParams();
-  const { db, farm, reload, toast } = useApp();
+  const { db } = useApp();
   const t = (db.areas ?? []).find((a) => a.id === id);
   if (!t) return <Empty title="Talhão não encontrado." />;
   const polys = parseGeo(t);
@@ -229,22 +228,6 @@ export function FichaTalhao() {
   const plantios = (db.plantios ?? []).filter((r) => r.talhao === id).sort((a, b) => b.data.localeCompare(a.data));
   const aplic = (db.aplicacoes ?? []).filter((r) => r.talhao === id).sort((a, b) => b.data.localeCompare(a.data));
   const colh = harvestGroups((db.colheitas ?? []).filter((r) => r.talhao === id));
-
-  async function importar(file: File) {
-    try {
-      const p = (await lerMapa(file)).flatMap((a) => a.polys);
-      const { ha } = geoStats(p);
-      await api.update(farm.id, 'areas', t!.id!, { ...t!, geo: JSON.stringify(p) });
-      await reload();
-      toast(`Contorno importado: ${fmt(ha)} ha medidos no mapa.`);
-    } catch (e) {
-      toast(e instanceof ApiError || e instanceof Error ? e.message : 'Erro ao importar o mapa.', 'erro');
-    }
-  }
-  async function removerGeo() {
-    await api.update(farm.id, 'areas', t!.id!, { ...t!, geo: '' });
-    await reload();
-  }
 
   return (
     <>
@@ -254,15 +237,6 @@ export function FichaTalhao() {
         sector="agricultura"
         actions={
           <>
-            <label className="btn" style={{ cursor: 'pointer' }}>
-              Importar KML/KMZ
-              <input type="file" accept={ACEITA} className="sr-only" onChange={(e) => e.target.files?.[0] && importar(e.target.files[0])} />
-            </label>
-            {polys.length > 0 && (
-              <button className="btn" onClick={removerGeo}>
-                Remover contorno
-              </button>
-            )}
             <Link className="btn" to="/talhoes">
               Voltar aos talhões
             </Link>
@@ -271,8 +245,7 @@ export function FichaTalhao() {
       />
       <Metrics
         items={[
-          { label: 'Área cadastrada', value: fmt(n(t.area)), unit: 'ha' },
-          { label: 'Área medida no mapa', value: polys.length ? fmt(geo.ha) : '—', unit: polys.length ? 'ha' : '' },
+          { label: polys.length ? 'Área medida no mapa' : 'Área (sem mapa)', value: fmt(n(t.area)), unit: 'ha' },
           { label: 'Perímetro', value: polys.length ? fmt(geo.perimetro / 1000, 2) : '—', unit: polys.length ? 'km' : '' },
           { label: 'Plantios', value: String(plantios.length) },
           { label: 'Aplicações', value: String(aplic.length) },
@@ -285,7 +258,7 @@ export function FichaTalhao() {
         </Panel>
       ) : (
         <Panel title="Mapa">
-          <Empty title="Sem contorno.">No Google Earth, desenhe o talhão como polígono, salve como KML ou KMZ e use “Importar KML/KMZ”.</Empty>
+          <Empty title="Sem contorno.">Este talhão foi cadastrado antes da importação por KML. Para ter o mapa e a área medida, exclua-o e importe o KML na página de Talhões.</Empty>
         </Panel>
       )}
       <div className="grade" style={{ '--min': '420px' } as CSSProperties}>

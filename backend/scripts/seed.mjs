@@ -35,8 +35,8 @@ const add = (section, data) => call('POST', `${F}/records/${section}`, data);
 const sq = (x0, y0, dx, dy) => JSON.stringify([[[y0, x0], [y0, x0 + dx], [y0 - dy, x0 + dx + 0.002], [y0 - dy, x0]]]);
 const t1 = await add('areas', { nome: 'Coxilha', area: '120', posse: 'Própria', uso: 'Lavoura', geo: sq(-52.62, -28.12, 0.012, 0.009) });
 const t2 = await add('areas', { nome: 'Sanga Funda', area: '110', posse: 'Arrendada', uso: 'Lavoura', geo: sq(-52.605, -28.122, 0.011, 0.01) });
-const t3 = await add('areas', { nome: 'Várzea', area: '60', posse: 'Própria', uso: 'Lavoura' });
-const t4 = await add('areas', { nome: 'Potreiro do Açude', area: '28', posse: 'Própria', uso: 'Pastagem' });
+const t3 = await add('areas', { nome: 'Várzea', posse: 'Própria', uso: 'Lavoura', geo: sq(-52.628, -28.134, 0.008, 0.0068) });
+const t4 = await add('areas', { nome: 'Potreiro do Açude', posse: 'Própria', uso: 'Pastagem', geo: sq(-52.612, -28.136, 0.006, 0.0045) });
 
 const trator = await add('maquinas', { nome: 'Trator JD 6110', tipo: 'Trator', modelo: 'John Deere 6110J', ano: '2019', horimetro: '5320' });
 const colhe = await add('maquinas', { nome: 'Colheitadeira S550', tipo: 'Colheitadeira', modelo: 'John Deere S550', ano: '2016', horimetro: '3100' });

@@ -24,10 +24,17 @@ const farm = r.json.farms[0];
 const safra = farm.safras[0];
 const F = `/api/farms/${farm.id}/records`;
 
+// quadrado de ~550 m x ~550 m perto de Passo Fundo (≈ 30 ha)
+const geo = JSON.stringify([[[-28.12, -52.62], [-28.12, -52.6144], [-28.125, -52.6144], [-28.125, -52.62]]]);
 r = await call('POST', `${F}/areas`, { nome: 'Talhão 1', area: '30', uso: 'Lavoura' });
-ok(r.status === 201, 'cria talhão');
+ok(r.status === 422 && r.json.fields.geo, 'talhão sem KML é recusado');
+r = await call('POST', `${F}/areas`, { nome: 'Talhão 1', area: '999', uso: 'Lavoura', geo });
+const haMapa = Number(r.json.area);
+ok(r.status === 201 && haMapa > 29 && haMapa < 31, `cria talhão com área do mapa (${haMapa} ha)`);
 const talhao = r.json.id;
-r = await call('POST', `${F}/areas`, { nome: 'talhão 1', area: '10' });
+r = await call('PUT', `${F}/areas/${talhao}`, { ...r.json, area: '500', obs: 'editado' });
+ok(r.status === 200 && Number(r.json.area) === haMapa && r.json.obs === 'editado', 'edição não muda a área medida');
+r = await call('POST', `${F}/areas`, { nome: 'talhão 1', geo });
 ok(r.status === 422 && r.json.fields.nome, 'bloqueia nome duplicado');
 
 r = await call('POST', `${F}/plantios`, { data: '2026-10-10', safra, talhao, cultura: 'Soja', area: '40' });

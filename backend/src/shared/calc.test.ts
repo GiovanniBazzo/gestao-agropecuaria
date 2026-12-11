@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+  areaDoMapa,
+  geoStats,
+  parseGeoField,
   plantasHa,
   doseSemente,
   doseAdubo,
@@ -168,5 +171,34 @@ describe('financeiro, diesel, forragens, resultados', () => {
     expect(automaticCosts({ plantios: [p] })).toHaveLength(1);
     const manual = { id: 'm', data: p.data, safra: p.safra, talhao: 't', cultura: 'Soja', categoria: 'Fertilizantes', produto: '02-20-20' };
     expect(automaticCosts({ plantios: [p], custos: [manual] })).toHaveLength(0);
+  });
+});
+
+describe('talhão pelo mapa (KML)', () => {
+  // 1 km x 1 km no equador ≈ 100 ha
+  const lado = 1000 / 111320;
+  const geo = JSON.stringify([[[0, 0], [0, lado], [lado, lado], [lado, 0]]]);
+
+  it('mede a área do contorno', () => {
+    expect(areaDoMapa(geo)).toBeGreaterThan(99.5);
+    expect(areaDoMapa(geo)).toBeLessThan(100.5);
+    expect(geoStats(parseGeoField(geo)).perimetro).toBeCloseTo(4000, -1);
+  });
+
+  it('ignora contorno vazio ou inválido', () => {
+    expect(areaDoMapa('')).toBe(0);
+    expect(areaDoMapa('lixo')).toBe(0);
+    expect(parseGeoField(JSON.stringify([[[0, 0], [1, 1]]]))).toEqual([]);
+  });
+
+  it('a área gravada é sempre a do mapa, mesmo se outra for enviada', () => {
+    const r = normalizeRecord('areas', { nome: 'A', area: '5', geo }, {});
+    expect(Number(r.area)).toBe(areaDoMapa(geo));
+  });
+
+  it('talhão novo sem KML é recusado; talhão antigo pode ser editado', () => {
+    expect(validateRecord('areas', normalizeRecord('areas', { nome: 'A', area: '5' }, {}), {}).geo).toBeTruthy();
+    expect(validateRecord('areas', normalizeRecord('areas', { nome: 'A', geo }, {}), {})).toEqual({});
+    expect(validateRecord('areas', normalizeRecord('areas', { id: 'x', nome: 'A', area: '5' }, {}), {})).toEqual({});
   });
 });

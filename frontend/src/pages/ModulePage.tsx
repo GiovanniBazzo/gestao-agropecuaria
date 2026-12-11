@@ -13,7 +13,14 @@ export function ModuleRoute() {
   return <ModulePage key={section} section={section} />;
 }
 
-export function ModulePage(props: { section: string; before?: ReactNode; onOpen?: (r: Rec) => void; hideTable?: boolean }) {
+export function ModulePage(props: {
+  section: string;
+  before?: ReactNode;
+  onOpen?: (r: Rec) => void;
+  hideTable?: boolean;
+  /** Sem cadastro manual: o formulário só aparece para editar um registro existente. */
+  semCadastro?: boolean;
+}) {
   const { section } = props;
   const s = SECTIONS[section];
   const { rows, safraFiltro, farm, loading } = useApp();
@@ -23,7 +30,7 @@ export function ModulePage(props: { section: string; before?: ReactNode; onOpen?
   const nav = useNavigate();
   // Com registros já lançados, o formulário começa recolhido para a tabela aparecer primeiro.
   const [aberto, setAberto] = useState<boolean | null>(null);
-  const showForm = !!editing || (aberto ?? (!loading && list.length === 0));
+  const showForm = !!editing || (!props.semCadastro && (aberto ?? (!loading && list.length === 0)));
 
   useEffect(() => {
     if (editing) formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -76,7 +83,7 @@ export function ModulePage(props: { section: string; before?: ReactNode; onOpen?
           >
             <RecordForm section={section} editing={editing} onDone={() => setEditing(null)} />
           </Panel>
-        ) : (
+        ) : props.semCadastro ? null : (
           <div className="no-print" style={{ marginBottom: 16 }}>
             <button className="btn primario" onClick={() => setAberto(true)}>
               Novo registro

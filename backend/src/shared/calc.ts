@@ -448,3 +448,46 @@ export function indicadores(section: string, r: Rec, db: Db): string[] {
       return [];
   }
 }
+
+// ---------------- Mapa (contorno do talhão) ----------------
+/** Contorno salvo no talhão: lista de polígonos, cada um com pontos [lat, lng]. */
+export type GeoPoly = [number, number][];
+
+/** Lê o campo `geo` do talhão. Devolve [] se estiver vazio ou inválido. */
+export function parseGeoField(geo?: string): GeoPoly[] {
+  try {
+    const g = JSON.parse(geo || '[]');
+    if (!Array.isArray(g)) return [];
+    return g.filter(
+      (p): p is GeoPoly =>
+        Array.isArray(p) &&
+        p.length >= 3 &&
+        p.every((pt) => Array.isArray(pt) && pt.length >= 2 && Number.isFinite(pt[0]) && Number.isFinite(pt[1]) && Math.abs(pt[0]) <= 90 && Math.abs(pt[1]) <= 180),
+    );
+  } catch {
+    return [];
+  }
+}
+
+const RAIO = 6378137;
+const rad = (d: number) => (d * Math.PI) / 180;
+/** Área (ha) e perímetro (m) dos polígonos, com geometria esférica. */
+export function geoStats(polys: GeoPoly[]) {
+  let area = 0;
+  let per = 0;
+  for (const p of polys) {
+    let a = 0;
+    for (let i = 0; i < p.length; i++) {
+      const [la1, lo1] = p[i];
+      const [la2, lo2] = p[(i + 1) % p.length];
+      a += rad(lo2 - lo1) * (2 + Math.sin(rad(la1)) + Math.sin(rad(la2)));
+      const h = Math.sin(rad(la2 - la1) / 2) ** 2 + Math.cos(rad(la1)) * Math.cos(rad(la2)) * Math.sin(rad(lo2 - lo1) / 2) ** 2;
+      per += 2 * RAIO * Math.asin(Math.sqrt(h));
+    }
+    area += Math.abs((a * RAIO * RAIO) / 2);
+  }
+  return { ha: area / 10000, perimetro: per };
+}
+
+/** Área do talhão medida no mapa, em ha com 2 casas (0 se não houver contorno). */
+export const areaDoMapa = (geo?: string) => round(geoStats(parseGeoField(geo)).ha, 2);

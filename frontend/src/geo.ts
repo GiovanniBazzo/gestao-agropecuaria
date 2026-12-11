@@ -1,8 +1,11 @@
 // Leitura de mapas do Google Earth (KML e KMZ) e medidas geográficas.
-import type { Rec } from '@agro/shared';
+import { geoStats, parseGeoField, type GeoPoly, type Rec } from '@agro/shared';
+
+// Mesmo cálculo de área do backend: o que aparece na tela é o que fica gravado.
+export { geoStats };
 
 /** Um contorno: lista de pontos [lat, lng]. */
-export type Poly = [number, number][];
+export type Poly = GeoPoly;
 export interface Area {
   nome: string;
   polys: Poly[];
@@ -11,14 +14,7 @@ export interface Area {
 export const MAX_MAPA = 5 * 1024 * 1024;
 
 /** Contorno salvo no talhão (campo `geo`). */
-export function parseGeo(r?: Rec): Poly[] {
-  try {
-    const g = JSON.parse(r?.geo || '[]');
-    return Array.isArray(g) ? g : [];
-  } catch {
-    return [];
-  }
-}
+export const parseGeo = (r?: Rec): Poly[] => parseGeoField(r?.geo);
 
 // 7 casas decimais ≈ 1 cm: precisão de sobra e arquivo menor.
 const r7 = (v: number) => Math.round(v * 1e7) / 1e7;
@@ -90,26 +86,4 @@ export async function lerMapa(file: File): Promise<Area[]> {
   const buf = await file.arrayBuffer();
   const zip = buf.byteLength > 4 && new DataView(buf).getUint32(0, true) === 0x04034b50;
   return parseKml(zip ? await kmlDoKmz(buf) : new TextDecoder().decode(buf));
-}
-
-const R = 6378137;
-const rad = (d: number) => (d * Math.PI) / 180;
-/** Área (ha) e perímetro (m) com geometria esférica. */
-export function geoStats(polys: Poly[]) {
-  let area = 0;
-  let per = 0;
-  for (const p of polys) {
-    let a = 0;
-    for (let i = 0; i < p.length; i++) {
-      const [la1, lo1] = p[i];
-      const [la2, lo2] = p[(i + 1) % p.length];
-      a += rad(lo2 - lo1) * (2 + Math.sin(rad(la1)) + Math.sin(rad(la2)));
-      const dLat = rad(la2 - la1);
-      const dLon = rad(lo2 - lo1);
-      const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(la1)) * Math.cos(rad(la2)) * Math.sin(dLon / 2) ** 2;
-      per += 2 * R * Math.asin(Math.sqrt(h));
-    }
-    area += Math.abs((a * R * R) / 2);
-  }
-  return { ha: area / 10000, perimetro: per };
 }

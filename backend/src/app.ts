@@ -9,6 +9,7 @@ import {
   validateRecord,
   referencesTo,
   isValidSafra,
+  areaDoMapa,
   type Db,
   type Rec,
 } from './shared/index.ts';
@@ -376,6 +377,8 @@ app.post(
             if (v === undefined || v === null || v === '') continue;
             data[f.name] = REF_TARGET[f.type] ? (idMap.get(String(v)) ?? '') : typeof v === 'object' ? JSON.stringify(v) : String(v);
           }
+          // talhão com mapa: a área é sempre a medida no contorno
+          if (s.key === 'areas' && areaDoMapa(data.geo) > 0) data.area = String(areaDoMapa(data.geo));
           await store.insertRecord(farm.id, s.key, data, idMap.get(String(r.id)));
           count++;
         }

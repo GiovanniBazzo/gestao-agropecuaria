@@ -11,6 +11,8 @@ import {
   parseNPK,
   custoAplicacao,
   addDays,
+  areaDoMapa,
+  parseGeoField,
 } from './calc.ts';
 
 export type Errors = Record<string, string>;
@@ -55,6 +57,11 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     const c = custoAplicacao(r);
     if (c > 0) r.custo = String(Math.round(c * 100) / 100);
     else delete r.custo;
+  }
+  if (section === 'areas') {
+    // A área do talhão é sempre a medida no mapa: não dá para digitar nem alterar.
+    const ha = areaDoMapa(r.geo);
+    if (ha > 0) r.area = String(ha);
   }
   if (section === 'pesagens' && r.frequencia && !r.proximo && r.data) {
     r.proximo = addDays(r.data, n(r.frequencia));
@@ -130,6 +137,8 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
   switch (section) {
     case 'areas':
       unique('nome', 'Já existe um talhão com esse nome.');
+      // Talhão novo só entra pelo arquivo KML, com o contorno desenhado.
+      if (!r.id && !parseGeoField(r.geo).length) e.geo = 'Cadastre o talhão importando o arquivo KML do Google Earth.';
       break;
     case 'maquinas':
       unique('nome', 'Já existe uma máquina com essa identificação.');
