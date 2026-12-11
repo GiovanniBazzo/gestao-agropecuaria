@@ -382,3 +382,6 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   console.error(err);
   res.status(500).json({ error: 'Erro interno. Tente novamente.' });
 });
+
+// Vercel usa o app exportado como função; localmente o server.ts chama listen().
+export default app;
