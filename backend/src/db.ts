@@ -208,11 +208,23 @@ async function tidbDriver(url: string): Promise<Driver> {
   };
 }
 
-const url = process.env.DATABASE_URL?.trim();
-const driverReady: Promise<Driver> = url && /^mysql:\/\//.test(url) ? tidbDriver(url) : sqliteDriver();
+// Aceita a string colada com aspas ou espaços em volta.
+const url = process.env.DATABASE_URL?.trim().replace(/^["']|["']$/g, '').trim();
+const driverReady: Promise<Driver> =
+  url && /^mysql:\/\//.test(url)
+    ? tidbDriver(url)
+    : process.env.VERCEL
+      ? Promise.reject(
+          new Error(
+            url
+              ? 'DATABASE_URL inválida: precisa começar com mysql://'
+              : 'DATABASE_URL não definida nas Environment Variables do Vercel.',
+          ),
+        )
+      : sqliteDriver();
 driverReady.then(
   (d) => console.log(`Banco: ${d.name === 'tidb' ? 'TiDB/MySQL' : 'SQLite local'}`),
-  () => {},
+  (e) => console.error('Falha ao conectar no banco:', e instanceof Error ? e.message : e),
 );
 export const dbName = () => driverReady.then((d) => d.name);
 
