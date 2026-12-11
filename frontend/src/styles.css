@@ -49,6 +49,35 @@
 * {
   box-sizing: border-box;
 }
+
+/* barras de rolagem: trilho transparente, marcador translúcido */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(22, 36, 28, 0.22) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+  background: transparent;
+}
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background-color: rgba(22, 36, 28, 0.22);
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(22, 36, 28, 0.4);
+}
+/* sobre o verde (cabeçalho, entrada) o marcador fica claro */
+.faixa,
+.entrada-marca {
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
 html,
 body {
   margin: 0;
@@ -237,7 +266,7 @@ table th.n {
   color: #f4f4f1;
 }
 .btn-menu {
-  display: none;
+  display: grid;
   background: transparent;
   border: 0;
   color: #fff;
@@ -261,11 +290,8 @@ table th.n {
   margin-bottom: 12px;
   border-bottom: 1px solid var(--linha);
 }
-.menu .fechar-menu,
-.menu-fundo {
-  display: none;
-}
 .fechar-menu {
+  display: grid;
   background: transparent;
   border: 0;
   color: var(--tinta-2);
@@ -986,6 +1012,120 @@ tfoot td {
   border-bottom-color: var(--setor, var(--mata));
 }
 
+/* ---------------- cartões (registros no celular) ---------------- */
+.cartoes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cartao {
+  border: 1px solid var(--linha);
+  border-left: 3px solid var(--setor, var(--mata));
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--papel);
+}
+.cartao.editando {
+  background: var(--grao-claro);
+}
+.cartao-topo {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.cartao-titulo {
+  font-weight: 650;
+  font-size: var(--t-base);
+  padding: 0;
+  text-align: left;
+}
+.cartao dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 12px;
+  font-size: var(--t-sm);
+}
+.cartao dt {
+  color: var(--tinta-3);
+  font-size: var(--t-xs);
+}
+.cartao dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.cartao-ind {
+  margin-top: 8px;
+  font-size: var(--t-xs);
+  color: var(--tinta-2);
+}
+.cartao-acoes {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+.cartao-acoes .btn {
+  flex: 1;
+  justify-content: center;
+  min-height: 42px;
+}
+.cartoes-total {
+  margin-top: 10px;
+  font-weight: 650;
+  font-size: var(--t-sm);
+}
+
+/* ---------------- conta no menu (telas compactas) ---------------- */
+.menu-conta {
+  margin-top: 20px;
+  padding: 14px 10px 0;
+  border-top: 1px solid var(--linha);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.menu-conta span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.menu-conta small {
+  color: var(--tinta-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------------- utilitários por faixa de tela ----------------
+   celular < 600 · tablet 600–860 · notebook 861–1439 · desktop >= 1440
+   (mesmos valores de FAIXAS em src/tela.ts) */
+@media (max-width: 599px) {
+  .esconde-celular {
+    display: none !important;
+  }
+}
+@media (min-width: 600px) {
+  .so-celular {
+    display: none !important;
+  }
+}
+@media (max-width: 860px) {
+  .so-ampla {
+    display: none !important;
+  }
+}
+@media (min-width: 861px) {
+  .so-compacta {
+    display: none !important;
+  }
+}
+
 /* ---------------- responsivo ---------------- */
 @media (max-width: 860px) {
   .faixa {
@@ -1019,9 +1159,6 @@ tfoot td {
   .corpo {
     grid-template-columns: 1fr;
   }
-  .btn-menu {
-    display: grid;
-  }
   .menu {
     position: fixed;
     inset: 0 auto 0 0;
@@ -1040,11 +1177,7 @@ tfoot td {
   .menu a {
     padding: 10px 10px;
   }
-  .menu .fechar-menu {
-    display: grid;
-  }
   .menu-fundo {
-    display: block;
     position: fixed;
     inset: 0;
     background: rgba(22, 36, 28, 0.45);
@@ -1078,9 +1211,6 @@ tfoot td {
     padding: 28px 18px 40px;
     place-items: start center;
   }
-  .mapa {
-    height: 300px !important;
-  }
   .painel {
     padding: 14px;
   }
@@ -1113,6 +1243,84 @@ tfoot td {
   }
   .conteudo {
     padding: 22px 20px 50px;
+  }
+}
+
+/* celular: tipografia menor, ações com largura total, 2 indicadores por linha */
+@media (max-width: 599px) {
+  :root {
+    --t-2xl: 28px;
+    --t-xl: 22px;
+    --t-lg: 19px;
+  }
+  .faixa-logo {
+    width: 40px;
+    height: 40px;
+  }
+  .faixa-logo svg {
+    width: 28px;
+  }
+  .pagina-topo {
+    padding-left: 10px;
+  }
+  .pagina-topo .acoes {
+    width: 100%;
+    justify-content: stretch;
+  }
+  .pagina-topo .acoes .btn {
+    flex: 1;
+    justify-content: center;
+    min-height: 42px;
+  }
+  .form-acoes .btn {
+    flex: 1 1 100%;
+    justify-content: center;
+    min-height: 46px;
+  }
+  .metricas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metrica {
+    padding: 10px 12px;
+  }
+  .campos {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .painel-topo {
+    flex-wrap: wrap;
+  }
+  .setor dl {
+    font-size: var(--t-base);
+  }
+  .toast {
+    bottom: max(16px, env(safe-area-inset-bottom));
+    width: calc(100vw - 24px);
+    text-align: center;
+  }
+}
+
+/* tablet: formulários em 2 colunas, 3 indicadores por linha */
+@media (min-width: 600px) and (max-width: 860px) {
+  .campos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metricas {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* desktop grande: aproveita a largura */
+@media (min-width: 1440px) {
+  .conteudo {
+    max-width: 1680px;
+    padding: 30px 40px 60px;
+  }
+  .campos {
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  }
+  .setores {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 

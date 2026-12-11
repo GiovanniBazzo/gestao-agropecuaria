@@ -1,4 +1,5 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
+import { useTela } from '../tela.ts';
 import { Link } from 'react-router';
 import {
   SECTORS,
@@ -28,6 +29,10 @@ export function Overview() {
   const fin = financeTotals(rows('financeiro'));
   const colh = harvestGroups(rows('colheitas'));
   const alerts = alertas(db, nameOf);
+  const tela = useTela();
+  const [todosAvisos, setTodosAvisos] = useState(false);
+  // celular mostra menos avisos para os indicadores e setores não ficarem lá embaixo
+  const limiteAvisos = todosAvisos ? alerts.length : tela.celular ? 5 : 12;
   const hoje = today();
   const diesel = dieselSummary(db).filter((d) => safraFiltro === '*' || d.safra === safraFiltro);
   const pendentes = (db.tarefas ?? []).filter((t) => t.status === 'Pendente').sort((a, b) => a.data.localeCompare(b.data));
@@ -153,14 +158,21 @@ export function Overview() {
       <div className="grade" style={{ '--min': '340px', marginTop: 16 } as CSSProperties}>
         <Panel title="Precisa de atenção" aside={<span className="muted small">{alerts.length} aviso(s)</span>}>
           {alerts.length ? (
-            <ul className="alertas">
-              {alerts.slice(0, 12).map((a, i) => (
-                <li key={i}>
-                  <span className={'etiqueta ' + (a.tipo === 'conta' || a.tipo === 'validade' ? 'alerta' : 'grao')}>{rotulo[a.tipo]}</span>
-                  <Link to={`/m/${a.section}`}>{a.texto}</Link>
-                </li>
-              ))}
-            </ul>
+            <>
+              <ul className="alertas">
+                {alerts.slice(0, limiteAvisos).map((a, i) => (
+                  <li key={i}>
+                    <span className={'etiqueta ' + (a.tipo === 'conta' || a.tipo === 'validade' ? 'alerta' : 'grao')}>{rotulo[a.tipo]}</span>
+                    <Link to={`/m/${a.section}`}>{a.texto}</Link>
+                  </li>
+                ))}
+              </ul>
+              {alerts.length > limiteAvisos && (
+                <button className="btn texto" style={{ marginTop: 6 }} onClick={() => setTodosAvisos(true)}>
+                  Ver todos os {alerts.length} avisos
+                </button>
+              )}
+            </>
           ) : (
             <Empty title="Nada pendente.">Estoque, contas, manejos, revisões e agenda estão em dia.</Empty>
           )}

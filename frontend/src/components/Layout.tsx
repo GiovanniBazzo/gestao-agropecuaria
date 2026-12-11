@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { BRAND, LogoMark, Wordmark } from './Brand.tsx';
+import { useTela } from '../tela.ts';
 import { SECTORS, SECTIONS, fmt, sum, type SectorKey } from '@agro/shared';
 import { useApp } from '../state.tsx';
 
@@ -67,6 +68,11 @@ export function Layout() {
   const areaTotal = Number(farm.propriedade.area) || sum(db.areas ?? [], 'area');
   const [menuAberto, setMenuAberto] = useState(false);
   const loc = useLocation();
+  const tela = useTela();
+  // ao passar para tela ampla (ex.: girar o tablet), o menu vira lateral fixo: fecha a gaveta
+  useEffect(() => {
+    if (tela.ampla) setMenuAberto(false);
+  }, [tela.ampla]);
   useEffect(() => setMenuAberto(false), [loc.pathname]);
   useEffect(() => {
     document.body.classList.toggle('menu-aberto', menuAberto);
@@ -78,9 +84,11 @@ export function Layout() {
   return (
     <div className="app">
       <header className="faixa">
+        {tela.compacta && (
         <button className="btn-menu" aria-label="Abrir menu" aria-expanded={menuAberto} aria-controls="menu" onClick={() => setMenuAberto(true)}>
           <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden><path d="M3.5 6.5h17M3.5 12h17M3.5 17.5h17" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" /></svg>
         </button>
+        )}
         <div className="faixa-logo" aria-hidden>
           {farm.logo ? (
             <img src={farm.logo} alt="" />
@@ -91,7 +99,7 @@ export function Layout() {
         <div>
           <div className="faixa-nome">{farm.nome}</div>
           <div className="faixa-sub">
-            {farm.propriedade.municipio && <span>{farm.propriedade.municipio}</span>}
+            {farm.propriedade.municipio && !tela.celular && <span>{farm.propriedade.municipio}</span>}
             {areaTotal > 0 && <span>{fmt(areaTotal)} ha</span>}
             {farms.length > 1 && (
               <label>
@@ -105,12 +113,14 @@ export function Layout() {
                 </select>
               </label>
             )}
+            {tela.ampla && (
             <span className="faixa-acoes">
               <span title={user.email}>{user.nome || user.email}</span>
               <button className="btn-faixa" onClick={logout}>
                 Sair
               </button>
             </span>
+            )}
           </div>
         </div>
         <div className="faixa-safra">
@@ -127,15 +137,17 @@ export function Layout() {
         </div>
       </header>
       <div className="corpo">
-        {menuAberto && <div className="menu-fundo" onClick={() => setMenuAberto(false)} />}
+        {tela.compacta && menuAberto && <div className="menu-fundo" onClick={() => setMenuAberto(false)} />}
         <nav id="menu" className={'menu' + (menuAberto ? ' aberto' : '')} aria-label="Módulos">
           <div className="menu-marca">
             <Wordmark />
+            {tela.compacta && (
             <button className="fechar-menu" onClick={() => setMenuAberto(false)} aria-label="Fechar menu">
               <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden>
                 <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
               </svg>
             </button>
+            )}
           </div>
           {MENU.map((g) => (
             <div className="menu-grupo" key={g.title}>
@@ -154,6 +166,17 @@ export function Layout() {
               ))}
             </div>
           ))}
+          {tela.compacta && (
+            <div className="menu-conta">
+              <span>
+                <strong>{user.nome || 'Minha conta'}</strong>
+                <small>{user.email}</small>
+              </span>
+              <button className="btn" onClick={logout}>
+                Sair
+              </button>
+            </div>
+          )}
         </nav>
         <main className="conteudo">
           <Outlet />

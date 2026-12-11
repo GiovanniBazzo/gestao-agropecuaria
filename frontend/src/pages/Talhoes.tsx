@@ -5,6 +5,7 @@ import 'leaflet/dist/leaflet.css';
 import { fmt, fmtDate, harvestGroups, money, n, sacas, scHa, sum, type Rec } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
+import { useTela } from '../tela.ts';
 import { ModulePage } from './ModulePage.tsx';
 import { Empty, Metrics, PageHeader, Panel } from '../components/ui.tsx';
 
@@ -97,6 +98,9 @@ function Outline({ polys, w = 230, h = 120 }: { polys: Poly[]; w?: number; h?: n
 
 function MapView({ areas, height = 420, onClick }: { areas: Rec[]; height?: number; onClick?: (r: Rec) => void }) {
   const el = useRef<HTMLDivElement>(null);
+  const tela = useTela();
+  // mapa mais baixo em telas pequenas para não ocupar a tela toda
+  const altura = tela.celular ? Math.min(height, 280) : tela.tablet ? Math.min(height, 360) : height;
   useEffect(() => {
     if (!el.current) return;
     const map = L.map(el.current, { scrollWheelZoom: false });
@@ -116,8 +120,8 @@ function MapView({ areas, height = 420, onClick }: { areas: Rec[]; height?: numb
     return () => {
       map.remove();
     };
-  }, [areas, onClick]);
-  return <div ref={el} className="mapa" style={{ height }} />;
+  }, [areas, onClick, altura]);
+  return <div ref={el} className="mapa" style={{ height: altura }} />;
 }
 
 export function Talhoes() {

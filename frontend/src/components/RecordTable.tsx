@@ -3,6 +3,7 @@ import { SECTIONS, REF_TARGET, indicadores, fmtDate, money, fmt, n, type Field, 
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { Empty } from './ui.tsx';
+import { useTela } from '../tela.ts';
 
 const isMoney = (f: Field) => /R\$/.test(f.label);
 const isNum = (f: Field) => ['number', 'positive', 'integer'].includes(f.type);
@@ -61,6 +62,7 @@ export function RecordTable(props: {
     }
   }
 
+  const tela = useTela();
   const moneyCols = section === 'rebanho' ? [] : cols.filter((c) => isMoney(c) || ['kg', 'litros', 'horas', 'mm'].includes(c.name));
 
   return (
@@ -89,6 +91,18 @@ export function RecordTable(props: {
         <Empty title={rows.length ? 'Nenhum registro encontrado com esse filtro.' : 'Nenhum registro ainda.'}>
           {!rows.length && <span>Preencha o formulário acima para lançar o primeiro.</span>}
         </Empty>
+      ) : tela.celular ? (
+        <Cartoes
+          section={section}
+          rows={filtered}
+          cols={cols}
+          showInd={showInd}
+          onEdit={props.onEdit}
+          onOpen={props.onOpen}
+          onRemove={remove}
+          editingId={props.editingId}
+          total={moneyCols.length > 0 && filtered.length > 1 ? moneyCols.map((c) => `${c.label.replace(/\s*\(.*\)$/, '')}: ${isMoney(c) ? money(sumCol(filtered, c.name)) : fmt(sumCol(filtered, c.name))}`) : []}
+        />
       ) : (
         <div className="tabela-wrap">
           <table>
@@ -169,4 +183,68 @@ export function tone(v?: string) {
   if (['Pendente', 'Contratado', 'Armazenado'].includes(v ?? '')) return 'grao';
   if (['Óbito', 'Natimorta'].includes(v ?? '')) return 'alerta';
   return '';
+}
+
+/** Celular: cada registro vira um cartão com título, situação, campos principais e ações. */
+function Cartoes(props: {
+  section: string;
+  rows: Rec[];
+  cols: Field[];
+  showInd: boolean;
+  onEdit?: (r: Rec) => void;
+  onOpen?: (r: Rec) => void;
+  onRemove: (r: Rec) => void;
+  editingId?: string;
+  total: string[];
+}) {
+  const { db } = useApp();
+  const format = useFormat();
+  const [titulo, ...resto] = props.cols;
+  const statusCol = resto.find((c) => c.name === 'status' || c.name === 'situacao');
+  const campos = resto.filter((c) => c !== statusCol);
+  return (
+    <>
+      <ul className="cartoes">
+        {props.rows.map((r) => {
+          const ind = props.showInd ? indicadores(props.section, r, db) : [];
+          return (
+            <li key={r.id} className={'cartao' + (props.editingId === r.id ? ' editando' : '')}>
+              <div className="cartao-topo">
+                {props.onOpen ? (
+                  <button className="btn texto cartao-titulo" onClick={() => props.onOpen!(r)}>
+                    {format(titulo, r) || '—'}
+                  </button>
+                ) : (
+                  <strong className="cartao-titulo">{format(titulo, r) || '—'}</strong>
+                )}
+                {statusCol && r[statusCol.name] && <span className={'etiqueta ' + tone(r[statusCol.name])}>{r[statusCol.name]}</span>}
+              </div>
+              <dl>
+                {campos
+                  .filter((c) => format(c, r))
+                  .map((c) => (
+                    <div key={c.name}>
+                      <dt>{c.label.replace(/\s*\(.*\)$/, '')}</dt>
+                      <dd>{format(c, r)}</dd>
+                    </div>
+                  ))}
+              </dl>
+              {ind.length > 0 && <p className="cartao-ind">{ind.join(' · ')}</p>}
+              <div className="cartao-acoes">
+                {props.onEdit && (
+                  <button className="btn" onClick={() => props.onEdit!(r)}>
+                    Editar
+                  </button>
+                )}
+                <button className="btn perigo" onClick={() => props.onRemove(r)}>
+                  Excluir
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {props.total.length > 0 && <p className="cartoes-total">Total · {props.total.join(' · ')}</p>}
+    </>
+  );
 }
