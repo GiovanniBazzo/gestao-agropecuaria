@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -7,60 +7,10 @@ import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { useTela } from '../tela.ts';
 import { ModulePage } from './ModulePage.tsx';
+import { geoStats, lerMapa, parseGeo, type Area, type Poly } from '../geo.ts';
 import { Empty, Metrics, PageHeader, Panel } from '../components/ui.tsx';
 
-type Poly = [number, number][]; // [lat, lng]
-
-export function parseGeo(r?: Rec): Poly[] {
-  try {
-    const g = JSON.parse(r?.geo || '[]');
-    return Array.isArray(g) ? g : [];
-  } catch {
-    return [];
-  }
-}
-
-/** Lê os polígonos de um KML (Google Earth). */
-export function parseKml(text: string): Poly[] {
-  const doc = new DOMParser().parseFromString(text, 'application/xml');
-  if (doc.querySelector('parsererror')) throw new Error('Arquivo KML inválido.');
-  const polys: Poly[] = [];
-  doc.querySelectorAll('Polygon').forEach((p) => {
-    const c = p.querySelector('outerBoundaryIs coordinates') ?? p.querySelector('coordinates');
-    if (!c?.textContent) return;
-    const pts = c.textContent
-      .trim()
-      .split(/\s+/)
-      .map((t) => t.split(',').map(Number))
-      .filter((x) => x.length >= 2 && x.every((v, i) => i > 1 || Number.isFinite(v)))
-      .map(([lng, lat]) => [lat, lng] as [number, number]);
-    if (pts.length >= 3) polys.push(pts);
-  });
-  if (!polys.length) throw new Error('Nenhum polígono encontrado no KML.');
-  return polys;
-}
-
-const R = 6378137;
 const rad = (d: number) => (d * Math.PI) / 180;
-/** Área (ha) e perímetro (m) com geometria esférica. */
-export function geoStats(polys: Poly[]) {
-  let area = 0;
-  let per = 0;
-  for (const p of polys) {
-    let a = 0;
-    for (let i = 0; i < p.length; i++) {
-      const [la1, lo1] = p[i];
-      const [la2, lo2] = p[(i + 1) % p.length];
-      a += rad(lo2 - lo1) * (2 + Math.sin(rad(la1)) + Math.sin(rad(la2)));
-      const dLat = rad(la2 - la1);
-      const dLon = rad(lo2 - lo1);
-      const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(la1)) * Math.cos(rad(la2)) * Math.sin(dLon / 2) ** 2;
-      per += 2 * R * Math.asin(Math.sqrt(h));
-    }
-    area += Math.abs((a * R * R) / 2);
-  }
-  return { ha: area / 10000, perimetro: per };
-}
 
 function Outline({ polys, w = 230, h = 120 }: { polys: Poly[]; w?: number; h?: number }) {
   const pts = polys.flat();
@@ -96,6 +46,10 @@ function Outline({ polys, w = 230, h = 120 }: { polys: Poly[]; w?: number; h?: n
   );
 }
 
+const SATELITE = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const NOMES = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
+
+/** Mapa com imagem de satélite (Esri) e os contornos dos talhões por cima. */
 function MapView({ areas, height = 420, onClick }: { areas: Rec[]; height?: number; onClick?: (r: Rec) => void }) {
   const el = useRef<HTMLDivElement>(null);
   const tela = useTela();
@@ -104,19 +58,18 @@ function MapView({ areas, height = 420, onClick }: { areas: Rec[]; height?: numb
   useEffect(() => {
     if (!el.current) return;
     const map = L.map(el.current, { scrollWheelZoom: false });
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
-      maxZoom: 19,
-      attribution: 'Imagens © Esri',
-    }).addTo(map);
+    L.tileLayer(SATELITE, { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagens © Esri' }).addTo(map);
+    // nomes de cidades e divisas por cima do satélite, para se localizar
+    L.tileLayer(NOMES, { maxZoom: 19, maxNativeZoom: 18, opacity: 0.85 }).addTo(map);
     const group = L.featureGroup().addTo(map);
     for (const a of areas)
       for (const p of parseGeo(a)) {
         const poly = L.polygon(p, { color: '#D9B45A', weight: 2, fillColor: '#2E6A48', fillOpacity: 0.25 }).addTo(group);
-        poly.bindTooltip(`${a.nome} · ${a.area} ha`, { sticky: true });
+        poly.bindTooltip(`${a.nome} · ${fmt(n(a.area))} ha`, { sticky: true });
         if (onClick) poly.on('click', () => onClick(a));
       }
     if (group.getLayers().length) map.fitBounds(group.getBounds(), { padding: [20, 20] });
-    else map.setView([-15.8, -47.9], 4);
+    else map.setView([-15.8, -50], 4);
     return () => {
       map.remove();
     };
@@ -124,19 +77,155 @@ function MapView({ areas, height = 420, onClick }: { areas: Rec[]; height?: numb
   return <div ref={el} className="mapa" style={{ height: altura }} />;
 }
 
+const ACEITA = '.kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz';
+
+/** Importa um KML/KMZ do Google Earth: cada polígono vira um talhão novo ou atualiza um existente. */
+function ImportarMapa() {
+  const { db, farm, reload, toast } = useApp();
+  const [arquivo, setArquivo] = useState('');
+  const [itens, setItens] = useState<(Area & { chave: number; nomeEdit: string; destino: string; previa: Rec[]; salvando?: boolean })[]>([]);
+  const areas = db.areas ?? [];
+
+  async function escolher(file?: File) {
+    if (!file) return;
+    try {
+      const lidas = await lerMapa(file);
+      setArquivo(file.name);
+      setItens(
+        lidas.map((a, i) => ({
+          ...a,
+          chave: Date.now() + i,
+          nomeEdit: a.nome,
+          // objeto fixo: o mapa só é redesenhado quando o arquivo muda
+          previa: [{ nome: a.nome, area: String(geoStats(a.polys).ha), geo: JSON.stringify(a.polys) }],
+          // se já existe um talhão com o mesmo nome, sugere atualizar o contorno dele
+          destino: areas.find((x) => x.nome.trim().toLowerCase() === a.nome.trim().toLowerCase())?.id ?? '',
+        })),
+      );
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Não foi possível ler o arquivo.', 'erro');
+    }
+  }
+
+  const mudar = (chave: number, patch: Partial<(typeof itens)[number]>) =>
+    setItens((xs) => xs.map((x) => (x.chave === chave ? { ...x, ...patch } : x)));
+
+  async function salvar(item: (typeof itens)[number]) {
+    const geo = JSON.stringify(item.polys);
+    const ha = Math.round(geoStats(item.polys).ha * 100) / 100;
+    mudar(item.chave, { salvando: true });
+    try {
+      const alvo = areas.find((a) => a.id === item.destino);
+      if (alvo) {
+        if (parseGeo(alvo).length && !confirm(`O talhão "${alvo.nome}" já tem contorno. Substituir?`)) {
+          mudar(item.chave, { salvando: false });
+          return;
+        }
+        await api.update(farm.id, 'areas', alvo.id!, { ...alvo, geo });
+        toast(`Contorno de ${alvo.nome} atualizado.`);
+      } else {
+        const nome = item.nomeEdit.trim();
+        if (!nome) throw new Error('Informe o nome do talhão.');
+        await api.create(farm.id, 'areas', { nome, area: String(ha), uso: 'Lavoura', geo });
+        toast(`Talhão ${nome} criado com ${fmt(ha)} ha.`);
+      }
+      setItens((xs) => xs.filter((x) => x.chave !== item.chave));
+      await reload();
+    } catch (e) {
+      mudar(item.chave, { salvando: false });
+      const msg = e instanceof ApiError && e.fields ? Object.values(e.fields)[0] : e instanceof Error ? e.message : '';
+      toast(msg || 'Não foi possível salvar.', 'erro');
+    }
+  }
+
+  return (
+    <Panel
+      title="Importar mapa do Google Earth"
+      className="no-print"
+      aside={
+        <label className="btn primario" style={{ cursor: 'pointer' }}>
+          Escolher arquivo KML/KMZ
+          <input
+            type="file"
+            accept={ACEITA}
+            className="sr-only"
+            onChange={(e) => {
+              escolher(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+        </label>
+      }
+    >
+      {!itens.length ? (
+        <p className="muted small" style={{ margin: 0 }}>
+          No Google Earth, desenhe cada talhão como polígono e salve a pasta como KML ou KMZ. Cada polígono do arquivo vira um talhão,
+          com a área medida no mapa de satélite.
+        </p>
+      ) : (
+        <>
+          <p className="muted small" style={{ marginTop: 0 }}>
+            {arquivo}: {itens.length} {itens.length === 1 ? 'área encontrada' : 'áreas encontradas'}. Confira e salve cada uma.
+          </p>
+          <div className="grade" style={{ '--min': '300px' } as CSSProperties}>
+            {itens.map((it) => {
+              const st = geoStats(it.polys);
+              const novo = !it.destino;
+              return (
+                <div key={it.chave} className="import-mapa">
+                  <MapView areas={it.previa} height={220} />
+                  <div className="muted small">
+                    {fmt(st.ha)} ha · {fmt(st.perimetro / 1000, 2)} km de perímetro
+                  </div>
+                  <label className="campo">
+                    <span>Salvar como</span>
+                    <select value={it.destino} onChange={(e) => mudar(it.chave, { destino: e.target.value })}>
+                      <option value="">Novo talhão</option>
+                      {areas.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          Contorno de: {a.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {novo && (
+                    <label className="campo">
+                      <span>Nome do talhão</span>
+                      <input value={it.nomeEdit} onChange={(e) => mudar(it.chave, { nomeEdit: e.target.value })} />
+                    </label>
+                  )}
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button className="btn primario" disabled={it.salvando} onClick={() => salvar(it)}>
+                      {it.salvando ? 'Salvando…' : novo ? 'Criar talhão' : 'Atualizar contorno'}
+                    </button>
+                    <button className="btn texto" onClick={() => setItens((xs) => xs.filter((x) => x.chave !== it.chave))}>
+                      Ignorar
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </Panel>
+  );
+}
+
 export function Talhoes() {
   const { db } = useApp();
   const nav = useNavigate();
   const areas = [...(db.areas ?? [])].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
-  const comGeo = areas.filter((a) => parseGeo(a).length);
+  const comGeo = useMemo(() => (db.areas ?? []).filter((a) => parseGeo(a).length), [db.areas]);
+  const abrir = useMemo(() => (a: Rec) => nav(`/talhoes/${a.id}`), [nav]);
   const usos = ['Lavoura', 'Pastagem', 'Reserva', 'Outro'];
   return (
     <ModulePage
       section="areas"
       onOpen={(r) => nav(`/talhoes/${r.id}`)}
       before={
-        areas.length > 0 && (
-          <>
+        <>
+          {areas.length > 0 && (
             <Metrics
               items={[
                 { label: 'Talhões', value: String(areas.length) },
@@ -144,11 +233,20 @@ export function Talhoes() {
                 ...usos.map((u) => ({ label: u, value: fmt(sum(areas.filter((a) => a.uso === u), 'area')), unit: 'ha' })),
               ]}
             />
-            {comGeo.length > 0 && (
-              <Panel title="Mapa da propriedade" className="no-print" aside={<span className="muted small">Clique num talhão para abrir</span>}>
-                <MapView areas={comGeo} onClick={(a) => nav(`/talhoes/${a.id}`)} />
-              </Panel>
-            )}
+          )}
+          <Panel
+            title="Mapa da propriedade"
+            className="no-print"
+            aside={
+              <span className="muted small">
+                {comGeo.length ? 'Clique num talhão para abrir' : 'Importe um KML/KMZ para ver os talhões aqui'}
+              </span>
+            }
+          >
+            <MapView areas={comGeo} onClick={abrir} />
+          </Panel>
+          <ImportarMapa />
+          {areas.length > 0 && (
             <div className="talhoes no-print" style={{ margin: '16px 0' }}>
               {areas.map((a) => (
                 <Link key={a.id} to={`/talhoes/${a.id}`} className="talhao-card">
@@ -162,8 +260,8 @@ export function Talhoes() {
                 </Link>
               ))}
             </div>
-          </>
-        )
+          )}
+        </>
       }
     />
   );
@@ -181,15 +279,14 @@ export function FichaTalhao() {
   const colh = harvestGroups((db.colheitas ?? []).filter((r) => r.talhao === id));
 
   async function importar(file: File) {
-    if (file.size > 5 * 1024 * 1024) return toast('Arquivo maior que 5 MB.', 'erro');
     try {
-      const p = parseKml(await file.text());
+      const p = (await lerMapa(file)).flatMap((a) => a.polys);
       const { ha } = geoStats(p);
       await api.update(farm.id, 'areas', t!.id!, { ...t!, geo: JSON.stringify(p) });
       await reload();
       toast(`Contorno importado: ${fmt(ha)} ha medidos no mapa.`);
     } catch (e) {
-      toast(e instanceof ApiError || e instanceof Error ? e.message : 'Erro ao importar KML.', 'erro');
+      toast(e instanceof ApiError || e instanceof Error ? e.message : 'Erro ao importar o mapa.', 'erro');
     }
   }
   async function removerGeo() {
@@ -206,8 +303,8 @@ export function FichaTalhao() {
         actions={
           <>
             <label className="btn" style={{ cursor: 'pointer' }}>
-              Importar KML
-              <input type="file" accept=".kml,application/vnd.google-earth.kml+xml" className="sr-only" onChange={(e) => e.target.files?.[0] && importar(e.target.files[0])} />
+              Importar KML/KMZ
+              <input type="file" accept={ACEITA} className="sr-only" onChange={(e) => e.target.files?.[0] && importar(e.target.files[0])} />
             </label>
             {polys.length > 0 && (
               <button className="btn" onClick={removerGeo}>
@@ -236,7 +333,7 @@ export function FichaTalhao() {
         </Panel>
       ) : (
         <Panel title="Mapa">
-          <Empty title="Sem contorno.">No Google Earth, desenhe o talhão como polígono, salve como KML e use “Importar KML”.</Empty>
+          <Empty title="Sem contorno.">No Google Earth, desenhe o talhão como polígono, salve como KML ou KMZ e use “Importar KML/KMZ”.</Empty>
         </Panel>
       )}
       <div className="grade" style={{ '--min': '420px' } as CSSProperties}>

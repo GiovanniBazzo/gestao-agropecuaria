@@ -311,6 +311,16 @@ function fromLegacy(dados: Record<string, unknown>) {
   }
   const records: Db = {};
   for (const k of SECTION_KEYS) records[k] = Array.isArray(dados[k]) ? (dados[k] as Rec[]).map((r) => ({ ...r })) : [];
+  // Contorno do app antigo: [[anel externo, ...buracos]] com pontos [lng, lat]. Aqui: [[lat, lng], ...] por polígono.
+  for (const r of records.areas) {
+    const g = r.geo as unknown;
+    if (!Array.isArray(g)) continue;
+    const polys = g
+      .map((p) => (Array.isArray(p) && Array.isArray(p[0]) && Array.isArray(p[0][0]) ? p[0] : p))
+      .filter((ring) => Array.isArray(ring) && ring.length >= 3)
+      .map((ring: number[][]) => ring.map(([lng, lat]) => [lat, lng]));
+    r.geo = polys.length ? JSON.stringify(polys) : '';
+  }
   for (const k of SECTION_KEYS) for (const r of records[k]) if (r.safra && isValidSafra(r.safra)) safras.push(r.safra);
   const index = (section: string, field: string) =>
     new Map(records[section].map((r) => [String(r[field] ?? '').trim().toLowerCase(), r.id!]));
@@ -364,7 +374,7 @@ app.post(
           for (const f of s.fields) {
             const v = r[f.name];
             if (v === undefined || v === null || v === '') continue;
-            data[f.name] = REF_TARGET[f.type] ? (idMap.get(String(v)) ?? '') : String(v);
+            data[f.name] = REF_TARGET[f.type] ? (idMap.get(String(v)) ?? '') : typeof v === 'object' ? JSON.stringify(v) : String(v);
           }
           await store.insertRecord(farm.id, s.key, data, idMap.get(String(r.id)));
           count++;

@@ -126,7 +126,7 @@ const list: Section[] = [
   {
     key: 'areas',
     title: 'Talhões',
-    desc: 'Cadastre as áreas de produção e pastagens. Importe o contorno do Google Earth (KML) para ver no mapa.',
+    desc: 'Cadastre as áreas de produção e pastagens. Importe o mapa do Google Earth (KML ou KMZ) para ver os talhões sobre a imagem de satélite.',
     group: 'agricultura',
     sector: 'agricultura',
     labelField: 'nome',
