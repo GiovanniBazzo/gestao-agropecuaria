@@ -1,6 +1,8 @@
-// Camada de dados. Local: SQLite embutido no Node (node:sqlite), sem instalar nada.
-// Para produção (TiDB/MySQL), basta implementar a mesma interface `Store`.
-import { DatabaseSync } from 'node:sqlite';
+// Camada de dados com dois motores:
+//  - DATABASE_URL=mysql://...  → TiDB Cloud (ou qualquer MySQL), usado em produção.
+//  - sem DATABASE_URL          → SQLite embutido no Node (node:sqlite), para rodar local sem instalar nada.
+// O resto do backend só conhece o objeto `store`, que é igual para os dois.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -31,135 +33,298 @@ export interface StoredRecord {
   updated_at: string;
 }
 
-const file = resolve(process.env.SQLITE_PATH ?? 'data/local.db');
-mkdirSync(dirname(file), { recursive: true });
-const db = new DatabaseSync(file);
-db.exec(`
-  PRAGMA journal_mode = WAL;
-  PRAGMA foreign_keys = ON;
-  CREATE TABLE IF NOT EXISTS users (
-    id TEXT PRIMARY KEY,
-    email TEXT NOT NULL UNIQUE,
-    nome TEXT NOT NULL DEFAULT '',
-    password_hash TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-  CREATE TABLE IF NOT EXISTS farms (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    nome TEXT NOT NULL,
-    propriedade TEXT NOT NULL DEFAULT '{}',
-    safras TEXT NOT NULL DEFAULT '[]',
-    safra_ativa TEXT NOT NULL DEFAULT '',
-    logo TEXT NOT NULL DEFAULT '',
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-  CREATE INDEX IF NOT EXISTS farms_user ON farms(user_id);
-  CREATE TABLE IF NOT EXISTS records (
-    id TEXT PRIMARY KEY,
-    farm_id TEXT NOT NULL REFERENCES farms(id) ON DELETE CASCADE,
-    section TEXT NOT NULL,
-    data TEXT NOT NULL,
-    version INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-  );
-  CREATE INDEX IF NOT EXISTS records_farm_section ON records(farm_id, section);
-`);
-
 type Row = Record<string, unknown>;
+type Param = string | number | null;
+
+/** O mínimo que cada motor precisa oferecer. */
+interface Exec {
+  all(sql: string, params?: Param[]): Promise<Row[]>;
+  /** Retorna quantas linhas foram afetadas. */
+  run(sql: string, params?: Param[]): Promise<number>;
+}
+interface Driver extends Exec {
+  name: 'sqlite' | 'tidb';
+  transaction<T>(fn: (tx: Exec) => Promise<T>): Promise<T>;
+}
+
+// Datas em ISO com milissegundos: ordenam como texto e são iguais nos dois bancos.
+const now = () => new Date().toISOString();
+
+// ---------------------------------------------------------------- SQLite (local)
+async function sqliteDriver(): Promise<Driver> {
+  const { DatabaseSync } = await import('node:sqlite');
+  const file = resolve(process.env.SQLITE_PATH ?? 'data/local.db');
+  mkdirSync(dirname(file), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL UNIQUE,
+      nome TEXT NOT NULL DEFAULT '',
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS farms (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      nome TEXT NOT NULL,
+      propriedade TEXT NOT NULL DEFAULT '{}',
+      safras TEXT NOT NULL DEFAULT '[]',
+      safra_ativa TEXT NOT NULL DEFAULT '',
+      logo TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS farms_user ON farms(user_id);
+    CREATE TABLE IF NOT EXISTS records (
+      id TEXT PRIMARY KEY,
+      farm_id TEXT NOT NULL,
+      section TEXT NOT NULL,
+      data TEXT NOT NULL,
+      version INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS records_farm_section ON records(farm_id, section);
+  `);
+  const exec: Exec = {
+    async all(sql, params = []) {
+      return db.prepare(sql).all(...params) as Row[];
+    },
+    async run(sql, params = []) {
+      return Number(db.prepare(sql).run(...params).changes);
+    },
+  };
+  // Uma conexão só: as transações entram em fila para não se misturarem.
+  let fila: Promise<unknown> = Promise.resolve();
+  return {
+    name: 'sqlite',
+    ...exec,
+    transaction(fn) {
+      const vez = fila.then(async () => {
+        db.exec('BEGIN');
+        try {
+          const r = await fn(exec);
+          db.exec('COMMIT');
+          return r;
+        } catch (e) {
+          db.exec('ROLLBACK');
+          throw e;
+        }
+      });
+      fila = vez.catch(() => {});
+      return vez;
+    },
+  };
+}
+
+// ---------------------------------------------------------------- TiDB / MySQL (produção)
+async function tidbDriver(url: string): Promise<Driver> {
+  const mysql = await import('mysql2/promise');
+  const u = new URL(url);
+  const local = ['localhost', '127.0.0.1'].includes(u.hostname);
+  const pool = mysql.createPool({
+    host: u.hostname,
+    port: Number(u.port || 4000),
+    user: decodeURIComponent(u.username),
+    password: decodeURIComponent(u.password),
+    database: decodeURIComponent(u.pathname.slice(1)) || 'test',
+    // O TiDB Cloud exige TLS; o certificado é público, o Node já confia nele.
+    ssl: local || process.env.DB_SSL === 'false' ? undefined : { minVersion: 'TLSv1.2', rejectUnauthorized: true },
+    connectionLimit: Number(process.env.DB_POOL ?? 5),
+    waitForConnections: true,
+    enableKeepAlive: true,
+  });
+  type Q = Pick<typeof pool, 'query'>;
+  const execOn = (c: Q): Exec => ({
+    async all(sql, params = []) {
+      const [rows] = await c.query(sql, params);
+      return rows as Row[];
+    },
+    async run(sql, params = []) {
+      const [res] = await c.query(sql, params);
+      return (res as { affectedRows: number }).affectedRows;
+    },
+  });
+  const ddl = [
+    `CREATE TABLE IF NOT EXISTS users (
+      id VARCHAR(36) PRIMARY KEY,
+      email VARCHAR(255) NOT NULL UNIQUE,
+      nome VARCHAR(255) NOT NULL DEFAULT '',
+      password_hash VARCHAR(100) NOT NULL,
+      created_at VARCHAR(30) NOT NULL DEFAULT ''
+    )`,
+    `CREATE TABLE IF NOT EXISTS farms (
+      id VARCHAR(36) PRIMARY KEY,
+      user_id VARCHAR(36) NOT NULL,
+      nome VARCHAR(255) NOT NULL,
+      propriedade TEXT NOT NULL,
+      safras TEXT NOT NULL,
+      safra_ativa VARCHAR(20) NOT NULL DEFAULT '',
+      logo MEDIUMTEXT NOT NULL,
+      created_at VARCHAR(30) NOT NULL DEFAULT '',
+      updated_at VARCHAR(30) NOT NULL DEFAULT '',
+      INDEX farms_user (user_id)
+    )`,
+    `CREATE TABLE IF NOT EXISTS records (
+      id VARCHAR(36) PRIMARY KEY,
+      farm_id VARCHAR(36) NOT NULL,
+      section VARCHAR(40) NOT NULL,
+      data MEDIUMTEXT NOT NULL,
+      version INT NOT NULL DEFAULT 1,
+      created_at VARCHAR(30) NOT NULL DEFAULT '',
+      updated_at VARCHAR(30) NOT NULL DEFAULT '',
+      INDEX records_farm_section (farm_id, section)
+    )`,
+  ];
+  for (const sql of ddl) await pool.query(sql);
+  return {
+    name: 'tidb',
+    ...execOn(pool),
+    async transaction(fn) {
+      const conn = await pool.getConnection();
+      try {
+        await conn.beginTransaction();
+        const r = await fn(execOn(conn));
+        await conn.commit();
+        return r;
+      } catch (e) {
+        await conn.rollback().catch(() => {});
+        throw e;
+      } finally {
+        conn.release();
+      }
+    },
+  };
+}
+
+const url = process.env.DATABASE_URL?.trim();
+const driverReady: Promise<Driver> = url && /^mysql:\/\//.test(url) ? tidbDriver(url) : sqliteDriver();
+driverReady.then(
+  (d) => console.log(`Banco: ${d.name === 'tidb' ? 'TiDB/MySQL' : 'SQLite local'}`),
+  () => {},
+);
+export const dbName = () => driverReady.then((d) => d.name);
+
+// Dentro de store.transaction, as consultas usam a conexão da transação.
+const txContext = new AsyncLocalStorage<Exec>();
+async function q(): Promise<Exec> {
+  return txContext.getStore() ?? (await driverReady);
+}
+async function one(sql: string, params: Param[]) {
+  return (await (await q()).all(sql, params))[0];
+}
+
 const toFarm = (r: Row): Farm => ({
-  ...(r as unknown as Farm),
-  propriedade: JSON.parse(String(r.propriedade)),
-  safras: JSON.parse(String(r.safras)),
+  id: String(r.id),
+  user_id: String(r.user_id),
+  nome: String(r.nome),
+  propriedade: JSON.parse(String(r.propriedade || '{}')),
+  safras: JSON.parse(String(r.safras || '[]')),
+  safra_ativa: String(r.safra_ativa ?? ''),
+  logo: String(r.logo ?? ''),
+  updated_at: String(r.updated_at ?? ''),
 });
 const toRecord = (r: Row): StoredRecord => ({
-  ...(r as unknown as StoredRecord),
+  id: String(r.id),
+  farm_id: String(r.farm_id),
+  section: String(r.section),
   data: JSON.parse(String(r.data)),
+  version: Number(r.version),
+  updated_at: String(r.updated_at ?? ''),
 });
+const toUser = (r: Row | undefined): User | undefined =>
+  r && { id: String(r.id), email: String(r.email), nome: String(r.nome), password_hash: String(r.password_hash) };
 
 export const store = {
   // ---- usuários
-  createUser(email: string, nome: string, password_hash: string): User {
+  async createUser(email: string, nome: string, password_hash: string): Promise<User> {
     const id = randomUUID();
-    db.prepare('INSERT INTO users (id, email, nome, password_hash) VALUES (?, ?, ?, ?)').run(id, email, nome, password_hash);
+    await (await q()).run('INSERT INTO users (id, email, nome, password_hash, created_at) VALUES (?, ?, ?, ?, ?)', [
+      id, email, nome, password_hash, now(),
+    ]);
     return { id, email, nome, password_hash };
   },
-  userByEmail(email: string): User | undefined {
-    return db.prepare('SELECT * FROM users WHERE email = ?').get(email) as User | undefined;
+  async userByEmail(email: string) {
+    return toUser(await one('SELECT * FROM users WHERE email = ?', [email]));
   },
-  userById(id: string): User | undefined {
-    return db.prepare('SELECT * FROM users WHERE id = ?').get(id) as User | undefined;
+  async userById(id: string) {
+    return toUser(await one('SELECT * FROM users WHERE id = ?', [id]));
   },
 
   // ---- propriedades
-  farms(userId: string): Farm[] {
-    return (db.prepare('SELECT * FROM farms WHERE user_id = ? ORDER BY created_at').all(userId) as Row[]).map(toFarm);
+  async farms(userId: string): Promise<Farm[]> {
+    return (await (await q()).all('SELECT * FROM farms WHERE user_id = ? ORDER BY created_at, id', [userId])).map(toFarm);
   },
-  farm(userId: string, farmId: string): Farm | undefined {
-    const r = db.prepare('SELECT * FROM farms WHERE id = ? AND user_id = ?').get(farmId, userId) as Row | undefined;
+  async farm(userId: string, farmId: string): Promise<Farm | undefined> {
+    const r = await one('SELECT * FROM farms WHERE id = ? AND user_id = ?', [farmId, userId]);
     return r && toFarm(r);
   },
-  createFarm(userId: string, f: Partial<Farm>): Farm {
+  async createFarm(userId: string, f: Partial<Farm>): Promise<Farm> {
     const id = randomUUID();
-    db.prepare(
-      'INSERT INTO farms (id, user_id, nome, propriedade, safras, safra_ativa, logo) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    ).run(id, userId, f.nome ?? 'Minha propriedade', JSON.stringify(f.propriedade ?? {}), JSON.stringify(f.safras ?? []), f.safra_ativa ?? '', f.logo ?? '');
-    return this.farm(userId, id)!;
+    const t = now();
+    await (await q()).run(
+      'INSERT INTO farms (id, user_id, nome, propriedade, safras, safra_ativa, logo, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, userId, f.nome ?? 'Minha propriedade', JSON.stringify(f.propriedade ?? {}), JSON.stringify(f.safras ?? []), f.safra_ativa ?? '', f.logo ?? '', t, t],
+    );
+    return (await this.farm(userId, id))!;
   },
-  updateFarm(userId: string, farmId: string, f: Partial<Farm>): Farm | undefined {
-    const cur = this.farm(userId, farmId);
+  async updateFarm(userId: string, farmId: string, f: Partial<Farm>): Promise<Farm | undefined> {
+    const cur = await this.farm(userId, farmId);
     if (!cur) return;
     const next = { ...cur, ...f };
-    db.prepare(
-      "UPDATE farms SET nome = ?, propriedade = ?, safras = ?, safra_ativa = ?, logo = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?",
-    ).run(next.nome, JSON.stringify(next.propriedade), JSON.stringify(next.safras), next.safra_ativa, next.logo, farmId, userId);
+    await (await q()).run(
+      'UPDATE farms SET nome = ?, propriedade = ?, safras = ?, safra_ativa = ?, logo = ?, updated_at = ? WHERE id = ? AND user_id = ?',
+      [next.nome, JSON.stringify(next.propriedade), JSON.stringify(next.safras), next.safra_ativa, next.logo, now(), farmId, userId],
+    );
     return this.farm(userId, farmId);
   },
-  deleteFarm(userId: string, farmId: string) {
-    return db.prepare('DELETE FROM farms WHERE id = ? AND user_id = ?').run(farmId, userId).changes > 0;
+  async deleteFarm(userId: string, farmId: string) {
+    return this.transaction(async () => {
+      if (!(await this.farm(userId, farmId))) return false;
+      await (await q()).run('DELETE FROM records WHERE farm_id = ?', [farmId]);
+      return (await (await q()).run('DELETE FROM farms WHERE id = ? AND user_id = ?', [farmId, userId])) > 0;
+    });
   },
 
   // ---- registros
-  records(farmId: string): StoredRecord[] {
-    return (db.prepare('SELECT * FROM records WHERE farm_id = ? ORDER BY created_at').all(farmId) as Row[]).map(toRecord);
+  async records(farmId: string): Promise<StoredRecord[]> {
+    return (await (await q()).all('SELECT * FROM records WHERE farm_id = ? ORDER BY created_at, id', [farmId])).map(toRecord);
   },
-  record(farmId: string, id: string): StoredRecord | undefined {
-    const r = db.prepare('SELECT * FROM records WHERE farm_id = ? AND id = ?').get(farmId, id) as Row | undefined;
+  async record(farmId: string, id: string): Promise<StoredRecord | undefined> {
+    const r = await one('SELECT * FROM records WHERE farm_id = ? AND id = ?', [farmId, id]);
     return r && toRecord(r);
   },
-  insertRecord(farmId: string, section: string, data: Rec, id: string = randomUUID()): StoredRecord {
+  async insertRecord(farmId: string, section: string, data: Rec, id: string = randomUUID()): Promise<StoredRecord> {
     const { id: _ignored, ...rest } = data;
-    db.prepare('INSERT INTO records (id, farm_id, section, data) VALUES (?, ?, ?, ?)').run(id, farmId, section, JSON.stringify(rest));
-    return this.record(farmId, id)!;
+    const t = now();
+    await (await q()).run(
+      'INSERT INTO records (id, farm_id, section, data, version, created_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, ?)',
+      [id, farmId, section, JSON.stringify(rest), t, t],
+    );
+    return (await this.record(farmId, id))!;
   },
   /** Atualização com controle otimista: falha se a versão mudou. */
-  updateRecord(farmId: string, id: string, data: Rec, version: number): StoredRecord | 'conflict' | undefined {
+  async updateRecord(farmId: string, id: string, data: Rec, version: number): Promise<StoredRecord | 'conflict' | undefined> {
     const { id: _ignored, ...rest } = data;
-    const res = db
-      .prepare(
-        "UPDATE records SET data = ?, version = version + 1, updated_at = datetime('now') WHERE farm_id = ? AND id = ? AND version = ?",
-      )
-      .run(JSON.stringify(rest), farmId, id, version);
-    if (res.changes === 0) return this.record(farmId, id) ? 'conflict' : undefined;
+    const changed = await (await q()).run(
+      'UPDATE records SET data = ?, version = version + 1, updated_at = ? WHERE farm_id = ? AND id = ? AND version = ?',
+      [JSON.stringify(rest), now(), farmId, id, version],
+    );
+    if (changed === 0) return (await this.record(farmId, id)) ? 'conflict' : undefined;
     return this.record(farmId, id);
   },
-  deleteRecord(farmId: string, id: string) {
-    return db.prepare('DELETE FROM records WHERE farm_id = ? AND id = ?').run(farmId, id).changes > 0;
+  async deleteRecord(farmId: string, id: string) {
+    return (await (await q()).run('DELETE FROM records WHERE farm_id = ? AND id = ?', [farmId, id])) > 0;
   },
-  deleteAllRecords(farmId: string) {
-    db.prepare('DELETE FROM records WHERE farm_id = ?').run(farmId);
+  async deleteAllRecords(farmId: string) {
+    await (await q()).run('DELETE FROM records WHERE farm_id = ?', [farmId]);
   },
-  transaction<T>(fn: () => T): T {
-    db.exec('BEGIN');
-    try {
-      const r = fn();
-      db.exec('COMMIT');
-      return r;
-    } catch (e) {
-      db.exec('ROLLBACK');
-      throw e;
-    }
+  /** Tudo que rodar dentro de `fn` vai junto (commit) ou é desfeito (rollback). */
+  async transaction<T>(fn: () => Promise<T>): Promise<T> {
+    if (txContext.getStore()) return fn(); // já estamos numa transação
+    const driver = await driverReady;
+    return driver.transaction((tx) => txContext.run(tx, fn));
   },
 };

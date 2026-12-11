@@ -38,18 +38,18 @@ const wrap =
 const publicUser = (u: { id: string; email: string; nome: string }) => ({ id: u.id, email: u.email, nome: u.nome });
 const toClient = (r: StoredRecord): Rec => ({ ...r.data, id: r.id, _v: String(r.version) });
 
-function loadDb(farmId: string): { db: Db; byId: Map<string, StoredRecord> } {
+async function loadDb(farmId: string): Promise<{ db: Db; byId: Map<string, StoredRecord> }> {
   const db: Db = Object.fromEntries(SECTION_KEYS.map((k) => [k, []]));
   const byId = new Map<string, StoredRecord>();
-  for (const r of store.records(farmId)) {
+  for (const r of await store.records(farmId)) {
     byId.set(r.id, r);
     (db[r.section] ??= []).push({ ...r.data, id: r.id });
   }
   return { db, byId };
 }
 
-function getFarm(req: Request): Farm {
-  const farm = store.farm(req.userId!, String(req.params.farmId));
+async function getFarm(req: Request): Promise<Farm> {
+  const farm = await store.farm(req.userId!, String(req.params.farmId));
   if (!farm) throw new HttpError(404, 'Propriedade não encontrada.');
   return farm;
 }
@@ -69,13 +69,13 @@ app.post(
     const fazenda = String(req.body?.fazenda ?? '').trim() || 'Minha propriedade';
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, 'Informe um e-mail válido.');
     if (senha.length < 8) throw new HttpError(400, 'A senha precisa ter pelo menos 8 caracteres.');
-    if (store.userByEmail(email)) throw new HttpError(409, 'Já existe uma conta com esse e-mail. Entre com sua senha.');
-    const user = store.createUser(email, nome, await bcrypt.hash(senha, 10));
+    if (await store.userByEmail(email)) throw new HttpError(409, 'Já existe uma conta com esse e-mail. Entre com sua senha.');
+    const user = await store.createUser(email, nome, await bcrypt.hash(senha, 10));
     const year = new Date().getFullYear();
     const safra = `${year}/${String((year + 1) % 100).padStart(2, '0')}`;
-    store.createFarm(user.id, { nome: fazenda, safras: [safra], safra_ativa: safra });
+    await store.createFarm(user.id, { nome: fazenda, safras: [safra], safra_ativa: safra });
     setSession(res, user.id);
-    res.status(201).json({ user: publicUser(user), farms: store.farms(user.id) });
+    res.status(201).json({ user: publicUser(user), farms: await store.farms(user.id) });
   }),
 );
 
@@ -83,11 +83,11 @@ app.post(
   '/api/auth/login',
   wrap(async (req, res) => {
     const email = String(req.body?.email ?? '').trim().toLowerCase();
-    const user = store.userByEmail(email);
+    const user = await store.userByEmail(email);
     if (!user || !(await bcrypt.compare(String(req.body?.senha ?? ''), user.password_hash)))
       throw new HttpError(401, 'E-mail ou senha incorretos.');
     setSession(res, user.id);
-    res.json({ user: publicUser(user), farms: store.farms(user.id) });
+    res.json({ user: publicUser(user), farms: await store.farms(user.id) });
   }),
 );
 
@@ -100,13 +100,13 @@ app.use('/api', requireAuth);
 
 app.get(
   '/api/auth/me',
-  wrap((req, res) => {
-    const user = store.userById(req.userId!);
+  wrap(async (req, res) => {
+    const user = await store.userById(req.userId!);
     if (!user) {
       clearSession(res);
       throw new HttpError(401, 'Conta não encontrada.');
     }
-    res.json({ user: publicUser(user), farms: store.farms(user.id) });
+    res.json({ user: publicUser(user), farms: await store.farms(user.id) });
   }),
 );
 
@@ -135,29 +135,29 @@ function farmInput(body: Record<string, unknown>): Partial<Farm> {
   return out;
 }
 
-app.get('/api/farms', wrap((req, res) => res.json(store.farms(req.userId!))));
+app.get('/api/farms', wrap(async (req, res) => res.json(await store.farms(req.userId!))));
 app.post(
   '/api/farms',
-  wrap((req, res) => {
+  wrap(async (req, res) => {
     const input = farmInput({ nome: 'Nova propriedade', ...req.body });
     const year = new Date().getFullYear();
     const safra = `${year}/${String((year + 1) % 100).padStart(2, '0')}`;
-    res.status(201).json(store.createFarm(req.userId!, { safras: [safra], safra_ativa: safra, ...input }));
+    res.status(201).json(await store.createFarm(req.userId!, { safras: [safra], safra_ativa: safra, ...input }));
   }),
 );
 app.put(
   '/api/farms/:farmId',
-  wrap((req, res) => {
-    getFarm(req);
-    res.json(store.updateFarm(req.userId!, String(req.params.farmId), farmInput(req.body ?? {})));
+  wrap(async (req, res) => {
+    await getFarm(req);
+    res.json(await store.updateFarm(req.userId!, String(req.params.farmId), farmInput(req.body ?? {})));
   }),
 );
 app.delete(
   '/api/farms/:farmId',
-  wrap((req, res) => {
-    getFarm(req);
-    if (store.farms(req.userId!).length <= 1) throw new HttpError(400, 'Mantenha pelo menos uma propriedade.');
-    store.deleteFarm(req.userId!, String(req.params.farmId));
+  wrap(async (req, res) => {
+    await getFarm(req);
+    if ((await store.farms(req.userId!)).length <= 1) throw new HttpError(400, 'Mantenha pelo menos uma propriedade.');
+    await store.deleteFarm(req.userId!, String(req.params.farmId));
     res.json({ ok: true });
   }),
 );
@@ -165,20 +165,20 @@ app.delete(
 // ---------------- Registros ----------------
 app.get(
   '/api/farms/:farmId/records',
-  wrap((req, res) => {
-    const farm = getFarm(req);
+  wrap(async (req, res) => {
+    const farm = await getFarm(req);
     const out: Record<string, Rec[]> = Object.fromEntries(SECTION_KEYS.map((k) => [k, []]));
-    for (const r of store.records(farm.id)) (out[r.section] ??= []).push(toClient(r));
+    for (const r of await store.records(farm.id)) (out[r.section] ??= []).push(toClient(r));
     res.json(out);
   }),
 );
 
 /** Efeitos colaterais de negócio após salvar um registro. */
-function afterSave(farmId: string, section: string, rec: Rec, isNew: boolean) {
-  const { db, byId } = loadDb(farmId);
+async function afterSave(farmId: string, section: string, rec: Rec, isNew: boolean) {
+  const { db, byId } = await loadDb(farmId);
   if (section === 'crias' && isNew && rec.condicao === 'Viva') {
     const mae = db.rebanho.find((a) => a.id === rec.mae);
-    store.insertRecord(farmId, 'rebanho', {
+    await store.insertRecord(farmId, 'rebanho', {
       idAnimal: rec.cria,
       lote: mae?.lote ?? '',
       especie: mae?.especie ?? 'Bovinos',
@@ -195,17 +195,17 @@ function afterSave(farmId: string, section: string, rec: Rec, isNew: boolean) {
       pai: rec.pai ?? '',
     });
   }
-  if (section === 'pesagens' && rec.animal) syncAnimalWeight(farmId, rec.animal, db, byId);
+  if (section === 'pesagens' && rec.animal) await syncAnimalWeight(farmId, rec.animal, db, byId);
 }
-function syncAnimalWeight(farmId: string, animalId: string, db: Db, byId: Map<string, StoredRecord>) {
+async function syncAnimalWeight(farmId: string, animalId: string, db: Db, byId: Map<string, StoredRecord>) {
   const last = db.pesagens.filter((p) => p.animal === animalId).sort((a, b) => a.data.localeCompare(b.data)).at(-1);
   const animal = byId.get(animalId);
   if (!animal || !last || animal.data.peso === last.peso) return;
-  store.updateRecord(farmId, animalId, { ...animal.data, peso: last.peso }, animal.version);
+  await store.updateRecord(farmId, animalId, { ...animal.data, peso: last.peso }, animal.version);
 }
 
-function prepare(farm: Farm, section: string, body: Rec, id?: string) {
-  const { db } = loadDb(farm.id);
+async function prepare(farm: Farm, section: string, body: Rec, id?: string) {
+  const { db } = await loadDb(farm.id);
   const rec = normalizeRecord(section, { ...body, id: id ?? '' }, db);
   if (!id) delete rec.id;
   const errors = validateRecord(section, rec, db, farm.safras);
@@ -216,13 +216,13 @@ function prepare(farm: Farm, section: string, body: Rec, id?: string) {
 
 app.post(
   '/api/farms/:farmId/records/:section',
-  wrap((req, res) => {
-    const farm = getFarm(req);
+  wrap(async (req, res) => {
+    const farm = await getFarm(req);
     const section = getSection(req);
-    const out = store.transaction(() => {
-      const rec = prepare(farm, section, req.body ?? {});
-      const saved = store.insertRecord(farm.id, section, rec);
-      afterSave(farm.id, section, { ...saved.data, id: saved.id }, true);
+    const out = await store.transaction(async () => {
+      const rec = await prepare(farm, section, req.body ?? {});
+      const saved = await store.insertRecord(farm.id, section, rec);
+      await afterSave(farm.id, section, { ...saved.data, id: saved.id }, true);
       return saved;
     });
     res.status(201).json(toClient(out));
@@ -231,24 +231,24 @@ app.post(
 
 app.put(
   '/api/farms/:farmId/records/:section/:id',
-  wrap((req, res) => {
-    const farm = getFarm(req);
+  wrap(async (req, res) => {
+    const farm = await getFarm(req);
     const section = getSection(req);
     const id = String(req.params.id);
-    const cur = store.record(farm.id, id);
+    const cur = await store.record(farm.id, id);
     if (!cur || cur.section !== section) throw new HttpError(404, 'Registro não encontrado.');
     const version = Number(req.body?._v ?? cur.version);
-    const out = store.transaction(() => {
+    const out = await store.transaction(async () => {
       const prevAnimal = cur.data.animal;
-      const rec = prepare(farm, section, req.body ?? {}, id);
-      const saved = store.updateRecord(farm.id, id, rec, version);
+      const rec = await prepare(farm, section, req.body ?? {}, id);
+      const saved = await store.updateRecord(farm.id, id, rec, version);
       if (saved === 'conflict')
         throw new HttpError(409, 'Este registro foi alterado em outra janela. Recarregue a página e tente de novo.');
       if (!saved) throw new HttpError(404, 'Registro não encontrado.');
-      afterSave(farm.id, section, { ...saved.data, id }, false);
+      await afterSave(farm.id, section, { ...saved.data, id }, false);
       if (section === 'pesagens' && prevAnimal && prevAnimal !== saved.data.animal) {
-        const { db, byId } = loadDb(farm.id);
-        syncAnimalWeight(farm.id, prevAnimal, db, byId);
+        const { db, byId } = await loadDb(farm.id);
+        await syncAnimalWeight(farm.id, prevAnimal, db, byId);
       }
       return saved;
     });
@@ -258,13 +258,13 @@ app.put(
 
 app.delete(
   '/api/farms/:farmId/records/:section/:id',
-  wrap((req, res) => {
-    const farm = getFarm(req);
+  wrap(async (req, res) => {
+    const farm = await getFarm(req);
     const section = getSection(req);
     const id = String(req.params.id);
-    const cur = store.record(farm.id, id);
+    const cur = await store.record(farm.id, id);
     if (!cur || cur.section !== section) throw new HttpError(404, 'Registro não encontrado.');
-    const { db } = loadDb(farm.id);
+    const { db } = await loadDb(farm.id);
     const refs = referencesTo(section, id, db);
     if (refs.length)
       throw new HttpError(
@@ -273,11 +273,11 @@ app.delete(
           refs.map((r) => `${SECTIONS[r.section].title} (${r.count})`).join(', ') +
           '. Exclua ou altere esses registros primeiro.',
       );
-    store.transaction(() => {
-      store.deleteRecord(farm.id, id);
+    await store.transaction(async () => {
+      await store.deleteRecord(farm.id, id);
       if (section === 'pesagens' && cur.data.animal) {
-        const fresh = loadDb(farm.id);
-        syncAnimalWeight(farm.id, cur.data.animal, fresh.db, fresh.byId);
+        const fresh = await loadDb(farm.id);
+        await syncAnimalWeight(farm.id, cur.data.animal, fresh.db, fresh.byId);
       }
     });
     res.json({ ok: true });
@@ -287,9 +287,9 @@ app.delete(
 // ---------------- Backup ----------------
 app.get(
   '/api/farms/:farmId/backup',
-  wrap((req, res) => {
-    const farm = getFarm(req);
-    const { db } = loadDb(farm.id);
+  wrap(async (req, res) => {
+    const farm = await getFarm(req);
+    const { db } = await loadDb(farm.id);
     res.json({
       format: 'gestao-agropecuaria-react',
       version: 1,
@@ -343,8 +343,8 @@ function fromLegacy(dados: Record<string, unknown>) {
 
 app.post(
   '/api/farms/:farmId/restore',
-  wrap((req, res) => {
-    const farm = getFarm(req);
+  wrap(async (req, res) => {
+    const farm = await getFarm(req);
     const body = req.body ?? {};
     const parsed =
       body.format === 'gestao-agropecuaria-react'
@@ -352,9 +352,9 @@ app.post(
         : fromLegacy(body);
     const randomUUID = () => crypto.randomUUID();
     let count = 0;
-    store.transaction(() => {
-      store.deleteAllRecords(farm.id);
-      store.updateFarm(req.userId!, farm.id, farmInput({ ...parsed.farm, nome: parsed.farm.nome || farm.nome }));
+    await store.transaction(async () => {
+      await store.deleteAllRecords(farm.id);
+      await store.updateFarm(req.userId!, farm.id, farmInput({ ...parsed.farm, nome: parsed.farm.nome || farm.nome }));
       // ids novos, mantendo os vínculos internos
       const idMap = new Map<string, string>();
       for (const k of SECTION_KEYS) for (const r of parsed.records[k] ?? []) idMap.set(String(r.id), randomUUID());
@@ -366,7 +366,7 @@ app.post(
             if (v === undefined || v === null || v === '') continue;
             data[f.name] = REF_TARGET[f.type] ? (idMap.get(String(v)) ?? '') : String(v);
           }
-          store.insertRecord(farm.id, s.key, data, idMap.get(String(r.id)));
+          await store.insertRecord(farm.id, s.key, data, idMap.get(String(r.id)));
           count++;
         }
     });

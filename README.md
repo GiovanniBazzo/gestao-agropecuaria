@@ -55,7 +55,7 @@ Com o backend rodando: `cd backend && npm run seed`. Depois, entre com `demo@exe
 
 **backend/**
 - `src/app.ts`: rotas (auth, propriedades, registros, backup) e efeitos automáticos. A cria viva entra no rebanho, a pesagem atualiza o peso do animal e a exclusão fica bloqueada enquanto houver vínculos.
-- `src/db.ts`: acesso ao banco (SQLite em `backend/data/local.db`).
+- `src/db.ts`: acesso ao banco. Com `DATABASE_URL=mysql://...` no `backend/.env`, usa o TiDB Cloud (ou qualquer MySQL); sem ela, usa o SQLite em `backend/data/local.db`. As tabelas são criadas sozinhas na primeira execução.
 - `src/auth.ts`: sessão por cookie JWT.
 - `src/shared/`: definição dos módulos (`sections.ts`), cálculos (`calc.ts`) e validações (`validate.ts`). O frontend importa esta pasta como `@agro/shared`, para mostrar os mesmos cálculos e erros antes de enviar.
 
@@ -71,4 +71,14 @@ Para adicionar um campo ou um módulo, edite `backend/src/shared/sections.ts`. O
 
 - **Frontend:** Vercel (estático).
 - **Backend:** Vercel Functions ou Render.
-- **Banco:** TiDB Cloud Starter (MySQL, maior cota gratuita) ou Neon (Postgres). Basta implementar o `store` de `backend/src/db.ts` para o banco escolhido.
+- **Banco:** TiDB Cloud Starter (MySQL, maior cota gratuita), já suportado.
+
+### Usando o TiDB Cloud
+
+1. Crie um cluster **Starter** em https://tidbcloud.com.
+2. Em **Connect**, gere a senha e copie a connection string.
+3. No **SQL Editor** do cluster, rode `CREATE DATABASE integrare;`.
+4. No `backend/.env`, adicione `DATABASE_URL=mysql://USUARIO.root:SENHA@gateway01....tidbcloud.com:4000/integrare`.
+5. Reinicie o `npm run dev`. O terminal mostra `Banco: TiDB/MySQL`.
+
+A conexão usa TLS. O banco começa vazio: para trazer os dados do SQLite, exporte em *Backup e relatório* antes da troca e restaure depois.
