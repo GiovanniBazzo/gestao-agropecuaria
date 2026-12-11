@@ -380,7 +380,9 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof HttpError) return res.status(err.status).json({ error: err.message, fields: err.details });
   if (err instanceof SyntaxError) return res.status(400).json({ error: 'JSON inválido.' });
   console.error(err);
-  res.status(500).json({ error: 'Erro interno. Tente novamente.' });
+  // Só o código técnico (ex.: ETIMEDOUT), nunca a mensagem, que pode conter detalhes internos.
+  const code = (err as { code?: unknown })?.code;
+  res.status(500).json({ error: 'Erro interno. Tente novamente.', codigo: typeof code === 'string' ? code : undefined });
 });
 
 // Vercel usa o app exportado como função; localmente o server.ts chama listen().

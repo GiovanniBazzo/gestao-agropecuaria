@@ -215,10 +215,13 @@ const driverReady: Promise<Driver> =
     ? tidbDriver(url)
     : process.env.VERCEL
       ? Promise.reject(
-          new Error(
-            url
-              ? 'DATABASE_URL inválida: precisa começar com mysql://'
-              : 'DATABASE_URL não definida nas Environment Variables do Vercel.',
+          Object.assign(
+            new Error(
+              url
+                ? 'DATABASE_URL inválida: precisa começar com mysql://'
+                : 'DATABASE_URL não definida nas Environment Variables do Vercel.',
+            ),
+            { code: url ? 'DATABASE_URL_INVALIDA' : 'DATABASE_URL_AUSENTE' },
           ),
         )
       : sqliteDriver();
