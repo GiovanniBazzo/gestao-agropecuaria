@@ -23,8 +23,15 @@ import {
   isValidSafra,
   nextSafra,
   breakEven,
+  sementesPorEmbalagemPadrao,
+  custoMilSementes,
+  planejarPlantio,
+  estoqueInsumos,
+  custoTotal,
+  n,
 } from './calc.ts';
-import { normalizeRecord, validateRecord, referencesTo } from './validate.ts';
+import { normalizeRecord, validateRecord, referencesTo, conferirEstoqueCompra } from './validate.ts';
+import type { Rec } from './sections.ts';
 
 describe('safras', () => {
   it('aceita anos consecutivos', () => {
@@ -268,10 +275,12 @@ describe('plantio e colheita usam a área do talhão', () => {
     expect(normalizeRecord('plantios', { talhao: 't', cultura: 'Soja' }, db).area).toBe('50');
     expect(normalizeRecord('plantios', { talhao: 't', cultura: 'Soja', area: '30' }, db).area).toBe('30');
   });
-  it('micronutrientes com %', () => {
-    const r = normalizeRecord('plantios', { talhao: 't', cultura: 'Soja', micros: JSON.stringify([{ nome: 'B', pct: '0,5' }, { nome: 'X', pct: '1' }]) }, db);
-    expect(JSON.parse(r.micros)).toEqual([{ nome: 'B', pct: '0.5' }]);
-    expect(validateRecord('plantios', { ...r, micros: JSON.stringify([{ nome: 'Zn', pct: '' }]) }, db).micros).toBeTruthy();
+  it('micronutrientes com % no fertilizante comprado', () => {
+    const itens = JSON.stringify([{ produto: '02-20-20', quantidade: '10', unidade: 'sc', preco: '150', p: '20', micros: [{ nome: 'B', pct: '0,5' }, { nome: 'X', pct: '1' }] }]);
+    const r = normalizeRecord('precos', { data: '2025-08-01', tipo: 'Compra', categoria: 'Fertilizantes', itens }, db);
+    expect(JSON.parse(r.itens)[0]).toMatchObject({ kgEmb: '50', p: '20', micros: [{ nome: 'B', pct: '0.5' }] });
+    const ruim = JSON.stringify([{ produto: 'X', quantidade: '1', unidade: 'kg', preco: '1', micros: [{ nome: 'Zn', pct: '' }] }]);
+    expect(validateRecord('precos', { data: '2025-08-01', tipo: 'Compra', categoria: 'Fertilizantes', itens: ruim }, db).itens).toMatch(/micronutriente/);
   });
   it('colheita ignora a área enviada e só guarda PH no trigo', () => {
     expect(normalizeRecord('colheitas', { talhao: 't', cultura: 'Soja', area: '10', ph: '78' }, db)).toMatchObject({ area: '50' });
@@ -311,5 +320,121 @@ describe('resultados', () => {
     expect(r.colhido).toBe(false);
     expect(r.area).toBe(10);
     expect(r.custo).toBe(11000);
+  });
+});
+
+describe('plantio V2: sementes, estoque, fertilizantes e tratamento', () => {
+  // exemplo da lista de melhorias: 16,4 ha, 12,5 sementes/m, 50 cm, PMS 200 g, 70 sacas de 60 mil, incremento 3%
+  const compraSemente = (sacas: string) => ({
+    id: 'c1', data: '2025-08-01', safra: '2025/26', tipo: 'Compra', categoria: 'Sementes', cultura: 'Soja',
+    itens: JSON.stringify([{ produto: 'BMX Zeus', quantidade: sacas, unidade: 'sc', preco: '300', total: String(n(sacas) * 300), sementesEmb: '60000', pms: '200' }]),
+  });
+  const compraAdubo = { id: 'c2', data: '2025-08-01', safra: '2025/26', tipo: 'Compra', categoria: 'Fertilizantes',
+    itens: JSON.stringify([{ produto: '02-20-20', quantidade: '200', unidade: 'sc', preco: '150', total: '30000', kgEmb: '50', n: '2', p: '20', k: '20', micros: [{ nome: 'Zn', pct: '0.5' }] }]) };
+  const compraTs = { id: 'c3', data: '2025-08-01', safra: '2025/26', tipo: 'Compra', categoria: 'Defensivos agrícolas',
+    itens: JSON.stringify([{ produto: 'Standak', quantidade: '10', unidade: 'L', preco: '400', total: '4000' }]) };
+  const base = (sacas = '70') => ({ areas: [{ id: 't', nome: 'T1', area: '20' }], precos: [compraSemente(sacas), compraAdubo, compraTs], plantios: [] as Rec[], aplicacoes: [] as Rec[] });
+  const plantio = (extra: Rec = {}): Rec => ({
+    data: '2025-10-10', safra: '2025/26', talhao: 't', cultura: 'Soja', area: '16.4', espacamento: '50', incremento: '3',
+    cultivares: JSON.stringify([{ cultivar: 'BMX Zeus', sementesMetro: '12.5', pms: '200' }]), ...extra,
+  });
+
+  it('embalagens padrão de soja: saca 60 mil, big bag pelo PMS (5 milhões a 200 g)', () => {
+    expect(sementesPorEmbalagemPadrao('sc')).toBe(60000);
+    expect(sementesPorEmbalagemPadrao('big bag', '200')).toBe(5_000_000);
+    expect(sementesPorEmbalagemPadrao('big bag')).toBe(5_000_000);
+    expect(sementesPorEmbalagemPadrao('t', '160')).toBe(6_250_000);
+    const r = normalizeRecord('precos', { ...compraSemente('70'), id: undefined, itens: JSON.stringify([{ produto: 'A', quantidade: '2', unidade: 'big bag', preco: '10000', pms: '200' }]) } as unknown as Rec, {});
+    const it = JSON.parse(r.itens)[0];
+    expect(it.sementesEmb).toBe('5000000');
+    expect(custoMilSementes(it)).toBe(2); // 20.000 / 10 milhões de sementes × 1000
+  });
+
+  it('calcula o planejamento do exemplo', () => {
+    const pl = planejarPlantio(plantio(), base());
+    const c = pl.cultivares[0];
+    expect(c.metros).toBeCloseTo(328000);
+    expect(c.sementesHa).toBeCloseTo(250000);
+    expect(c.adicionais).toBe(123000);
+    expect(c.sementes).toBe(4223000);
+    expect(c.kgHa).toBeCloseTo(51.5);
+    expect(c.kg).toBeCloseTo(844.6);
+    expect(c.sacas).toBeCloseTo(70.38, 2);
+    expect(c.bigBags).toBeCloseTo(0.845, 3);
+    expect(c.disponivel).toBe(4200000);
+    expect(c.falta).toBe(23000);
+    expect(c.comprar).toBe('Necessário adquirir mais 1 saca inteira.');
+    expect(c.custo).toBeCloseTo((4223000 / 60000) * 300);
+  });
+
+  it('incremento muda quantidades e custos', () => {
+    const sem = planejarPlantio(plantio({ incremento: '0' }), base()).cultivares[0];
+    expect(sem.sementes).toBe(4100000);
+    expect(sem.falta).toBe(0);
+    expect(sem.custo).toBeCloseTo((4100000 / 60000) * 300);
+  });
+
+  it('estoque insuficiente impede salvar e informa a compra adicional', () => {
+    const db = base();
+    const r = normalizeRecord('plantios', plantio(), db);
+    expect(validateRecord('plantios', r, db, ['2025/26']).cultivares).toBe('BMX Zeus: estoque insuficiente. Faltam 23.000 sementes. Necessário adquirir mais 1 saca inteira.');
+  });
+
+  it('baixa o estoque pelo número exato de sementes e corrige ao editar/excluir', () => {
+    const db = base('80');
+    const r = normalizeRecord('plantios', plantio(), db);
+    expect(validateRecord('plantios', r, db, ['2025/26'])).toEqual({});
+    db.plantios = [{ ...r, id: 'p1' }];
+    const saldo = () => estoqueInsumos(db).find((e) => e.produto === 'BMX Zeus')!;
+    expect(saldo().saldo).toBe(4800000 - 4223000); // 9,617 sacas: frações não são arredondadas
+    // editar o mesmo plantio não conta a baixa duas vezes
+    const ed = normalizeRecord('plantios', { ...plantio({ incremento: '0' }), id: 'p1' }, db);
+    expect(validateRecord('plantios', ed, db, ['2025/26'])).toEqual({});
+    db.plantios = [ed];
+    expect(saldo().saldo).toBe(4800000 - 4100000);
+    db.plantios = [];
+    expect(saldo().saldo).toBe(4800000);
+  });
+
+  it('só oferece cultivares da cultura comprada', () => {
+    const db = base('80');
+    const r = normalizeRecord('plantios', plantio({ cultura: 'Milho' }), db);
+    expect(validateRecord('plantios', r, db, ['2025/26']).cultivares).toMatch(/comprada para Soja/);
+  });
+
+  it('fertilizante: dose em sc/ha, composição, nutrientes, estoque e custo', () => {
+    const db = base('80');
+    const r = normalizeRecord('plantios', plantio({ fertilizantes: JSON.stringify([{ produto: '02-20-20', dose: '6', unidade: 'sc/ha' }]) }), db);
+    const pl = planejarPlantio(r, db);
+    const f = pl.fertilizantes[0];
+    expect(f.kgHa).toBe(300);
+    expect(f.kg).toBeCloseTo(4920);
+    expect(f.preco).toBe(3); // R$ 150 / 50 kg
+    expect(f.custo).toBeCloseTo(14760);
+    expect(f.nutrientes.find((x) => x.nome === 'P₂O₅')).toMatchObject({ kgHa: 60 });
+    expect(f.nutrientes.find((x) => x.nome === 'Zn')!.kg).toBeCloseTo(24.6);
+    expect(f.falta).toBe(0); // 10.000 kg comprados
+    const muito = normalizeRecord('plantios', plantio({ fertilizantes: JSON.stringify([{ produto: '02-20-20', dose: '700', unidade: 'kg/ha' }]) }), db);
+    expect(validateRecord('plantios', muito, db, ['2025/26']).fertilizantes).toMatch(/Faltam 1\.480 kg \(29,6 sc\)\. Necessário adquirir mais 30 sacas inteiras/);
+  });
+
+  it('tratamento de sementes por 100 kg e custos vão para os resultados', () => {
+    const db = base('80');
+    const r = normalizeRecord('plantios', plantio({ tratamentos: JSON.stringify([{ produto: 'Standak', dose: '200', unidade: 'mL/100 kg' }]) }), db);
+    const t = planejarPlantio(r, db).tratamentos[0];
+    expect(t.quantidade).toBeCloseTo((844.6 / 100) * 0.2); // L
+    expect(t.custo).toBeCloseTo(t.quantidade * 400);
+    db.plantios = [{ ...r, id: 'p1' }];
+    const autos = automaticCosts(db);
+    expect(autos.map((c) => c.categoria).sort()).toEqual(['Defensivos agrícolas', 'Sementes']);
+    expect(autos.reduce((a, c) => a + custoTotal(c), 0)).toBeCloseTo(n(r.custo), 1);
+  });
+
+  it('compra não pode ficar menor que o já usado', () => {
+    const db = base('80');
+    db.plantios = [{ ...normalizeRecord('plantios', plantio(), db), id: 'p1' }];
+    expect(conferirEstoqueCompra(db, 'c1', null)).toMatch(/BMX Zeus: já foram usados/);
+    expect(conferirEstoqueCompra(db, 'c1', compraSemente('71'))).toBeNull();
+    expect(conferirEstoqueCompra(db, 'c1', compraSemente('70'))).toMatch(/negativo/);
   });
 });

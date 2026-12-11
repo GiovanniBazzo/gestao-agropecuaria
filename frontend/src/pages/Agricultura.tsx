@@ -5,6 +5,7 @@ import { CATEGORIAS_COMPRA, categoriaCompra, type Rec } from '@agro/shared';
 import { useApp } from '../state.tsx';
 import { ModulePage } from './ModulePage.tsx';
 import { Tabs } from '../components/ui.tsx';
+import { SaldoInsumos } from '../components/SaldoInsumos.tsx';
 
 const SLUG: Record<string, string> = {
   Sementes: 'sementes',
@@ -33,6 +34,7 @@ export function Compras() {
       section="precos"
       filtro={filtro}
       defaults={ativa === OUTRAS ? undefined : { categoria: ativa }}
+      antesDaTabela={ativa === OUTRAS ? undefined : <SaldoInsumos categoria={ativa} titulo={`Estoque de ${ativa.toLowerCase()}`} />}
       before={
         <Tabs
           label="Categoria da compra"

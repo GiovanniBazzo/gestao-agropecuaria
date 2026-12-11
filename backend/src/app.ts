@@ -7,6 +7,7 @@ import {
   REF_TARGET,
   normalizeRecord,
   validateRecord,
+  conferirEstoqueCompra,
   referencesTo,
   isValidSafra,
   areaDoMapa,
@@ -274,6 +275,10 @@ app.delete(
           refs.map((r) => `${SECTIONS[r.section].title} (${r.count})`).join(', ') +
           '. Exclua ou altere esses registros primeiro.',
       );
+    if (section === 'precos') {
+      const erro = conferirEstoqueCompra(db, id, null);
+      if (erro) throw new HttpError(409, erro);
+    }
     await store.transaction(async () => {
       await store.deleteRecord(farm.id, id);
       if (section === 'pesagens' && cur.data.animal) {

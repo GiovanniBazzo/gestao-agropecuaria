@@ -45,19 +45,30 @@ await add('maquinas', { nome: 'Pulverizador 3000', tipo: 'Pulverizador', modelo:
 const compra = (data, safra, categoria, fornecedor, itens, cultura = '') =>
   add('precos', { data, safra, tipo: 'Compra', categoria, fornecedor, cultura, itens: JSON.stringify(itens) });
 for (const [safra, ano, adubo, glifo, fox] of [['2024/25', 2024, '3.15', '24', '205'], ['2025/26', 2025, '3.30', '22', '210']]) {
-  await compra(`${ano}-08-01`, safra, 'Fertilizantes', 'Cotrijal', [{ produto: '02-20-20', quantidade: '36000', unidade: 'kg', preco: adubo }, { produto: '08-20-20', quantidade: '24000', unidade: 'kg', preco: adubo }]);
-  await compra(`${ano}-09-02`, safra, 'Defensivos agrícolas', 'Agro Sul', [{ produto: 'Glifosato 480', quantidade: '1000', unidade: 'L', preco: glifo }, { produto: 'Fox Xpro', quantidade: '150', unidade: 'L', preco: fox }]);
-  await compra(`${ano}-09-10`, safra, 'Sementes', 'Sementes Boa Safra', [{ produto: 'NS 5445', quantidade: '30000', unidade: 'kg', preco: '6.8' }], 'Soja');
+  const sc = String(Math.round(Number(adubo) * 50));
+  await compra(`${ano}-08-01`, safra, 'Fertilizantes', 'Cotrijal', [
+    { produto: '02-20-20', quantidade: '1500', unidade: 'sc', kgEmb: '50', preco: sc, n: '2', p: '20', k: '20', s: '4' },
+    { produto: '08-20-20', quantidade: '500', unidade: 'sc', kgEmb: '50', preco: sc, n: '8', p: '20', k: '20', micros: [{ nome: 'Zn', pct: '0.5' }, { nome: 'B', pct: '0.3' }] },
+  ]);
+  await compra(`${ano}-09-02`, safra, 'Defensivos agrícolas', 'Agro Sul', [
+    { produto: 'Glifosato 480', quantidade: '1000', unidade: 'L', preco: glifo },
+    { produto: 'Fox Xpro', quantidade: '200', unidade: 'L', preco: fox },
+    { produto: 'Standak Top', quantidade: '30', unidade: 'L', preco: '390' },
+  ]);
+  await compra(`${ano}-09-10`, safra, 'Sementes', 'Sementes Boa Safra', [{ produto: 'NS 5445', quantidade: '1200', unidade: 'sc', sementesEmb: '60000', pms: '175', preco: '290' }], 'Soja');
+  await compra(`${ano}-09-10`, safra, 'Sementes', 'Sementes Boa Safra', [{ produto: 'P3016', quantidade: '70', unidade: 'sc', sementesEmb: '60000', pms: '330', preco: '1450' }], 'Milho');
 }
 
 for (const [safra, ano, sc] of [['2024/25', 2024, 58], ['2025/26', 2025, 66]]) {
   for (const [t, cult, area] of [[t1, 'Soja', '120'], [t2, 'Soja', '110'], [t3, 'Milho', '60']]) {
     const milho = cult === 'Milho';
-    await add('plantios', {
-      data: `${ano}-10-${milho ? '05' : '22'}`, safra, talhao: t.id, cultura: cult, cultivar: milho ? 'P3016' : 'NS 5445', area,
-      sementesMetro: milho ? '3.2' : '13', espacamento: milho ? '50' : '45', pms: milho ? '' : '175', precoSemente: milho ? '1450' : '6.8',
-      n: milho ? '8' : '2', p: '20', k: '20', micros: milho ? JSON.stringify([{ nome: 'Zn', pct: '0.5' }, { nome: 'B', pct: '0.3' }]) : '', sacas: milho ? '8' : '6', pesoSaca: '50', precoAdubo: '165',
+    const pl = await add('plantios', {
+      data: `${ano}-10-${milho ? '05' : '22'}`, safra, talhao: t.id, cultura: cult, area, espacamento: milho ? '50' : '45', incremento: '3',
+      cultivares: JSON.stringify([{ cultivar: milho ? 'P3016' : 'NS 5445', sementesMetro: milho ? '3.2' : '13', pms: milho ? '330' : '175' }]),
+      tratamentos: milho ? '' : JSON.stringify([{ produto: 'Standak Top', dose: '200', unidade: 'mL/100 kg' }]),
+      fertilizantes: JSON.stringify([{ produto: milho ? '08-20-20' : '02-20-20', dose: milho ? '8' : '6', unidade: 'sc/ha' }]),
     });
+    if (!pl.id) throw new Error('plantio: ' + JSON.stringify(pl));
     await add('aplicacoes', { data: `${ano}-09-25`, safra, talhao: t.id, tipo: 'Dessecação', produto: 'Glifosato 480', cultura: cult, abrangencia: 'Área total', doseNum: '3', unidade: 'L', calda: '100', tanque: '3000', maquina: trator.id, operador: 'Joel' });
     await add('aplicacoes', { data: `${ano}-12-10`, safra, talhao: t.id, tipo: 'Primeiro tratamento', produto: 'Fox Xpro', cultura: cult, abrangencia: 'Área total', doseNum: '0.5', unidade: 'L', calda: '120', tanque: '3000', maquina: trator.id, operador: 'Joel' });
     const total = (Number(area) * (milho ? sc * 2.6 : sc)) * 60;

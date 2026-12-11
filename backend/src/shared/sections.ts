@@ -17,7 +17,10 @@ export type FieldType =
   | 'machine' // referência a uma máquina (id)
   | 'cultura' // cultura (lista padrão + culturas da propriedade)
   | 'itens' // lista de produtos de uma compra (JSON)
-  | 'micros'; // micronutrientes do fertilizante com % (JSON)
+  | 'micros' // micronutrientes do fertilizante com % (JSON)
+  | 'cultivares' // cultivares do plantio, com área, sementes por metro e PMS (JSON)
+  | 'fertilizantes' // fertilizantes de base do plantio, com dose e área (JSON)
+  | 'tratamentos'; // produtos do tratamento de sementes (JSON)
 
 export interface Field {
   name: string;
@@ -34,6 +37,8 @@ export interface Field {
   foto?: { largura: number; altura: number };
   /** Sugestões de preenchimento (ex.: produtos já comprados). */
   sugestoes?: 'insumos';
+  /** Etapa do formulário em que o campo aparece (ex.: Identificação, Sementes). */
+  grupo?: string;
 }
 
 export type Rec = Record<string, string> & { id?: string };
@@ -126,7 +131,17 @@ export const FASES_CUSTO = [
 
 export const CULTURAS = ['Soja', 'Milho', 'Trigo', 'Feijão', 'Aveia', 'Cevada', 'Canola', 'Sorgo', 'Arroz', 'Algodão', 'Pastagem'];
 export const CATEGORIAS_COMPRA = ['Sementes', 'Fertilizantes', 'Defensivos agrícolas'];
-export const UNIDADES_COMPRA = ['kg', 'g', 't', 'sc', 'L', 'mL', 'un', 'dose'];
+/** Unidades de comercialização de cada categoria de compra. */
+export const UNIDADES_SEMENTE = ['sc', 'big bag', 't', 'kg'];
+export const UNIDADES_FERTILIZANTE = ['kg', 'sc', 'big bag', 't'];
+export const UNIDADES_DEFENSIVO = ['L', 'mL', 'kg', 'g', 'un', 'dose'];
+export const UNIDADES_COMPRA = ['kg', 'g', 't', 'sc', 'big bag', 'L', 'mL', 'un', 'dose'];
+export const unidadesDaCategoria = (categoria?: string) =>
+  categoria === 'Sementes' ? UNIDADES_SEMENTE : categoria === 'Fertilizantes' ? UNIDADES_FERTILIZANTE : categoria === 'Defensivos agrícolas' ? UNIDADES_DEFENSIVO : UNIDADES_COMPRA;
+/** Dose do fertilizante de base. */
+export const UNIDADES_DOSE_FERTILIZANTE = ['kg/ha', 'sc/ha'];
+/** Dose do tratamento de sementes: por 100 kg de sementes ou por hectare. */
+export const UNIDADES_TRATAMENTO = ['mL/100 kg', 'g/100 kg', 'L/ha', 'mL/ha', 'kg/ha', 'g/ha'];
 export const MICRONUTRIENTES = ['B', 'Zn', 'Cu', 'Mn', 'Fe', 'Mo', 'Co', 'Ni'];
 export const OPERACOES_APLICACAO = [
   'Dessecação',
@@ -145,7 +160,25 @@ export const OPERACOES_APLICACAO = [
 
 export const ORIGENS_REBANHO = ['Própria propriedade', 'De fora da propriedade'];
 
-const isMilho = (r: Rec) => /milho/i.test(r.cultura ?? '');
+/** Campos do plantio antigo: mantidos até o registro ser editado no formato novo. */
+export const LEGADO_PLANTIO: [string, string][] = [
+  ['cultivar', 'Cultivar (antigo)'],
+  ['sementesMetro', 'Sementes por metro (antigo)'],
+  ['pms', 'PMS (antigo)'],
+  ['sementesSaca', 'Sementes por saca (antigo)'],
+  ['precoSemente', 'Preço da semente (antigo)'],
+  ['sacas', 'Adubo sacas/ha (antigo)'],
+  ['pesoSaca', 'Peso da saca (antigo)'],
+  ['precoAdubo', 'Preço do adubo (antigo)'],
+  ['n', 'N (antigo)'],
+  ['p', 'P₂O₅ (antigo)'],
+  ['k', 'K₂O (antigo)'],
+  ['s', 'S (antigo)'],
+  ['micros', 'Micronutrientes (antigo)'],
+  ['semente', 'Sementes kg/ha (antigo)'],
+  ['adubo', 'Adubo kg/ha (antigo)'],
+];
+
 const isTrigo = (r: Rec) => /trigo/i.test(r.cultura ?? '');
 
 const list: Section[] = [
@@ -170,35 +203,31 @@ const list: Section[] = [
   {
     key: 'plantios',
     title: 'Plantios',
-    desc: 'Registre as semeaduras por safra e talhão. A área vem do talhão (pode alterar). Dose de semente e adubo são calculadas a partir da população e das sacas.',
+    desc: 'Semeadura por safra e talhão. Só aparecem cultivares e fertilizantes comprados e com saldo; ao salvar, o estoque é baixado e o custo vai para Resultados.',
     group: 'agricultura',
     sector: 'agricultura',
     labelField: 'cultura',
     fields: [
-      f('data', 'Data de plantio', 'date', true),
+      f('data', 'Data de plantio', 'date', true, undefined, { grupo: 'Identificação' }),
       f('safra', 'Safra', 'safra', true),
       f('talhao', 'Talhão', 'area', true),
       f('cultura', 'Cultura', 'cultura', true),
-      f('cultivar', 'Cultivar / híbrido'),
       f('area', 'Área semeada (ha)', 'positive', true, undefined, { hint: 'Preenchida com a área do talhão; pode alterar' }),
-      f('sementesMetro', 'Sementes por metro', 'number'),
-      f('espacamento', 'Espaçamento (cm)', 'positive'),
-      f('pms', 'PMS (g)', 'positive', false, undefined, { showIf: (r) => !isMilho(r) }),
-      f('sementesSaca', 'Sementes por saca (milho)', 'positive', false, undefined, { showIf: isMilho, hint: 'Padrão: 60.000' }),
-      f('precoSemente', 'Preço da semente (R$ por kg ou saca)', 'number'),
-      f('sacas', 'Adubo de base (sacas/ha)', 'number'),
-      f('pesoSaca', 'Peso da saca (kg)', 'positive', false, undefined, { hint: 'Padrão: 50' }),
-      f('precoAdubo', 'Preço do adubo (R$/saca)', 'number'),
-      f('n', 'N (%)', 'number'),
-      f('p', 'P₂O₅ (%)', 'number'),
-      f('k', 'K₂O (%)', 'number'),
-      f('s', 'S (%)', 'number'),
-      f('micros', 'Micronutrientes do fertilizante', 'micros'),
-      f('semente', 'Sementes (kg/ha ou sc/ha)', 'number', false, undefined, { computed: true }),
-      f('adubo', 'Adubo de base (kg/ha)', 'number', false, undefined, { computed: true }),
       f('obs', 'Observações', 'textarea'),
+      f('espacamento', 'Espaçamento entre linhas (cm)', 'positive', true, undefined, { grupo: 'Sementes' }),
+      f('incremento', 'Incremento de sementes (%)', 'number', false, undefined, { hint: 'Compensa perdas por transpasse, arremate e outras perdas operacionais' }),
+      f('cultivares', 'Cultivares', 'cultivares', true),
+      f('tratamentos', 'Tratamento de sementes', 'tratamentos'),
+      f('fertilizantes', 'Fertilizantes de base', 'fertilizantes', false, undefined, { grupo: 'Fertilização' }),
+      f('custoSementes', 'Custo das sementes (R$)', 'number', false, undefined, { computed: true }),
+      f('custoTratamento', 'Custo do tratamento de sementes (R$)', 'number', false, undefined, { computed: true }),
+      f('custoFertilizantes', 'Custo dos fertilizantes (R$)', 'number', false, undefined, { computed: true }),
+      f('custo', 'Custo total (R$)', 'number', false, undefined, { computed: true }),
+      f('custoHa', 'Custo por ha (R$)', 'number', false, undefined, { computed: true }),
+      // registros anteriores à versão 2 (sementes e adubo digitados no próprio plantio)
+      ...LEGADO_PLANTIO.map(([nome, rotulo]) => f(nome, rotulo, 'text', false, undefined, { computed: true })),
     ],
-    columns: ['data', 'safra', 'talhao', 'cultura', 'cultivar', 'area'],
+    columns: ['data', 'safra', 'talhao', 'cultura', 'cultivares', 'area', 'custo'],
   },
   {
     key: 'aplicacoes',
@@ -241,7 +270,7 @@ const list: Section[] = [
   {
     key: 'precos',
     title: 'Compra X Preço',
-    desc: 'Compras e cotações de sementes, fertilizantes e defensivos. Um registro pode ter vários produtos; o preço unitário é usado nas aplicações.',
+    desc: 'Compras e cotações de sementes, fertilizantes e defensivos. Um registro pode ter vários produtos. As compras formam o estoque usado nos plantios e o preço usado nas aplicações.',
     group: 'agricultura',
     sector: 'agricultura',
     labelField: 'fornecedor',
@@ -249,7 +278,7 @@ const list: Section[] = [
       f('data', 'Data', 'date', true),
       f('safra', 'Safra', 'safra'),
       f('categoria', 'Categoria', 'select', true, CATEGORIAS_COMPRA),
-      f('cultura', 'Cultura da compra', 'cultura'),
+      f('cultura', 'Cultura da compra', 'cultura', false, undefined, { hint: 'Obrigatória para sementes: define em quais plantios a cultivar aparece' }),
       f('tipo', 'Tipo de registro', 'select', true, ['Compra', 'Cotação']),
       f('fornecedor', 'Fornecedor'),
       f('nota', 'Nota fiscal'),
@@ -527,7 +556,7 @@ const list: Section[] = [
   {
     key: 'estoque',
     title: 'Estoque',
-    desc: 'Posição atual dos insumos. Atualize a quantidade após as movimentações.',
+    desc: 'Sementes, fertilizantes e defensivos comprados têm o saldo calculado sozinho (compras menos o usado). Use esta lista para os demais itens.',
     group: 'administracao',
     sector: 'estoque',
     labelField: 'produto',

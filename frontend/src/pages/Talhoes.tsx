@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams } from 'react-router';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { fmt, fmtDate, harvestGroups, money, n, sacas, scHa, sum, type Rec } from '@agro/shared';
+import { fmt, fmtDate, listaJSON, harvestGroups, money, n, sacas, scHa, sum, type Rec } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { useTela } from '../tela.ts';
@@ -307,7 +307,7 @@ export function FichaTalhao() {
                     <td>{fmtDate(p.data)}</td>
                     <td>{p.safra}</td>
                     <td>
-                      {p.cultura} {p.cultivar && <span className="muted">· {p.cultivar}</span>}
+                      {p.cultura} {(p.cultivar || p.cultivares) && <span className="muted">· {p.cultivar || listaJSON(p.cultivares).map((c) => c.cultivar).join(', ')}</span>}
                     </td>
                     <td className="n">{fmt(n(p.area))} ha</td>
                   </tr>

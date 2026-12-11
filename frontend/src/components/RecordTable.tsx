@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { SECTIONS, REF_TARGET, indicadores, itensCompra, microsDe, fmtDate, money, fmt, n, type Field, type Rec } from '@agro/shared';
+import { SECTIONS, REF_TARGET, indicadores, itensCompra, microsDe, listaJSON, fmtDate, money, fmt, n, type Field, type Rec } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { Empty } from './ui.tsx';
@@ -23,6 +23,11 @@ export function useFormat() {
       const nomes = itens.slice(0, 3).map((i) => i.produto);
       return nomes.join(', ') + (itens.length > 3 ? ` +${itens.length - 3}` : '');
     }
+    if (f.type === 'cultivares') {
+      const xs = listaJSON(v);
+      return xs.map((c) => (xs.length > 1 ? `${c.cultivar} (${fmt(n(c.area))} ha)` : c.cultivar)).join(', ');
+    }
+    if (f.type === 'fertilizantes' || f.type === 'tratamentos') return listaJSON(v).map((x) => x.produto).join(', ');
     if (f.type === 'micros') return microsDe(r).map((m) => `${m.nome} ${fmt(n(m.pct), 2)}%`).join(' · ');
     return v;
   };

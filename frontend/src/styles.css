@@ -1393,17 +1393,73 @@ tfoot td {
   text-align: center;
 }
 
-/* Produtos de uma compra */
-.itens-compra { display: grid; gap: 8px; }
-.item-compra {
+/* Listas dentro do formulário: produtos da compra, cultivares, fertilizantes, tratamento */
+.campo.linhas { gap: 10px; }
+.linhas-topo { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.linhas-titulo { font-size: var(--t-sm); font-weight: 600; }
+.linha-insumo {
   display: grid;
-  grid-template-columns: minmax(160px, 2.2fr) minmax(90px, 1fr) minmax(90px, 0.9fr) minmax(110px, 1.1fr) minmax(100px, 1fr) auto;
-  gap: 8px;
-  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--linha);
+  border-radius: var(--r-campo);
+  background: var(--papel);
 }
-.item-compra.cabecalho { font-size: var(--t-xs); color: var(--tinta-2); font-weight: 600; }
-.item-compra output { text-align: right; font-weight: 600; }
-.itens-rodape { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-top: 4px; }
+.campo.erro .linha-insumo { border-color: var(--linha-forte); }
+.linha-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(130px, 100%), 1fr));
+  gap: 10px 12px;
+  align-items: end;
+}
+.linha-campos .mini.largo { grid-column: span 2; }
+.linha-campos > .btn.texto { justify-self: start; }
+.linha-campos.composicao { padding-top: 10px; border-top: 1px dashed var(--linha); }
+.linha-campos.composicao fieldset.micros { grid-column: 1 / -1; }
+.mini { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mini > span { font-size: var(--t-xs); color: var(--tinta-2); font-weight: 600; }
+.mini input, .mini select { width: 100%; }
+.mini output { padding: 8px 0; font-weight: 700; }
+.linhas-rodape { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.item-resumo { margin: 0; font-size: var(--t-sm); color: var(--tinta-2); }
+
+/* Resultados calculados de uma linha (planejamento de sementes, adubação) */
+.dados-calc {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(170px, 100%), 1fr));
+  gap: 6px 14px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--r-campo);
+  background: var(--nevoa);
+}
+.dados-calc div { display: flex; flex-direction: column; min-width: 0; }
+.dados-calc dt { font-size: var(--t-xs); color: var(--tinta-2); }
+.dados-calc dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dados-calc .destaque dd { color: var(--mata-escura); font-size: var(--t-md); font-weight: 700; }
+.estoque-situacao { margin: 0; padding: 8px 12px; border-radius: var(--r-campo); font-size: var(--t-sm); border-left: 4px solid; }
+.estoque-situacao.suficiente { background: var(--ok-claro); border-color: var(--ok); }
+.estoque-situacao.insuficiente { background: var(--alerta-claro); border-color: var(--alerta); }
+.tabela-nutrientes { font-size: var(--t-sm); }
+.tabela-nutrientes th, .tabela-nutrientes td { padding: 4px 10px; }
+
+/* Etapas do formulário (plantio) */
+.form-etapa { margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--linha); }
+.form-etapa h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: var(--t-md); }
+.etapa-num {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--mata);
+  color: #fff;
+  font-size: var(--t-xs);
+  font-weight: 700;
+}
+.resumo-plantio { display: grid; gap: 12px; }
+.resumo-plantio tfoot th { border-top: 2px solid var(--linha-forte); }
+.tabela-saldo tr.negativo td { color: var(--alerta); }
 
 /* Micronutrientes */
 fieldset.micros { border: 0; padding: 0; margin: 0; min-width: 0; }
@@ -1434,8 +1490,6 @@ fieldset.micros legend { padding: 0; margin-bottom: 6px; font-size: var(--t-sm);
 .tabela-resultados td.n { white-space: nowrap; }
 
 @media (max-width: 860px) {
-  .item-compra { grid-template-columns: 1fr 1fr; padding: 10px; border: 1px solid var(--linha); border-radius: var(--r-campo); }
-  .item-compra.cabecalho { display: none; }
-  .item-compra input:first-child { grid-column: 1 / -1; }
-  .item-compra output { text-align: left; align-self: center; }
+  .linha-campos { grid-template-columns: 1fr 1fr; }
+  .linha-campos .mini.largo { grid-column: 1 / -1; }
 }

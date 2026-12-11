@@ -39,10 +39,32 @@ ok(r.status === 422 && r.json.fields.nome, 'bloqueia nome duplicado');
 
 r = await call('POST', `${F}/plantios`, { data: '2026-10-10', safra, talhao, cultura: 'Soja', area: '40' });
 ok(r.status === 422 && r.json.fields.area, 'área maior que o talhão');
-r = await call('POST', `${F}/plantios`, { data: '2026-10-10', safra, talhao, cultura: 'Soja', area: '30', sementesMetro: '14', espacamento: '50', pms: '180', n: '2', p: '20', k: '20', sacas: '6' });
-ok(r.status === 201 && r.json.semente === '50.4' && r.json.adubo === '300' && r.json.p === '20', 'plantio calcula semente/adubo/NPK');
-r = await call('POST', `${F}/plantios`, { data: '2026-10-11', safra, talhao, cultura: 'Milho' });
+
+// V2: compra de sementes em sacas de 60 mil, fertilizante com composição, plantio com baixa de estoque
+r = await call('POST', `${F}/precos`, { data: '2026-09-01', safra, categoria: 'Sementes', tipo: 'Compra', fornecedor: 'Sementes X',
+  itens: JSON.stringify([{ produto: 'BMX Zeus', quantidade: '70', unidade: 'sc', preco: '300', pms: '200' }]) });
+ok(r.status === 422 && r.json.fields.cultura, 'compra de sementes exige a cultura');
+r = await call('POST', `${F}/precos`, { data: '2026-09-01', safra, categoria: 'Sementes', tipo: 'Compra', cultura: 'Soja', fornecedor: 'Sementes X',
+  itens: JSON.stringify([{ produto: 'BMX Zeus', quantidade: '70', unidade: 'sc', preco: '300', pms: '200' }]) });
+const compraSemente = r.json.id;
+ok(r.status === 201 && JSON.parse(r.json.itens)[0].sementesEmb === '60000' && r.json.valor === '21000', 'compra de sementes: saca de 60 mil');
+r = await call('POST', `${F}/precos`, { data: '2026-09-01', safra, categoria: 'Fertilizantes', tipo: 'Compra',
+  itens: JSON.stringify([{ produto: '02-20-20', quantidade: '100', unidade: 'sc', preco: '150', n: '2', p: '20', k: '20' }]) });
+ok(r.status === 201 && JSON.parse(r.json.itens)[0].kgEmb === '50', 'compra de fertilizante com composição');
+const plantioV2 = (extra) => ({ data: '2026-10-10', safra, talhao, cultura: 'Soja', area: '16.4', espacamento: '50',
+  cultivares: JSON.stringify([{ cultivar: 'BMX Zeus', sementesMetro: '12.5', pms: '200' }]), ...extra });
+r = await call('POST', `${F}/plantios`, plantioV2({ incremento: '3' }));
+ok(r.status === 422 && /Faltam 23\.000 sementes\. Necessário adquirir mais 1 saca inteira/.test(r.json.fields?.cultivares), 'estoque de sementes insuficiente');
+r = await call('POST', `${F}/plantios`, plantioV2({ incremento: '0', fertilizantes: JSON.stringify([{ produto: '02-20-20', dose: '6', unidade: 'sc/ha' }]) }));
+const pv2 = r.json;
+ok(r.status === 201 && JSON.parse(pv2.cultivares)[0].sementes === '4100000' && JSON.parse(pv2.fertilizantes)[0].kg === '4920' && pv2.custo === String(Math.round(((4100000 / 60000) * 300 + 4920 * 3) * 100) / 100),
+  'plantio V2 calcula sementes, fertilizante e custo');
+r = await call('POST', `${F}/plantios`, { data: '2026-10-11', safra, talhao, cultura: 'Soja', espacamento: '50', cultivares: JSON.stringify([{ cultivar: 'BMX Zeus', sementesMetro: '0.1' }]) });
 ok(r.status === 201 && Number(r.json.area) === haMapa, 'plantio usa a área do talhão');
+r = await call('PUT', `${F}/plantios/${pv2.id}`, { ...pv2, incremento: '3' });
+ok(r.status === 422, 'edição recalcula e confere o estoque sem contar a baixa duas vezes');
+r = await call('DELETE', `${F}/precos/${compraSemente}`);
+ok(r.status === 409, 'compra já usada não pode ser excluída');
 
 r = await call('POST', `${F}/precos`, { data: '2026-09-01', safra, categoria: 'Defensivos agrícolas', tipo: 'Compra', cultura: 'Soja',
   itens: JSON.stringify([{ produto: 'Fox Xpro', quantidade: '20', unidade: 'L', preco: '200' }, { produto: 'Glifosato', quantidade: '100', unidade: 'L', preco: '25' }]) });
@@ -73,7 +95,7 @@ ok(r.status === 422 && r.json.fields.vencimento, 'pendente exige vencimento');
 r = await call('GET', `/api/farms/${farm.id}/backup`);
 const backup = r.json;
 r = await call('POST', `/api/farms/${farm.id}/restore`, backup);
-ok(r.status === 200 && r.json.count === 9, "backup e restauração (" + JSON.stringify(r.json) + ")");
+ok(r.status === 200 && r.json.count === 11, "backup e restauração (" + JSON.stringify(r.json) + ")");
 r = await call('GET', F);
 const filha = r.json.rebanho.find((a) => a.idAnimal === 'C1');
 ok(r.json.rebanho.some((a) => a.id === filha.mae), 'vínculos preservados na restauração');

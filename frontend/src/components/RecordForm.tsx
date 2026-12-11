@@ -3,8 +3,18 @@ import {
   SECTIONS,
   REF_TARGET,
   CULTURAS,
-  UNIDADES_COMPRA,
   MICRONUTRIENTES,
+  unidadesDaCategoria,
+  categoriaCompra,
+  sementesPorEmbalagemPadrao,
+  kgPorEmbalagemPadrao,
+  sementesDoItem,
+  custoMilSementes,
+  baseInsumo,
+  textoComposicao,
+  planejarPlantio,
+  plantioNovo,
+  fmt,
   indicadores,
   normalizeRecord,
   validateRecord,
@@ -16,8 +26,10 @@ import {
   n,
   type Field,
   type ItemCompra,
+  type PlanoPlantio,
   type Rec,
 } from '@agro/shared';
+import { CultivaresEditor, FertilizantesEditor, TratamentosEditor, ResumoPlantio } from './PlantioEditors.tsx';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 
@@ -36,6 +48,12 @@ function blank(section: string, safra: string): Rec {
   if (section === 'precos') r.tipo = 'Compra';
   if (section === 'aplicacoes') r.abrangencia = 'Área total';
   return r;
+}
+
+/** Plantio antigo aberto para edição: a cultivar digitada vira a primeira linha de cultivares. */
+function paraEdicao(section: string, r: Rec): Rec {
+  if (section !== 'plantios' || plantioNovo(r) || !r.cultivar) return r;
+  return { ...r, cultivares: JSON.stringify([{ cultivar: r.cultivar, sementesMetro: r.sementesMetro ?? '', pms: r.pms ?? '', area: '' }]) };
 }
 
 /**
@@ -74,14 +92,14 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
   const s = SECTIONS[section];
   const { farm, db, safraFiltro, reload, toast } = useApp();
   const safraPadrao = safraFiltro !== '*' && safraFiltro !== '-' ? safraFiltro : farm.safra_ativa;
-  const [rec, setRec] = useState<Rec>(() => editing ?? { ...blank(section, safraPadrao), ...props.defaults });
+  const [rec, setRec] = useState<Rec>(() => (editing ? paraEdicao(section, editing) : { ...blank(section, safraPadrao), ...props.defaults }));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [geral, setGeral] = useState('');
   const first = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    setRec(editing ?? { ...blank(section, safraPadrao), ...props.defaults });
+    setRec(editing ? paraEdicao(section, editing) : { ...blank(section, safraPadrao), ...props.defaults });
     setErrors({});
     setGeral('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -99,7 +117,8 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
   };
 
   const preview = useMemo(() => normalizeRecord(section, rec, db), [section, rec, db]);
-  const calc = indicadores(section, preview, db);
+  const plano = useMemo(() => (section === 'plantios' ? planejarPlantio(preview, db) : null), [section, preview, db]);
+  const calc = section === 'plantios' ? [] : indicadores(section, preview, db);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -139,15 +158,46 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
 
   // condições olham também os campos calculados (ex.: preço encontrado em Compra X Preço)
   const visible = s.fields.filter((f) => !f.computed && (!f.showIf || f.showIf({ ...rec, ...preview })));
+  // etapas do formulário (ex.: plantio: Identificação, Sementes, Fertilização)
+  const etapas: { titulo: string; campos: Field[] }[] = [];
+  for (const f of visible) {
+    if (!etapas.length || (f.grupo && f.grupo !== etapas[etapas.length - 1].titulo)) etapas.push({ titulo: f.grupo ?? '', campos: [] });
+    etapas[etapas.length - 1].campos.push(f);
+  }
+  const ctx = { rec: { ...rec, ...preview, id: rec.id ?? '' }, plano };
 
   return (
     <form ref={first} onSubmit={submit} noValidate>
       {section === 'custos' && <PrecoPicker onPick={(p) => setRec((r) => ({ ...r, ...p }))} />}
-      <div className="campos">
-        {visible.map((f) => (
-          <FieldInput key={f.name} field={f} value={rec[f.name] ?? ''} error={errors[f.name]} onChange={(v) => set(f.name, v)} />
-        ))}
-      </div>
+      {etapas.map((et, i) => {
+        const campos = (
+          <div className="campos">
+            {et.campos.map((f) => (
+              <FieldInput key={f.name} field={f} value={rec[f.name] ?? ''} error={errors[f.name]} onChange={(v) => set(f.name, v)} ctx={ctx} />
+            ))}
+          </div>
+        );
+        return et.titulo ? (
+          <section className="form-etapa" key={et.titulo}>
+            <h3>
+              <span className="etapa-num">{i + 1}</span>
+              {et.titulo}
+            </h3>
+            {campos}
+          </section>
+        ) : (
+          <div key={i}>{campos}</div>
+        );
+      })}
+      {plano && (
+        <section className="form-etapa">
+          <h3>
+            <span className="etapa-num">{etapas.length + 1}</span>
+            Resumo financeiro
+          </h3>
+          <ResumoPlantio plano={plano} />
+        </section>
+      )}
       {calc.length > 0 && (
         <div className="form-calculos" aria-live="polite">
           {calc.map((c) => (
@@ -174,8 +224,9 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
   );
 }
 
-function FieldInput(props: { field: Field; value: string; error?: string; onChange: (v: string) => void }) {
-  const { field: f, value, error, onChange } = props;
+type Ctx = { rec: Rec; plano: PlanoPlantio | null };
+function FieldInput(props: { field: Field; value: string; error?: string; onChange: (v: string) => void; ctx: Ctx }) {
+  const { field: f, value, error, onChange, ctx } = props;
   const { db, farm, nameOf } = useApp();
   const id = 'f-' + f.name;
   let input;
@@ -196,7 +247,13 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
       break;
     }
     case 'itens':
-      return <ItensEditor field={f} value={value} error={error} onChange={onChange} />;
+      return <ItensEditor field={f} value={value} error={error} onChange={onChange} categoria={categoriaCompra(ctx.rec)} />;
+    case 'cultivares':
+      return <CultivaresEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} plano={ctx.plano} />;
+    case 'tratamentos':
+      return <TratamentosEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} plano={ctx.plano} />;
+    case 'fertilizantes':
+      return <FertilizantesEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} plano={ctx.plano} />;
     case 'micros':
       return <MicrosEditor field={f} value={value} error={error} onChange={onChange} />;
     case 'select':
@@ -352,65 +409,134 @@ function PrecoPicker(props: { onPick: (p: Rec) => void }) {
 }
 
 const ITEM_VAZIO: ItemCompra = { produto: '', quantidade: '', unidade: '', preco: '', total: '' };
+const NOME_UNIDADE: Record<string, string> = { sc: 'saca', 'big bag': 'big bag', t: 'tonelada' };
 
-/** Vários produtos numa compra: quantidade, unidade, preço unitário e total de cada um. */
-function ItensEditor(props: { field: Field; value: string; error?: string; onChange: (v: string) => void }) {
+/**
+ * Vários produtos numa compra. Sementes: embalagem (saca, big bag, t), sementes por embalagem e PMS;
+ * fertilizantes: kg por embalagem e composição; o total de cada produto é quantidade × preço.
+ */
+function ItensEditor(props: { field: Field; value: string; error?: string; onChange: (v: string) => void; categoria: string }) {
   const { db } = useApp();
+  const cat = props.categoria;
+  const semente = cat === 'Sementes';
+  const adubo = cat === 'Fertilizantes';
   const itens = props.value ? itensCompra({ itens: props.value }) : [];
   const lista = itens.length ? itens : [ITEM_VAZIO];
   const salvar = (xs: ItemCompra[]) => props.onChange(JSON.stringify(xs));
-  const mudar = (i: number, k: keyof ItemCompra, v: string) => salvar(lista.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  const mudar = (i: number, patch: Partial<ItemCompra>) =>
+    salvar(
+      lista.map((x, j) => {
+        if (j !== i) return x;
+        const y = { ...x, ...patch };
+        // embalagem padrão ao trocar a unidade (ou o PMS, quando a embalagem é por peso); continua editável
+        if (semente && ('unidade' in patch || ('pms' in patch && y.unidade !== 'sc'))) y.sementesEmb = String(sementesPorEmbalagemPadrao(y.unidade, y.pms) || '');
+        if (adubo && 'unidade' in patch) y.kgEmb = y.unidade === 'sc' || y.unidade === 'big bag' ? String(kgPorEmbalagemPadrao(y.unidade)) : '';
+        return y;
+      }),
+    );
   const total = (x: ItemCompra) => n(x.quantidade) * n(x.preco);
-  const produtos = [...new Set(linhasCompra(db).map((l) => l.produto.trim()).filter(Boolean))];
+  const produtos = [...new Set(linhasCompra(db).filter((l) => l.categoria === cat).map((l) => l.produto.trim()).filter(Boolean))];
+  const num = (i: number, k: keyof ItemCompra, rotulo: string, x: ItemCompra, extra: { placeholder?: string } = {}) => (
+    <label className="mini">
+      <span>{rotulo}</span>
+      <input
+        aria-label={`${rotulo} do produto ${i + 1}`}
+        type="number"
+        inputMode="decimal"
+        min={0}
+        step="any"
+        placeholder={extra.placeholder}
+        value={(x[k] as string | undefined) ?? ''}
+        onChange={(e) => mudar(i, { [k]: e.target.value })}
+      />
+    </label>
+  );
   return (
-    <div className={'campo largo' + (props.error ? ' erro' : '')}>
-      <span>
-        {props.field.label}
-        <span className="obrig" aria-hidden>
-          *
+    <div className={'campo largo linhas' + (props.error ? ' erro' : '')}>
+      <div className="linhas-topo">
+        <span className="linhas-titulo">
+          {semente ? 'Sementes compradas' : adubo ? 'Fertilizantes comprados' : props.field.label}
+          <span className="obrig" aria-hidden>
+            *
+          </span>
         </span>
-      </span>
-      <div className="itens-compra">
-        <div className="item-compra cabecalho" aria-hidden>
-          <span>Produto</span>
-          <span>Quantidade</span>
-          <span>Unidade</span>
-          <span>Preço unitário (R$)</span>
-          <span>Total</span>
-          <span />
-        </div>
-        {lista.map((x, i) => (
-          <div className="item-compra" key={i}>
-            <input aria-label={`Produto ${i + 1}`} placeholder="Produto" list="itens-produtos" value={x.produto} onChange={(e) => mudar(i, 'produto', e.target.value)} />
-            <input aria-label={`Quantidade do produto ${i + 1}`} placeholder="Quantidade" type="number" inputMode="decimal" min={0} step="any" value={x.quantidade} onChange={(e) => mudar(i, 'quantidade', e.target.value)} />
-            <select aria-label={`Unidade do produto ${i + 1}`} value={x.unidade} onChange={(e) => mudar(i, 'unidade', e.target.value)}>
-              <option value="">Unidade</option>
-              {UNIDADES_COMPRA.map((u) => (
-                <option key={u}>{u}</option>
-              ))}
-            </select>
-            <input aria-label={`Preço unitário do produto ${i + 1}`} placeholder="Preço unitário" type="number" inputMode="decimal" min={0} step="any" value={x.preco} onChange={(e) => mudar(i, 'preco', e.target.value)} />
-            <output className="num" aria-label={`Total do produto ${i + 1}`}>
-              {money(total(x))}
-            </output>
-            <button type="button" className="btn texto" disabled={lista.length === 1} onClick={() => salvar(lista.filter((_, j) => j !== i))}>
-              Remover
-            </button>
+      </div>
+      {lista.map((x, i) => {
+        const un = x.unidade ? (NOME_UNIDADE[x.unidade] ?? x.unidade) : 'unidade';
+        const sem = semente ? sementesDoItem(x) : 0;
+        const b = adubo ? baseInsumo(x.unidade, x.kgEmb) : null;
+        return (
+          <div className="linha-insumo" key={i}>
+            <div className="linha-campos">
+              <label className="mini largo">
+                <span>{semente ? 'Cultivar' : 'Produto'}</span>
+                <input aria-label={`Produto ${i + 1}`} list="itens-produtos" value={x.produto} onChange={(e) => mudar(i, { produto: e.target.value })} />
+              </label>
+              {num(i, 'quantidade', 'Quantidade', x)}
+              <label className="mini">
+                <span>Unidade</span>
+                <select aria-label={`Unidade do produto ${i + 1}`} value={x.unidade} onChange={(e) => mudar(i, { unidade: e.target.value })}>
+                  <option value="">Selecione</option>
+                  {unidadesDaCategoria(cat).map((u) => (
+                    <option key={u} value={u}>
+                      {semente ? ({ sc: 'Saca', 'big bag': 'Big bag (1 t)', t: 'Tonelada', kg: 'kg' }[u] ?? u) : u}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {semente && num(i, 'pms', 'PMS (g)', x)}
+              {semente && num(i, 'sementesEmb', `Sementes por ${un}`, x, { placeholder: String(sementesPorEmbalagemPadrao(x.unidade, x.pms) || '') })}
+              {adubo && (x.unidade === 'sc' || x.unidade === 'big bag') && num(i, 'kgEmb', `kg por ${un}`, x, { placeholder: String(kgPorEmbalagemPadrao(x.unidade)) })}
+              {num(i, 'preco', `Preço por ${un} (R$)`, x)}
+              <div className="mini">
+                <span>Total</span>
+                <output className="num">{money(total(x))}</output>
+              </div>
+              <button type="button" className="btn texto" disabled={lista.length === 1} onClick={() => salvar(lista.filter((_, j) => j !== i))}>
+                Remover
+              </button>
+            </div>
+            {adubo && (
+              <div className="linha-campos composicao">
+                {num(i, 'n', 'N (%)', x)}
+                {num(i, 'p', 'P₂O₅ (%)', x)}
+                {num(i, 'k', 'K₂O (%)', x)}
+                {num(i, 's', 'S (%)', x)}
+                <MicrosEditor
+                  field={{ name: 'micros', label: 'Micronutrientes', type: 'micros' }}
+                  value={x.micros?.length ? JSON.stringify(x.micros) : ''}
+                  onChange={(v) => mudar(i, { micros: v ? JSON.parse(v) : [] })}
+                />
+              </div>
+            )}
+            {semente && sem > 0 && (
+              <p className="item-resumo">
+                {fmt(sem, 0)} sementes{n(x.pms) > 0 ? ` · ${fmt((sem * n(x.pms)) / 1e6, 1)} kg` : ''}
+                {total(x) > 0 && <> · <strong>{money(custoMilSementes({ ...x, total: String(total(x)) }))} por mil sementes</strong></>}
+              </p>
+            )}
+            {adubo && b && n(x.quantidade) > 0 && (
+              <p className="item-resumo">
+                {fmt(n(x.quantidade) * b.fator, 2)} {b.unidade}
+                {total(x) > 0 && <> · <strong>{money(total(x) / (n(x.quantidade) * b.fator))}/{b.unidade}</strong></>}
+                {textoComposicao(x) && <> · {textoComposicao(x)}</>}
+              </p>
+            )}
           </div>
+        );
+      })}
+      <datalist id="itens-produtos">
+        {produtos.map((p) => (
+          <option key={p} value={p} />
         ))}
-        <datalist id="itens-produtos">
-          {produtos.map((p) => (
-            <option key={p} value={p} />
-          ))}
-        </datalist>
-        <div className="itens-rodape">
-          <button type="button" className="btn" onClick={() => salvar([...lista, ITEM_VAZIO])}>
-            Adicionar produto
-          </button>
-          <strong className="num">
-            Total da compra: {money(lista.reduce((a, x) => a + total(x), 0))} · {lista.length} {lista.length === 1 ? 'produto' : 'produtos'}
-          </strong>
-        </div>
+      </datalist>
+      <div className="linhas-rodape">
+        <button type="button" className="btn" onClick={() => salvar([...lista, ITEM_VAZIO])}>
+          {semente ? 'Adicionar cultivar' : 'Adicionar produto'}
+        </button>
+        <strong className="num">
+          Total da compra: {money(lista.reduce((a, x) => a + total(x), 0))} · {lista.length} {lista.length === 1 ? 'produto' : 'produtos'}
+        </strong>
       </div>
       {props.error && <small className="msg">{props.error}</small>}
     </div>

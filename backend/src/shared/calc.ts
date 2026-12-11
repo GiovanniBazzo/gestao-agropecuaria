@@ -98,6 +98,16 @@ export interface ItemCompra {
   unidade: string;
   preco: string; // preço unitário (R$ por unidade)
   total: string; // quantidade × preço
+  /** Sementes: quantidade de sementes por embalagem e PMS (g). */
+  sementesEmb?: string;
+  pms?: string;
+  /** Fertilizantes: kg por embalagem (saca, big bag) e composição (%). */
+  kgEmb?: string;
+  n?: string;
+  p?: string;
+  k?: string;
+  s?: string;
+  micros?: { nome: string; pct: string }[];
 }
 /** Produtos de uma compra. Compras antigas (um produto só) viram uma lista de um item. */
 export function itensCompra(r: Rec): ItemCompra[] {
@@ -183,6 +193,358 @@ export function precoInsumo(db: Db, produto: string | undefined, unidade: string
   return null;
 }
 
+// ---------------- Embalagens e estoque de insumos ----------------
+/** Padrões de embalagem de sementes (soja): saca com 60 mil sementes; big bag de 1 t ≈ 5 milhões. */
+export const SEMENTES_SACA = 60000;
+export const SEMENTES_BIG_BAG = 5_000_000;
+const KG_EMBALAGEM: Record<string, number> = { g: 0.001, kg: 1, t: 1000, sc: 50, 'big bag': 1000 };
+
+/** Sementes por embalagem quando o fornecedor não informa: saca 60 mil; t e big bag pelo PMS (ou 5 milhões); kg pelo PMS. */
+export function sementesPorEmbalagemPadrao(unidade?: string, pms?: string | number): number {
+  const p = n(pms);
+  if (unidade === 'sc') return SEMENTES_SACA;
+  if (unidade === 'big bag' || unidade === 't') return p > 0 ? Math.round(1e9 / p) : SEMENTES_BIG_BAG;
+  if (unidade === 'kg') return p > 0 ? Math.round(1e6 / p) : 0;
+  return 0;
+}
+/** kg por embalagem padrão (saca de fertilizante 50 kg; big bag 1 t). */
+export const kgPorEmbalagemPadrao = (unidade?: string) => KG_EMBALAGEM[unidade ?? ''] ?? 0;
+
+/** Total de sementes de um item de compra. */
+export const sementesDoItem = (i: ItemCompra) => n(i.quantidade) * (n(i.sementesEmb) || sementesPorEmbalagemPadrao(i.unidade, i.pms));
+/** Custo por mil sementes de um item de compra. */
+export function custoMilSementes(i: ItemCompra) {
+  const s = sementesDoItem(i);
+  return s > 0 ? n(i.total) / (s / 1000) : 0;
+}
+/** Unidade de controle do estoque (kg, L ou a própria) e quanto 1 unidade comprada vale nela. */
+export function baseInsumo(unidade?: string, kgEmb?: string | number): { unidade: string; fator: number } {
+  const u = unidade ?? '';
+  if (u in KG_EMBALAGEM) return { unidade: 'kg', fator: (u === 'sc' || u === 'big bag' ? n(kgEmb) : 0) || KG_EMBALAGEM[u] };
+  if (u === 'mL') return { unidade: 'L', fator: 0.001 };
+  if (u === 'L') return { unidade: 'L', fator: 1 };
+  return { unidade: u || 'un', fator: 1 };
+}
+export interface Composicao {
+  n: string;
+  p: string;
+  k: string;
+  s: string;
+  micros: { nome: string; pct: string }[];
+}
+const temComposicao = (c: Partial<Composicao>) => [c.n, c.p, c.k, c.s].some(has) || (c.micros?.length ?? 0) > 0;
+/** "NPK 02-20-20 · S 5% · Zn 0,5%" */
+export function textoComposicao(c: Partial<Composicao> | null | undefined) {
+  if (!c || !temComposicao(c)) return '';
+  const p2 = (v?: string) => (has(v) ? fmt(n(v), 2).padStart(2, '0') : '00');
+  const partes = [`NPK ${p2(c.n)}-${p2(c.p)}-${p2(c.k)}`];
+  if (has(c.s)) partes.push(`S ${fmt(n(c.s), 2)}%`);
+  for (const m of c.micros ?? []) partes.push(`${m.nome} ${fmt(n(m.pct), 2)}%`);
+  return partes.join(' · ');
+}
+
+export interface SaldoInsumo {
+  chave: string;
+  produto: string;
+  categoria: string;
+  culturas: string[];
+  /** Unidade de controle: "sementes", "kg", "L"… */
+  unidade: string;
+  comprado: number;
+  usado: number;
+  saldo: number;
+  valor: number; // R$ comprados
+  preco: number; // R$ por unidade de controle (média ponderada)
+  /** Embalagem da compra mais recente e quanto ela vale na unidade de controle. */
+  emb: { unidade: string; quantidade: number };
+  pms: number;
+  composicao: Composicao | null;
+}
+export const chaveSemente = (produto?: string) => 'S|' + norm(produto);
+export const chaveInsumo = (produto: string | undefined, unidade: string) => 'I|' + norm(produto) + '|' + unidade;
+
+/** Consumo de insumos gravado num plantio (formato novo). */
+export function consumoPlantio(p: Rec): { chave: string; quantidade: number }[] {
+  const out: { chave: string; quantidade: number }[] = [];
+  for (const c of listaJSON(p.cultivares)) out.push({ chave: chaveSemente(String(c.cultivar ?? '')), quantidade: n(c.sementes) });
+  for (const f of listaJSON(p.fertilizantes)) out.push({ chave: chaveInsumo(String(f.produto ?? ''), 'kg'), quantidade: n(f.kg) });
+  for (const t of listaJSON(p.tratamentos)) out.push({ chave: chaveInsumo(String(t.produto ?? ''), String(t.unidadeBase ?? '')), quantidade: n(t.quantidade) });
+  return out.filter((x) => x.quantidade > 0);
+}
+
+/**
+ * Estoque de insumos = compras (tipo Compra) − uso em plantios e aplicações.
+ * Nada é gravado como movimentação: editar ou excluir um plantio corrige o saldo sozinho, sem baixa duplicada.
+ * Sementes são controladas pela quantidade de sementes (frações de saca descontam sem arredondar).
+ * `ignorarPlantio`: não conta o consumo desse plantio (usado ao editá-lo).
+ */
+export function estoqueInsumos(db: Db, ignorarPlantio?: string): SaldoInsumo[] {
+  const m = new Map<string, SaldoInsumo>();
+  const compras = linhasCompra(db)
+    .filter((l) => l.tipo === 'Compra' && has(l.produto) && n(l.quantidade) > 0)
+    .sort((a, b) => a.data.localeCompare(b.data));
+  for (const l of compras) {
+    const semente = l.categoria === 'Sementes';
+    let chave: string, unidade: string, porEmb: number;
+    if (semente) {
+      porEmb = n(l.sementesEmb) || sementesPorEmbalagemPadrao(l.unidade, l.pms);
+      unidade = 'sementes';
+      chave = chaveSemente(l.produto);
+    } else {
+      const b = baseInsumo(l.unidade, l.kgEmb);
+      porEmb = b.fator;
+      unidade = b.unidade;
+      chave = chaveInsumo(l.produto, unidade);
+    }
+    if (!(porEmb > 0)) continue;
+    let e = m.get(chave);
+    if (!e) {
+      e = { chave, produto: l.produto.trim(), categoria: l.categoria, culturas: [], unidade, comprado: 0, usado: 0, saldo: 0, valor: 0, preco: 0, emb: { unidade: l.unidade, quantidade: porEmb }, pms: 0, composicao: null };
+      m.set(chave, e);
+    }
+    e.comprado += n(l.quantidade) * porEmb;
+    e.valor += n(l.total);
+    if (has(l.cultura) && !e.culturas.some((c) => norm(c) === norm(l.cultura))) e.culturas.push(l.cultura.trim());
+    e.emb = { unidade: l.unidade, quantidade: porEmb };
+    if (n(l.pms) > 0) e.pms = n(l.pms);
+    const comp = { n: l.n ?? '', p: l.p ?? '', k: l.k ?? '', s: l.s ?? '', micros: Array.isArray(l.micros) ? l.micros : [] };
+    if (temComposicao(comp)) e.composicao = comp;
+  }
+  const usar = (chave: string, q: number) => {
+    const e = m.get(chave);
+    if (e && q > 0) e.usado += q;
+  };
+  for (const p of db.plantios ?? []) if (!ignorarPlantio || p.id !== ignorarPlantio) for (const c of consumoPlantio(p)) usar(c.chave, c.quantidade);
+  for (const a of db.aplicacoes ?? []) {
+    const b = baseInsumo(unidadeAplicacao(a));
+    usar(chaveInsumo(a.produto, b.unidade), doseAplicacao(a) * n(a.area) * b.fator);
+  }
+  for (const e of m.values()) {
+    e.saldo = e.comprado - e.usado;
+    e.preco = e.comprado > 0 ? e.valor / e.comprado : 0;
+  }
+  return [...m.values()].sort((a, b) => a.categoria.localeCompare(b.categoria, 'pt-BR') || a.produto.localeCompare(b.produto, 'pt-BR', { numeric: true }));
+}
+
+const plural = (q: number, um: string, varios: string) => (q === 1 ? um : varios);
+const NOME_EMB: Record<string, [string, string]> = { sc: ['saca', 'sacas'], 'big bag': ['big bag', 'big bags'] };
+/** Quantidade na unidade de controle expressa também em embalagens ("4.200.000 sementes (70 sc)"). */
+export function textoSaldo(e: Pick<SaldoInsumo, 'unidade' | 'emb'>, q: number) {
+  const base = `${fmt(q, e.unidade === 'sementes' ? 0 : 2)} ${e.unidade}`;
+  const emb = e.emb.quantidade > 0 && e.emb.unidade !== e.unidade && e.emb.unidade !== 'kg' && e.emb.unidade !== 'L' ? q / e.emb.quantidade : 0;
+  return emb ? `${base} (${fmt(emb, 2)} ${e.emb.unidade === 'big bag' && Math.abs(emb) !== 1 ? 'big bags' : e.emb.unidade})` : base;
+}
+/** "Necessário adquirir mais 1 saca inteira" — na embalagem da última compra. */
+export function textoCompraAdicional(e: Pick<SaldoInsumo, 'unidade' | 'emb' | 'pms'>, falta: number) {
+  const nome = NOME_EMB[e.emb.unidade];
+  if (nome && e.emb.quantidade > 0) {
+    const q = Math.ceil(falta / e.emb.quantidade - 1e-9);
+    return `Necessário adquirir mais ${fmt(q, 0)} ${plural(q, nome[0] + ' inteira', nome[1] + ' inteiras').replace('big bag inteira', 'big bag inteiro').replace('big bags inteiras', 'big bags inteiros')}.`;
+  }
+  if (e.unidade === 'sementes' && e.pms > 0) return `Necessário adquirir mais ${fmt((falta * e.pms) / 1e6, 1)} kg de sementes.`;
+  return `Necessário adquirir mais ${fmt(falta, 2)} ${e.unidade}.`;
+}
+
+// ---------------- Plantio (versão 2): sementes, tratamento e fertilização ----------------
+/** Lê uma lista JSON gravada num campo do registro. */
+export function listaJSON(v?: string): Record<string, string>[] {
+  if (!has(v)) return [];
+  try {
+    const x = JSON.parse(v!);
+    return Array.isArray(x)
+      ? x.filter((i) => i && typeof i === 'object').map((i) => Object.fromEntries(Object.entries(i).map(([k, val]) => [k, typeof val === 'object' ? JSON.stringify(val) : String(val ?? '')])))
+      : [];
+  } catch {
+    return [];
+  }
+}
+/** Plantio no formato novo (com listas de cultivares/fertilizantes/tratamentos). */
+export const plantioNovo = (r: Rec) => has(r.cultivares) || has(r.fertilizantes) || has(r.tratamentos);
+
+interface Estoque {
+  item?: SaldoInsumo;
+  disponivel: number; // saldo antes desta linha
+  falta: number;
+  comprar: string;
+}
+export interface PlanoCultivar extends Estoque {
+  cultivar: string;
+  area: number;
+  sementesMetro: number;
+  pms: number;
+  metrosHa: number;
+  metros: number;
+  sementesHa: number; // sem incremento
+  sementesHaTotal: number; // com incremento
+  adicionais: number; // sementes a mais pelo incremento, no talhão
+  sementes: number; // total necessário
+  kgHa: number;
+  kg: number;
+  sacas: number; // equivalente em sacas
+  sementesSaca: number;
+  bigBags: number; // equivalente em big bags de 1 t
+  custoMil: number;
+  custo: number;
+  custoHa: number;
+}
+export interface PlanoFertilizante extends Estoque {
+  produto: string;
+  dose: number;
+  unidade: string;
+  area: number;
+  kgHa: number;
+  kg: number;
+  preco: number; // R$/kg
+  custo: number;
+  custoHa: number;
+  composicao: Composicao | null;
+  nutrientes: { nome: string; kgHa: number; kg: number }[];
+}
+export interface PlanoTratamento extends Estoque {
+  produto: string;
+  dose: number;
+  unidade: string;
+  quantidade: number; // na unidade de controle do estoque
+  unidadeBase: string;
+  preco: number;
+  custo: number;
+  aviso: string;
+}
+export interface PlanoPlantio {
+  area: number;
+  espacamento: number;
+  incremento: number;
+  cultivares: PlanoCultivar[];
+  tratamentos: PlanoTratamento[];
+  fertilizantes: PlanoFertilizante[];
+  nutrientes: { nome: string; kgHa: number; kg: number }[];
+  kgSementes: number;
+  custos: { sementes: number; tratamento: number; fertilizantes: number; total: number; porHa: number };
+  suficiente: boolean;
+}
+export const NUTRIENTES_MACRO: [keyof Composicao, string][] = [
+  ['n', 'N'],
+  ['p', 'P₂O₅'],
+  ['k', 'K₂O'],
+  ['s', 'S'],
+];
+
+/**
+ * Cálculo completo do plantio: sementes (metros lineares, população, incremento, kg, sacas e big bags),
+ * tratamento de sementes, fertilizantes (nutrientes por ha e por talhão), estoque e custos.
+ * Preços e composição vêm das compras; o saldo desconsidera o próprio plantio (edição).
+ */
+export function planejarPlantio(r: Rec, db: Db): PlanoPlantio {
+  const estoque = new Map(estoqueInsumos(db, r.id).map((e) => [e.chave, e]));
+  const restante = new Map<string, number>();
+  const baixar = (chave: string, q: number): Estoque => {
+    const item = estoque.get(chave);
+    const disponivel = restante.get(chave) ?? Math.max(0, item?.saldo ?? 0);
+    restante.set(chave, disponivel - q);
+    const falta = Math.max(0, q - disponivel);
+    // tolerância de arredondamento: 1 semente ou 1 g/mL
+    const f = falta > (item?.unidade === 'sementes' ? 0.5 : 0.001) ? falta : 0;
+    return { item, disponivel, falta: f, comprar: f && item ? textoCompraAdicional(item, f) : '' };
+  };
+  const areaSemeada = n(r.area);
+  const esp = n(r.espacamento);
+  const inc = n(r.incremento);
+  const metrosHa = esp > 0 ? 1e6 / esp : 0;
+  const linhasC = listaJSON(r.cultivares);
+  const cultivares = linhasC.map((c): PlanoCultivar => {
+    const area = has(c.area) ? n(c.area) : linhasC.length === 1 ? areaSemeada : 0;
+    const est = estoque.get(chaveSemente(c.cultivar));
+    const pms = n(c.pms) || est?.pms || 0;
+    const sementesHa = n(c.sementesMetro) * metrosHa;
+    const sementesHaTotal = sementesHa * (1 + inc / 100);
+    const sementes = Math.round(sementesHaTotal * area);
+    const kg = (sementes * pms) / 1e6;
+    const sementesSaca = est?.emb.unidade === 'sc' && est.emb.quantidade > 0 ? est.emb.quantidade : SEMENTES_SACA;
+    const custoMil = (est?.preco ?? 0) * 1000;
+    const custo = (sementes / 1000) * custoMil;
+    return {
+      cultivar: (c.cultivar ?? '').trim(),
+      area,
+      sementesMetro: n(c.sementesMetro),
+      pms,
+      metrosHa,
+      metros: metrosHa * area,
+      sementesHa,
+      sementesHaTotal,
+      adicionais: sementes - Math.round(sementesHa * area),
+      sementes,
+      kgHa: (sementesHaTotal * pms) / 1e6,
+      kg,
+      sacas: sementes / sementesSaca,
+      sementesSaca,
+      bigBags: pms > 0 ? kg / 1000 : sementes / SEMENTES_BIG_BAG,
+      custoMil,
+      custo,
+      custoHa: area > 0 ? custo / area : 0,
+      ...baixar(chaveSemente(c.cultivar), sementes),
+    };
+  });
+  const kgSementes = cultivares.reduce((a, c) => a + c.kg, 0);
+  const areaCultivares = cultivares.reduce((a, c) => a + c.area, 0) || areaSemeada;
+  const tratamentos = listaJSON(r.tratamentos).map((t): PlanoTratamento => {
+    const [u, por] = (t.unidade ?? '').split('/');
+    const b = baseInsumo(u);
+    const porSemente = por === '100 kg';
+    const qtdDose = porSemente ? (n(t.dose) * kgSementes) / 100 : n(t.dose) * areaCultivares;
+    const quantidade = qtdDose * b.fator;
+    const chave = chaveInsumo(t.produto, b.unidade);
+    const item = estoque.get(chave);
+    const preco = item?.preco ?? 0;
+    const aviso =
+      porSemente && !(kgSementes > 0)
+        ? 'Informe o PMS das cultivares para calcular os kg de sementes tratadas.'
+        : has(t.produto) && !item && estoqueInsumos(db).some((e) => norm(e.produto) === norm(t.produto))
+          ? `A dose em ${u} não combina com a unidade em que o produto foi comprado.`
+          : '';
+    return { produto: (t.produto ?? '').trim(), dose: n(t.dose), unidade: t.unidade ?? '', quantidade, unidadeBase: b.unidade, preco, custo: quantidade * preco, aviso, ...baixar(chave, quantidade) };
+  });
+  const fertilizantes = listaJSON(r.fertilizantes).map((f): PlanoFertilizante => {
+    const area = has(f.area) ? n(f.area) : areaSemeada;
+    const chave = chaveInsumo(f.produto, 'kg');
+    const item = estoque.get(chave);
+    const kgSaca = item?.emb.unidade === 'sc' && item.emb.quantidade > 0 ? item.emb.quantidade : KG_EMBALAGEM.sc;
+    const kgHa = f.unidade === 'sc/ha' ? n(f.dose) * kgSaca : n(f.dose);
+    const kg = kgHa * area;
+    const preco = item?.preco ?? 0;
+    const composicao = item?.composicao ?? null;
+    const nutrientes = composicao
+      ? [
+          ...NUTRIENTES_MACRO.filter(([k]) => has(composicao[k] as string)).map(([k, nome]) => ({ nome, pct: n(composicao[k] as string) })),
+          ...composicao.micros.map((m) => ({ nome: m.nome, pct: n(m.pct) })),
+        ].map((x) => ({ nome: x.nome, kgHa: (kgHa * x.pct) / 100, kg: (kg * x.pct) / 100 }))
+      : [];
+    return { produto: (f.produto ?? '').trim(), dose: n(f.dose), unidade: f.unidade || 'kg/ha', area, kgHa, kg, preco, custo: kg * preco, custoHa: area > 0 ? (kg * preco) / area : 0, composicao, nutrientes, ...baixar(chave, kg) };
+  });
+  const somaNutr = new Map<string, number>();
+  for (const f of fertilizantes) for (const x of f.nutrientes) somaNutr.set(x.nome, (somaNutr.get(x.nome) ?? 0) + x.kg);
+  const custos = {
+    sementes: cultivares.reduce((a, c) => a + c.custo, 0),
+    tratamento: tratamentos.reduce((a, t) => a + t.custo, 0),
+    fertilizantes: fertilizantes.reduce((a, f) => a + f.custo, 0),
+    total: 0,
+    porHa: 0,
+  };
+  custos.total = custos.sementes + custos.tratamento + custos.fertilizantes;
+  custos.porHa = areaSemeada > 0 ? custos.total / areaSemeada : 0;
+  return {
+    area: areaSemeada,
+    espacamento: esp,
+    incremento: inc,
+    cultivares,
+    tratamentos,
+    fertilizantes,
+    nutrientes: [...somaNutr.entries()].map(([nome, kg]) => ({ nome, kg, kgHa: areaSemeada > 0 ? kg / areaSemeada : 0 })),
+    kgSementes,
+    custos,
+    suficiente: [...cultivares, ...tratamentos, ...fertilizantes].every((x) => !x.falta),
+  };
+}
+
 // ---------------- Aplicações ----------------
 const toBase: Record<string, number> = { mL: 0.001, L: 1, g: 0.001, kg: 1 };
 export function doseAplicacao(r: Rec) {
@@ -210,6 +572,22 @@ export const custoTotal = (r: Rec) => n(r.dose) * n(r.area) * n(r.preco);
 export function automaticCosts(db: Db): Rec[] {
   const out: Rec[] = [];
   for (const p of db.plantios ?? []) {
+    if (plantioNovo(p)) {
+      const base = { auto: '1', data: p.data, safra: p.safra, talhao: p.talhao, cultura: p.cultura, fase: 'Plantio' };
+      listaJSON(p.cultivares).forEach((c, i) => {
+        if (n(c.custo) > 0 && n(c.area) > 0)
+          out.push({ ...base, id: `auto-sem-${p.id}-${i}`, categoria: 'Sementes', produto: c.cultivar, unidade: 'mil sementes', dose: String(n(c.sementes) / 1000 / n(c.area)), area: c.area, preco: c.custoMil });
+      });
+      listaJSON(p.tratamentos).forEach((t, i) => {
+        if (n(t.custo) > 0 && n(p.area) > 0)
+          out.push({ ...base, id: `auto-ts-${p.id}-${i}`, categoria: 'Defensivos agrícolas', produto: 'Tratamento de sementes: ' + t.produto, unidade: t.unidadeBase, dose: String(n(t.quantidade) / n(p.area)), area: p.area, preco: t.preco });
+      });
+      listaJSON(p.fertilizantes).forEach((f, i) => {
+        if (n(f.custo) > 0 && n(f.area) > 0)
+          out.push({ ...base, id: `auto-fert-${p.id}-${i}`, categoria: 'Fertilizantes', produto: f.produto, unidade: 'kg', dose: f.kgHa, area: f.area, preco: f.preco });
+      });
+      continue;
+    }
     if (n(p.precoSemente) > 0 && doseSemente(p) > 0)
       out.push({
         id: 'auto-sem-' + p.id,
@@ -541,6 +919,14 @@ export function indicadores(section: string, r: Rec, db: Db): string[] {
   switch (section) {
     case 'plantios': {
       const out: string[] = [];
+      if (plantioNovo(r)) {
+        const sem = listaJSON(r.cultivares).reduce((a, c) => a + n(c.sementes), 0);
+        const kgF = listaJSON(r.fertilizantes).reduce((a, f) => a + n(f.kg), 0);
+        if (sem) out.push(`${fmt(sem, 0)} sementes`);
+        if (kgF) out.push(`${fmt(kgF, 0)} kg de fertilizante`);
+        if (n(r.custo)) out.push(`custo ${money(n(r.custo))}`, `${money(n(r.custoHa))}/ha`);
+        return out;
+      }
       const pl = plantasHa(r);
       if (pl) out.push(`${fmt(pl, 0)} plantas/ha`);
       const ds = doseSemente(r);

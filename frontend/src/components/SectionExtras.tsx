@@ -20,6 +20,7 @@ import {
 import { useApp } from '../state.tsx';
 import { BarChart, Donut, LineChart, PALETA } from './charts.tsx';
 import { Metrics, Panel, Select } from './ui.tsx';
+import { SaldoInsumos } from './SaldoInsumos.tsx';
 
 const groupSum = (rows: Rec[], key: string, value: (r: Rec) => number) => {
   const m = new Map<string, number>();
@@ -230,11 +231,16 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
     case 'aplicacoes':
       return rows.length ? <AplicacoesPorCultura rows={rows} /> : null;
     case 'estoque':
-      return rows.length ? (
-        <Panel title="Itens por categoria">
-          <BarChart title="Itens por categoria" data={groupSum(rows, 'categoria', () => 1)} format={(v) => fmt(v, 0)} />
-        </Panel>
-      ) : null;
+      return (
+        <>
+          <SaldoInsumos titulo="Insumos comprados (baixa automática)" />
+          {rows.length > 0 && (
+            <Panel title="Itens por categoria">
+              <BarChart title="Itens por categoria" data={groupSum(rows, 'categoria', () => 1)} format={(v) => fmt(v, 0)} />
+            </Panel>
+          )}
+        </>
+      );
     case 'graos':
       return rows.length ? (
         <div className="grade">
