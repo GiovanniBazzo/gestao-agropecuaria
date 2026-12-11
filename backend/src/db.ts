@@ -124,14 +124,23 @@ async function tidbDriver(url: string): Promise<Driver> {
   const mysql = await import('mysql2/promise');
   const u = new URL(url);
   const local = ['localhost', '127.0.0.1'].includes(u.hostname);
-  const pool = mysql.createPool({
+  const database = decodeURIComponent(u.pathname.slice(1)) || 'integrare';
+  if (!/^\w+$/.test(database)) throw new Error('Nome de banco inválido na DATABASE_URL.');
+  const base = {
     host: u.hostname,
     port: Number(u.port || 4000),
     user: decodeURIComponent(u.username),
     password: decodeURIComponent(u.password),
-    database: decodeURIComponent(u.pathname.slice(1)) || 'test',
     // O TiDB Cloud exige TLS; o certificado é público, o Node já confia nele.
     ssl: local || process.env.DB_SSL === 'false' ? undefined : { minVersion: 'TLSv1.2', rejectUnauthorized: true },
+  };
+  // Cria o banco se ainda não existir (dispensa o SQL Editor do TiDB).
+  const boot = await mysql.createConnection(base);
+  await boot.query(`CREATE DATABASE IF NOT EXISTS \`${database}\``);
+  await boot.end();
+  const pool = mysql.createPool({
+    ...base,
+    database,
     connectionLimit: Number(process.env.DB_POOL ?? 5),
     waitForConnections: true,
     enableKeepAlive: true,
