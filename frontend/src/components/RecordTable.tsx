@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { SECTIONS, REF_TARGET, indicadores, fmtDate, money, fmt, n, type Field, type Rec } from '@agro/shared';
+import { SECTIONS, REF_TARGET, indicadores, itensCompra, microsDe, fmtDate, money, fmt, n, type Field, type Rec } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { Empty } from './ui.tsx';
@@ -18,6 +18,12 @@ export function useFormat() {
     if (isMoney(f)) return money(n(v));
     if (isNum(f)) return fmt(n(v), 3);
     if (f.type === 'photo') return 'foto';
+    if (f.type === 'itens') {
+      const itens = itensCompra(r);
+      const nomes = itens.slice(0, 3).map((i) => i.produto);
+      return nomes.join(', ') + (itens.length > 3 ? ` +${itens.length - 3}` : '');
+    }
+    if (f.type === 'micros') return microsDe(r).map((m) => `${m.nome} ${fmt(n(m.pct), 2)}%`).join(' · ');
     return v;
   };
 }
@@ -130,6 +136,8 @@ export function RecordTable(props: {
                         </button>
                       ) : c.name === 'status' || c.name === 'situacao' ? (
                         <span className={'etiqueta ' + tone(r[c.name])}>{r[c.name]}</span>
+                      ) : c.type === 'photo' ? (
+                        r[c.name] ? <img src={r[c.name]} alt="" className="miniatura" loading="lazy" /> : <span className="miniatura vazia" aria-hidden />
                       ) : (
                         format(c, r)
                       )}
@@ -199,7 +207,8 @@ function Cartoes(props: {
 }) {
   const { db } = useApp();
   const format = useFormat();
-  const [titulo, ...resto] = props.cols;
+  const fotoCol = props.cols.find((c) => c.type === 'photo');
+  const [titulo, ...resto] = props.cols.filter((c) => c !== fotoCol);
   const statusCol = resto.find((c) => c.name === 'status' || c.name === 'situacao');
   const campos = resto.filter((c) => c !== statusCol);
   return (
@@ -209,6 +218,7 @@ function Cartoes(props: {
           const ind = props.showInd ? indicadores(props.section, r, db) : [];
           return (
             <li key={r.id} className={'cartao' + (props.editingId === r.id ? ' editando' : '')}>
+              {fotoCol && r[fotoCol.name] && <img src={r[fotoCol.name]} alt="" className="cartao-foto" loading="lazy" />}
               <div className="cartao-topo">
                 {props.onOpen ? (
                   <button className="btn texto cartao-titulo" onClick={() => props.onOpen!(r)}>

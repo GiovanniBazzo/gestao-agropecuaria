@@ -1379,3 +1379,63 @@ tfoot td {
 }
 .import-resultado p { margin: 4px 0 0; }
 .import-resultado .erro-texto { color: var(--alerta); }
+
+/* Contador nas abas */
+.abas .aba-qtd {
+  display: inline-block;
+  min-width: 20px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--nevoa);
+  color: var(--tinta-2);
+  font-size: var(--t-xs);
+  text-align: center;
+}
+
+/* Produtos de uma compra */
+.itens-compra { display: grid; gap: 8px; }
+.item-compra {
+  display: grid;
+  grid-template-columns: minmax(160px, 2.2fr) minmax(90px, 1fr) minmax(90px, 0.9fr) minmax(110px, 1.1fr) minmax(100px, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+}
+.item-compra.cabecalho { font-size: var(--t-xs); color: var(--tinta-2); font-weight: 600; }
+.item-compra output { text-align: right; font-weight: 600; }
+.itens-rodape { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-top: 4px; }
+
+/* Micronutrientes */
+fieldset.micros { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.micros legend { padding: 0; margin-bottom: 6px; font-size: var(--t-sm); font-weight: 600; }
+.micros-lista { display: flex; flex-wrap: wrap; gap: 8px; }
+.micro {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--linha);
+  border-radius: var(--r-campo);
+  background: var(--papel);
+}
+.micro.ativo { border-color: var(--folha); background: var(--ok-claro); }
+.micro label { display: flex; align-items: center; gap: 6px; font-weight: 600; cursor: pointer; }
+.micro input[type='number'] { width: 72px; }
+
+/* Fotos padronizadas (máquinas) */
+.foto-padrao { width: 240px; max-width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; border: 1px solid var(--linha); }
+.miniatura { display: block; width: 64px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; border: 1px solid var(--linha); }
+.miniatura.vazia { background: var(--nevoa); }
+.cartao-foto { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; margin-bottom: 10px; }
+
+.tabela-resultados { font-size: var(--t-sm); }
+.tabela-resultados th { white-space: normal; vertical-align: bottom; }
+.tabela-resultados th, .tabela-resultados td { padding-left: 8px; padding-right: 8px; }
+.tabela-resultados td.n { white-space: nowrap; }
+
+@media (max-width: 860px) {
+  .item-compra { grid-template-columns: 1fr 1fr; padding: 10px; border: 1px solid var(--linha); border-radius: var(--r-campo); }
+  .item-compra.cabecalho { display: none; }
+  .item-compra input:first-child { grid-column: 1 / -1; }
+  .item-compra output { text-align: left; align-self: center; }
+}

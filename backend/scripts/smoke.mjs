@@ -39,8 +39,18 @@ ok(r.status === 422 && r.json.fields.nome, 'bloqueia nome duplicado');
 
 r = await call('POST', `${F}/plantios`, { data: '2026-10-10', safra, talhao, cultura: 'Soja', area: '40' });
 ok(r.status === 422 && r.json.fields.area, 'área maior que o talhão');
-r = await call('POST', `${F}/plantios`, { data: '2026-10-10', safra, talhao, cultura: 'Soja', area: '30', sementesMetro: '14', espacamento: '50', pms: '180', fertilizante: '02-20-20', sacas: '6' });
+r = await call('POST', `${F}/plantios`, { data: '2026-10-10', safra, talhao, cultura: 'Soja', area: '30', sementesMetro: '14', espacamento: '50', pms: '180', n: '2', p: '20', k: '20', sacas: '6' });
 ok(r.status === 201 && r.json.semente === '50.4' && r.json.adubo === '300' && r.json.p === '20', 'plantio calcula semente/adubo/NPK');
+r = await call('POST', `${F}/plantios`, { data: '2026-10-11', safra, talhao, cultura: 'Milho' });
+ok(r.status === 201 && Number(r.json.area) === haMapa, 'plantio usa a área do talhão');
+
+r = await call('POST', `${F}/precos`, { data: '2026-09-01', safra, categoria: 'Defensivos agrícolas', tipo: 'Compra', cultura: 'Soja',
+  itens: JSON.stringify([{ produto: 'Fox Xpro', quantidade: '20', unidade: 'L', preco: '200' }, { produto: 'Glifosato', quantidade: '100', unidade: 'L', preco: '25' }]) });
+ok(r.status === 201 && r.json.valor === '6500' && JSON.parse(r.json.itens).length === 2, 'compra com vários produtos');
+r = await call('POST', `${F}/aplicacoes`, { data: '2026-11-20', safra, talhao, cultura: 'Soja', tipo: 'Primeiro tratamento', produto: 'fox xpro', abrangencia: 'Área parcial', area: '10', doseNum: '0.5', unidade: 'L' });
+ok(r.status === 201 && r.json.precoFonte === 'compra' && r.json.custo === '1000' && r.json.custoHa === '100' && r.json.quantidadeTotal === '5', 'aplicação busca o preço da compra');
+r = await call('POST', `${F}/aplicacoes`, { data: '2026-11-20', safra, talhao, cultura: 'Soja', tipo: 'Dessecação', produto: 'Fox Xpro', abrangencia: 'Área parcial', doseNum: '0.5', unidade: 'L' });
+ok(r.status === 422 && r.json.fields.area, 'área parcial exige hectares');
 
 r = await call('POST', `${F}/rebanho`, { idAnimal: 'M1', especie: 'Bovinos', quantidade: '1', situacao: 'Ativo', sexo: 'Fêmea', finalidade: 'Matriz' });
 ok(r.status === 201, 'cria matriz');
@@ -63,7 +73,7 @@ ok(r.status === 422 && r.json.fields.vencimento, 'pendente exige vencimento');
 r = await call('GET', `/api/farms/${farm.id}/backup`);
 const backup = r.json;
 r = await call('POST', `/api/farms/${farm.id}/restore`, backup);
-ok(r.status === 200 && r.json.count === 6, "backup e restauração (" + JSON.stringify(r.json) + ")");
+ok(r.status === 200 && r.json.count === 9, "backup e restauração (" + JSON.stringify(r.json) + ")");
 r = await call('GET', F);
 const filha = r.json.rebanho.find((a) => a.idAnimal === 'C1');
 ok(r.json.rebanho.some((a) => a.id === filha.mae), 'vínculos preservados na restauração');

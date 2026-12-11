@@ -33,6 +33,7 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
     case 'colheitas': {
       const g = harvestGroups(rows);
       if (!g.length) return null;
+      const comPh = g.some((x) => x.ph > 0);
       return (
         <Panel title="Produtividade por talhão e cultura">
           <div className="tabela-wrap">
@@ -48,6 +49,7 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
                   <th className="n">sc/ha</th>
                   <th className="n">Umidade média</th>
                   <th className="n">Impureza média</th>
+                  {comPh && <th className="n">PH médio</th>}
                 </tr>
               </thead>
               <tbody>
@@ -64,13 +66,14 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
                     </td>
                     <td className="n">{x.umidade ? fmt(x.umidade, 1) + '%' : '—'}</td>
                     <td className="n">{x.impureza ? fmt(x.impureza, 1) + '%' : '—'}</td>
+                    {comPh && <td className="n">{x.ph ? fmt(x.ph, 1) : '—'}</td>}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <p className="muted small" style={{ marginTop: 8 }}>
-            A produtividade usa a maior área declarada em cada grupo, não a soma das cargas. Umidade e impureza são ponderadas pelo peso bruto.
+            A produtividade usa a área do talhão, não a soma das cargas. Umidade e impureza são ponderadas pelo peso bruto.
           </p>
           <div style={{ marginTop: 14 }}>
             <BarChart
@@ -225,11 +228,7 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
       );
     }
     case 'aplicacoes':
-      return rows.length ? (
-        <Panel title="Custo por operação">
-          <BarChart title="Custo por operação" data={groupSum(rows, 'tipo', (r) => n(r.custo))} format={money} />
-        </Panel>
-      ) : null;
+      return rows.length ? <AplicacoesPorCultura rows={rows} /> : null;
     case 'estoque':
       return rows.length ? (
         <Panel title="Itens por categoria">
@@ -297,5 +296,59 @@ function PesagensChart({ rows }: { rows: Rec[] }) {
     >
       <LineChart title="Evolução de peso" data={pts} format={(v) => fmt(v, 0) + ' kg'} />
     </Panel>
+  );
+}
+
+/** Aplicações por safra e cultura: quantas, área, custo total e custo por hectare de cada cultura. */
+function AplicacoesPorCultura({ rows }: { rows: Rec[] }) {
+  const { db } = useApp();
+  const areaTalhao = new Map((db.areas ?? []).map((a) => [a.id, n(a.area)]));
+  const grupos = new Map<string, { safra: string; cultura: string; qtd: number; custo: number; talhoes: Set<string> }>();
+  for (const r of rows) {
+    const k = `${r.safra}|${(r.cultura ?? '').trim().toLowerCase()}`;
+    const g = grupos.get(k) ?? { safra: r.safra ?? '', cultura: (r.cultura ?? '').trim() || 'Sem cultura', qtd: 0, custo: 0, talhoes: new Set<string>() };
+    g.qtd++;
+    g.custo += n(r.custo);
+    if (r.talhao) g.talhoes.add(r.talhao);
+    grupos.set(k, g);
+  }
+  const lista = [...grupos.values()].sort((a, b) => b.safra.localeCompare(a.safra) || a.cultura.localeCompare(b.cultura, 'pt-BR'));
+  return (
+    <div className="grade">
+      <Panel title="Custos por safra e cultura">
+        <div className="tabela-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Safra</th>
+                <th>Cultura</th>
+                <th className="n">Aplicações</th>
+                <th className="n">Área dos talhões</th>
+                <th className="n">Custo total</th>
+                <th className="n">Custo/ha</th>
+              </tr>
+            </thead>
+            <tbody>
+              {lista.map((g) => {
+                const area = [...g.talhoes].reduce((a, t) => a + (areaTalhao.get(t) ?? 0), 0);
+                return (
+                  <tr key={g.safra + g.cultura}>
+                    <td>{g.safra || '—'}</td>
+                    <td>{g.cultura}</td>
+                    <td className="n">{g.qtd}</td>
+                    <td className="n">{fmt(area)} ha</td>
+                    <td className="n">{money(g.custo)}</td>
+                    <td className="n">{area ? money(g.custo / area) : '—'}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+      <Panel title="Custo por operação">
+        <BarChart title="Custo por operação" data={groupSum(rows, 'tipo', (r) => n(r.custo))} format={money} />
+      </Panel>
+    </div>
   );
 }

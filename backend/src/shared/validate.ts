@@ -1,6 +1,6 @@
 // Validação e normalização de registros — roda no navegador (feedback imediato)
 // e na API (fonte de verdade).
-import { SECTIONS, REF_TARGET, type Rec } from './sections.ts';
+import { SECTIONS, REF_TARGET, UNIDADES_COMPRA, MICRONUTRIENTES, type Rec } from './sections.ts';
 import {
   type Db,
   n,
@@ -13,6 +13,11 @@ import {
   addDays,
   areaDoMapa,
   parseGeoField,
+  itensCompra,
+  microsDe,
+  precoInsumo,
+  doseAplicacao,
+  round,
 } from './calc.ts';
 
 export type Errors = Record<string, string>;
@@ -33,13 +38,20 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
   }
   if (input.id) r.id = input.id;
 
+  const areaTalhao = () => (db.areas ?? []).find((a) => a.id === r.talhao)?.area;
+
   if (section === 'plantios') {
-    const npk = parseNPK(r.fertilizante);
+    // registros antigos com a fórmula escrita ("02-20-20") ganham os teores separados
+    const npk = parseNPK(input.fertilizante);
     if (npk) {
       r.n ??= npk.n;
       r.p ??= npk.p;
       r.k ??= npk.k;
     }
+    if (!r.area && r.talhao && areaTalhao()) r.area = areaTalhao()!;
+    const micros = microsDe(r).filter((m) => MICRONUTRIENTES.includes(m.nome));
+    if (micros.length) r.micros = JSON.stringify(micros.map((m) => ({ nome: m.nome, pct: String(m.pct ?? '').replace(',', '.').trim() })));
+    else delete r.micros;
     if (/milho/i.test(r.cultura ?? '') && !r.sementesSaca) r.sementesSaca = '60000';
     if (r.sacas && !r.pesoSaca) r.pesoSaca = '50';
     const ds = doseSemente(r);
@@ -49,14 +61,49 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     else delete r.adubo;
   }
   if (section === 'aplicacoes') {
-    if (r.abrangencia === 'Total' && r.talhao) {
-      const t = (db.areas ?? []).find((a) => a.id === r.talhao);
-      if (t) r.area = t.area;
+    // registros antigos: "Total"/"Parcial" e adubação de cobertura em sacas
+    if (r.abrangencia === 'Total') r.abrangencia = 'Área total';
+    if (r.abrangencia === 'Parcial') r.abrangencia = 'Área parcial';
+    if (!r.abrangencia) r.abrangencia = 'Área total';
+    if (r.abrangencia === 'Área total' && r.talhao && areaTalhao()) r.area = areaTalhao()!;
+    if (!has(r.doseNum) && has(input.sacasCob)) {
+      r.doseNum = String(n(input.sacasCob) * (n(input.pesoCob) || 50));
+      r.unidade = 'kg';
     }
-    if (r.tipo === 'Adubação de cobertura' && r.sacasCob && !r.pesoCob) r.pesoCob = '50';
+    // preço buscado em Compra X Preço; sem compra, vale o preço informado
+    const p = precoInsumo(db, r.produto, r.unidade, r.safra);
+    if (p !== null) {
+      r.preco = String(round(p, 4));
+      r.precoFonte = 'compra';
+    } else delete r.precoFonte;
+    const dose = doseAplicacao(r);
+    if (dose && n(r.area)) r.quantidadeTotal = String(round(dose * n(r.area), 3));
+    else delete r.quantidadeTotal;
     const c = custoAplicacao(r);
-    if (c > 0) r.custo = String(Math.round(c * 100) / 100);
-    else delete r.custo;
+    if (c > 0) {
+      r.custo = String(round(c, 2));
+      r.custoHa = String(round(c / n(r.area), 2));
+    } else {
+      delete r.custo;
+      delete r.custoHa;
+    }
+  }
+  if (section === 'colheitas') {
+    // a área colhida é a do talhão
+    if (r.talhao && areaTalhao()) r.area = areaTalhao()!;
+    if (!/trigo/i.test(r.cultura ?? '')) delete r.ph;
+  }
+  if (section === 'precos') {
+    const itens = (has(input.itens) ? itensCompra({ itens: String(input.itens) }) : itensCompra(input))
+      .map((i) => {
+        const quantidade = String(i.quantidade ?? '').replace(',', '.').trim();
+        const preco = String(i.preco ?? '').replace(',', '.').trim();
+        return { produto: String(i.produto ?? '').trim(), quantidade, unidade: String(i.unidade ?? '').trim(), preco, total: String(round(n(quantidade) * n(preco), 2)) };
+      })
+      .filter((i) => i.produto || i.quantidade || i.preco);
+    if (itens.length) r.itens = JSON.stringify(itens);
+    else delete r.itens;
+    r.valor = String(round(itens.reduce((a, i) => a + n(i.total), 0), 2));
   }
   if (section === 'areas') {
     // A área do talhão é sempre a medida no mapa: não dá para digitar nem alterar.
@@ -113,6 +160,10 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
         if (!isValidSafra(v)) e[f.name] = 'Use o formato 2025/26, com anos consecutivos.';
         else if (safras.length && !safras.includes(v)) e[f.name] = 'Safra não cadastrada. Crie em Safras.';
         break;
+      case 'micros':
+        for (const m of microsDe(r))
+          if (!(n(m.pct) > 0 && n(m.pct) <= 100)) e[f.name] = `Informe a % de ${m.nome} (entre 0 e 100).`;
+        break;
       case 'area':
       case 'animal':
       case 'machine': {
@@ -142,6 +193,23 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       break;
     case 'maquinas':
       unique('nome', 'Já existe uma máquina com essa identificação.');
+      break;
+    case 'precos': {
+      const itens = itensCompra(r);
+      if (!itens.length) e.itens = 'Adicione pelo menos um produto.';
+      itens.forEach((i, k) => {
+        if (e.itens) return;
+        const qual = `Produto ${k + 1}`;
+        if (!i.produto) e.itens = `${qual}: informe o nome.`;
+        else if (!(n(i.quantidade) > 0)) e.itens = `${i.produto}: informe a quantidade.`;
+        else if (!UNIDADES_COMPRA.includes(i.unidade)) e.itens = `${i.produto}: escolha a unidade.`;
+        else if (!(n(i.preco) > 0)) e.itens = `${i.produto}: informe o preço unitário.`;
+      });
+      break;
+    }
+    case 'aplicacoes':
+      if (r.abrangencia === 'Área parcial' && !(n(r.area) > 0)) e.area = 'Informe quantos hectares foram aplicados.';
+      if (!n(r.preco) && has(r.doseNum)) e.preco = 'Produto sem compra cadastrada: informe o preço ou cadastre a compra.';
       break;
     case 'rebanho':
       unique('idAnimal', 'Esse brinco já está cadastrado.');

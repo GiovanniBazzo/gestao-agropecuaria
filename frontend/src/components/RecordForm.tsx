@@ -2,13 +2,20 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   SECTIONS,
   REF_TARGET,
+  CULTURAS,
+  UNIDADES_COMPRA,
+  MICRONUTRIENTES,
   indicadores,
   normalizeRecord,
   validateRecord,
+  itensCompra,
+  linhasCompra,
+  microsDe,
   today,
   money,
   n,
   type Field,
+  type ItemCompra,
   type Rec,
 } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
@@ -27,7 +34,28 @@ function blank(section: string, safra: string): Rec {
   if (section === 'financeiro') r.status = 'Realizado';
   if (section === 'tarefas') r.status = 'Pendente';
   if (section === 'precos') r.tipo = 'Compra';
+  if (section === 'aplicacoes') r.abrangencia = 'Área total';
   return r;
+}
+
+/**
+ * Padroniza a foto: recorta no centro na proporção pedida e redimensiona para o tamanho exato,
+ * assim todas as fotos (ex.: das máquinas) ficam iguais, independente do celular que tirou.
+ */
+async function padronizarFoto(file: File, largura: number, altura: number): Promise<string> {
+  const img = await createImageBitmap(file);
+  const escala = Math.max(largura / img.width, altura / img.height);
+  const w = largura / escala;
+  const h = altura / escala;
+  const c = document.createElement('canvas');
+  c.width = largura;
+  c.height = altura;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, largura, altura);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(img, (img.width - w) / 2, (img.height - h) / 2, w, h, 0, 0, largura, altura);
+  return c.toDataURL('image/webp', 0.82);
 }
 
 /** Reduz a foto para no máximo 640px e converte para WebP (data URL). */
@@ -59,8 +87,14 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, section]);
 
+  const areaDe = (id?: string) => (db.areas ?? []).find((a) => a.id === id)?.area ?? '';
   const set = (name: string, v: string) => {
-    setRec((r) => ({ ...r, [name]: v }));
+    setRec((r) => {
+      const next = { ...r, [name]: v };
+      // plantio: ao escolher o talhão, a área semeada vem preenchida (se não foi alterada à mão)
+      if (section === 'plantios' && name === 'talhao' && (!r.area || r.area === areaDe(r.talhao))) next.area = areaDe(v);
+      return next;
+    });
     if (errors[name]) setErrors((e) => ({ ...e, [name]: '' }));
   };
 
@@ -88,7 +122,8 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
       else {
         // mantém data/safra/talhão para lançamentos em sequência
         const keep: Rec = blank(section, safraPadrao);
-        for (const k of ['data', 'safra', 'talhao', 'cultura', 'animal', 'maquina']) if (rec[k] && s.fields.some((f) => f.name === k)) keep[k] = rec[k];
+        for (const k of ['data', 'safra', 'talhao', 'cultura', 'animal', 'maquina', 'categoria', 'fornecedor']) if (rec[k] && s.fields.some((f) => f.name === k)) keep[k] = rec[k];
+        if (section === 'plantios' && keep.talhao) keep.area = areaDe(keep.talhao);
         setRec({ ...keep, ...props.defaults });
         props.onDone();
       }
@@ -102,7 +137,8 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
     }
   }
 
-  const visible = s.fields.filter((f) => !f.computed && (!f.showIf || f.showIf(rec)));
+  // condições olham também os campos calculados (ex.: preço encontrado em Compra X Preço)
+  const visible = s.fields.filter((f) => !f.computed && (!f.showIf || f.showIf({ ...rec, ...preview })));
 
   return (
     <form ref={first} onSubmit={submit} noValidate>
@@ -144,6 +180,25 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
   const id = 'f-' + f.name;
   let input;
   switch (f.type) {
+    case 'cultura': {
+      const daPropriedade = Array.isArray(farm.propriedade?.culturas)
+        ? (farm.propriedade.culturas as { cultura?: string }[]).map((c) => c.cultura?.trim() ?? '')
+        : [];
+      const opcoes = [...new Set([...CULTURAS, ...daPropriedade, value].filter(Boolean))];
+      input = (
+        <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Selecione</option>
+          {opcoes.map((o) => (
+            <option key={o}>{o}</option>
+          ))}
+        </select>
+      );
+      break;
+    }
+    case 'itens':
+      return <ItensEditor field={f} value={value} error={error} onChange={onChange} />;
+    case 'micros':
+      return <MicrosEditor field={f} value={value} error={error} onChange={onChange} />;
     case 'select':
       input = (
         <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
@@ -211,7 +266,8 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
       return (
         <div className="campo largo">
           <span>{f.label}</span>
-          {value && <img src={value} alt="" style={{ maxWidth: 160, borderRadius: 6, border: '1px solid var(--linha)' }} />}
+          {f.foto && <small className="dica">A foto é recortada e ajustada para {f.foto.largura}×{f.foto.altura} px, no mesmo padrão das outras.</small>}
+          {value && <img src={value} alt="" className={f.foto ? 'foto-padrao' : ''} style={f.foto ? undefined : { maxWidth: 160, borderRadius: 6, border: '1px solid var(--linha)' }} />}
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               type="file"
@@ -219,7 +275,7 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
               capture="environment"
               onChange={async (e) => {
                 const file = e.target.files?.[0];
-                if (file) onChange(await toWebp(file));
+                if (file) onChange(f.foto ? await padronizarFoto(file, f.foto.largura, f.foto.altura) : await toWebp(file));
               }}
             />
             {value && (
@@ -231,7 +287,18 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
         </div>
       );
     default:
-      input = <input id={id} type="text" value={value} onChange={(e) => onChange(e.target.value)} />;
+      input = (
+        <>
+          <input id={id} type="text" value={value} list={f.sugestoes ? id + '-sug' : undefined} onChange={(e) => onChange(e.target.value)} />
+          {f.sugestoes === 'insumos' && (
+            <datalist id={id + '-sug'}>
+              {[...new Set(linhasCompra(db).map((l) => l.produto.trim()).filter(Boolean))].map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+          )}
+        </>
+      );
   }
   return (
     <div className={'campo' + (error ? ' erro' : '') + (f.type === 'textarea' ? ' largo' : '')}>
@@ -249,34 +316,148 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
   );
 }
 
-/** Custos: buscar preço unitário em Preços e cotações. */
+/** Custos: buscar preço unitário em Compra X Preço. */
 function PrecoPicker(props: { onPick: (p: Rec) => void }) {
   const { db } = useApp();
-  const precos = (db.precos ?? []).filter((p) => n(p.quantidade) > 0).sort((a, b) => b.data.localeCompare(a.data));
-  if (!precos.length) return null;
+  const linhas = linhasCompra(db)
+    .filter((l) => n(l.quantidade) > 0 && n(l.preco) > 0)
+    .sort((a, b) => b.data.localeCompare(a.data));
+  if (!linhas.length) return null;
   return (
     <label className="campo" style={{ marginBottom: 12, maxWidth: 520 }}>
-      <span>Usar preço cadastrado (opcional)</span>
+      <span>Usar preço de Compra X Preço (opcional)</span>
       <select
         value=""
         onChange={(e) => {
-          const p = precos.find((x) => x.id === e.target.value);
-          if (p)
+          const l = linhas[Number(e.target.value)];
+          if (l)
             props.onPick({
-              produto: p.produto,
-              categoria: p.categoria,
-              unidade: p.unidade,
-              preco: String(Math.round((n(p.valor) / n(p.quantidade)) * 10000) / 10000),
+              produto: l.produto,
+              categoria: l.categoria,
+              unidade: l.unidade,
+              preco: String(Math.round(n(l.preco) * 10000) / 10000),
+              ...(l.cultura ? { cultura: l.cultura } : {}),
             });
         }}
       >
-        <option value="">Escolha um preço</option>
-        {precos.map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.produto} · {money(n(p.valor) / n(p.quantidade))}/{p.unidade} · {p.tipo ?? ''} {p.data}
+        <option value="">Escolha um produto</option>
+        {linhas.map((l, i) => (
+          <option key={i} value={i}>
+            {l.produto} · {money(n(l.preco))}/{l.unidade} · {l.tipo} {l.data}
           </option>
         ))}
       </select>
     </label>
   );
 }
+
+const ITEM_VAZIO: ItemCompra = { produto: '', quantidade: '', unidade: '', preco: '', total: '' };
+
+/** Vários produtos numa compra: quantidade, unidade, preço unitário e total de cada um. */
+function ItensEditor(props: { field: Field; value: string; error?: string; onChange: (v: string) => void }) {
+  const { db } = useApp();
+  const itens = props.value ? itensCompra({ itens: props.value }) : [];
+  const lista = itens.length ? itens : [ITEM_VAZIO];
+  const salvar = (xs: ItemCompra[]) => props.onChange(JSON.stringify(xs));
+  const mudar = (i: number, k: keyof ItemCompra, v: string) => salvar(lista.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  const total = (x: ItemCompra) => n(x.quantidade) * n(x.preco);
+  const produtos = [...new Set(linhasCompra(db).map((l) => l.produto.trim()).filter(Boolean))];
+  return (
+    <div className={'campo largo' + (props.error ? ' erro' : '')}>
+      <span>
+        {props.field.label}
+        <span className="obrig" aria-hidden>
+          *
+        </span>
+      </span>
+      <div className="itens-compra">
+        <div className="item-compra cabecalho" aria-hidden>
+          <span>Produto</span>
+          <span>Quantidade</span>
+          <span>Unidade</span>
+          <span>Preço unitário (R$)</span>
+          <span>Total</span>
+          <span />
+        </div>
+        {lista.map((x, i) => (
+          <div className="item-compra" key={i}>
+            <input aria-label={`Produto ${i + 1}`} placeholder="Produto" list="itens-produtos" value={x.produto} onChange={(e) => mudar(i, 'produto', e.target.value)} />
+            <input aria-label={`Quantidade do produto ${i + 1}`} placeholder="Quantidade" type="number" inputMode="decimal" min={0} step="any" value={x.quantidade} onChange={(e) => mudar(i, 'quantidade', e.target.value)} />
+            <select aria-label={`Unidade do produto ${i + 1}`} value={x.unidade} onChange={(e) => mudar(i, 'unidade', e.target.value)}>
+              <option value="">Unidade</option>
+              {UNIDADES_COMPRA.map((u) => (
+                <option key={u}>{u}</option>
+              ))}
+            </select>
+            <input aria-label={`Preço unitário do produto ${i + 1}`} placeholder="Preço unitário" type="number" inputMode="decimal" min={0} step="any" value={x.preco} onChange={(e) => mudar(i, 'preco', e.target.value)} />
+            <output className="num" aria-label={`Total do produto ${i + 1}`}>
+              {money(total(x))}
+            </output>
+            <button type="button" className="btn texto" disabled={lista.length === 1} onClick={() => salvar(lista.filter((_, j) => j !== i))}>
+              Remover
+            </button>
+          </div>
+        ))}
+        <datalist id="itens-produtos">
+          {produtos.map((p) => (
+            <option key={p} value={p} />
+          ))}
+        </datalist>
+        <div className="itens-rodape">
+          <button type="button" className="btn" onClick={() => salvar([...lista, ITEM_VAZIO])}>
+            Adicionar produto
+          </button>
+          <strong className="num">
+            Total da compra: {money(lista.reduce((a, x) => a + total(x), 0))} · {lista.length} {lista.length === 1 ? 'produto' : 'produtos'}
+          </strong>
+        </div>
+      </div>
+      {props.error && <small className="msg">{props.error}</small>}
+    </div>
+  );
+}
+
+/** Micronutrientes presentes no fertilizante e a % de cada um. */
+function MicrosEditor(props: { field: Field; value: string; error?: string; onChange: (v: string) => void }) {
+  const atuais = microsDe({ micros: props.value });
+  const pct = (nome: string) => atuais.find((m) => m.nome === nome)?.pct;
+  const salvar = (xs: { nome: string; pct: string }[]) =>
+    props.onChange(xs.length ? JSON.stringify(MICRONUTRIENTES.flatMap((m) => xs.filter((x) => x.nome === m))) : '');
+  return (
+    <fieldset className={'campo largo micros' + (props.error ? ' erro' : '')}>
+      <legend>{props.field.label}</legend>
+      <div className="micros-lista">
+        {MICRONUTRIENTES.map((m) => {
+          const marcado = pct(m) !== undefined;
+          return (
+            <div key={m} className={'micro' + (marcado ? ' ativo' : '')}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={marcado}
+                  onChange={(e) => salvar(e.target.checked ? [...atuais, { nome: m, pct: '' }] : atuais.filter((x) => x.nome !== m))}
+                />
+                {m}
+              </label>
+              {marcado && (
+                <input
+                  aria-label={`% de ${m}`}
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  max={100}
+                  step="any"
+                  placeholder="%"
+                  value={pct(m) ?? ''}
+                  onChange={(e) => salvar(atuais.map((x) => (x.nome === m ? { ...x, pct: e.target.value } : x)))}
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {props.error ? <small className="msg">{props.error}</small> : <small className="dica">Marque os presentes e informe a % de cada um.</small>}
+    </fieldset>
+  );
+}
+

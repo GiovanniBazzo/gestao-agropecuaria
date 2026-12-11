@@ -20,13 +20,19 @@ export function ModulePage(props: {
   hideTable?: boolean;
   /** Sem cadastro manual: o formulário só aparece para editar um registro existente. */
   semCadastro?: boolean;
+  /** Mostra só parte dos registros (ex.: uma categoria de compra). */
+  filtro?: (r: Rec) => boolean;
+  /** Valores já preenchidos em registros novos. */
+  defaults?: Rec;
+  /** Conteúdo entre o formulário e a tabela (ex.: filtro por cultura). */
+  antesDaTabela?: ReactNode;
 }) {
   const { section } = props;
   const s = SECTIONS[section];
   const { rows, safraFiltro, farm, loading } = useApp();
   const [editing, setEditing] = useState<Rec | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
-  const list = rows(section);
+  const list = props.filtro ? rows(section).filter(props.filtro) : rows(section);
   const nav = useNavigate();
   // Com registros já lançados, o formulário começa recolhido para a tabela aparecer primeiro.
   const [aberto, setAberto] = useState<boolean | null>(null);
@@ -81,7 +87,7 @@ export function ModulePage(props: {
               )
             }
           >
-            <RecordForm section={section} editing={editing} onDone={() => setEditing(null)} />
+            <RecordForm section={section} editing={editing} onDone={() => setEditing(null)} defaults={props.defaults} />
           </Panel>
         ) : props.semCadastro ? null : (
           <div className="no-print" style={{ marginBottom: 16 }}>
@@ -91,6 +97,7 @@ export function ModulePage(props: {
           </div>
         )}
       </div>
+      {props.antesDaTabela}
       {!props.hideTable && (
         <Panel title="Registros" aside={safraTxt && <span className="muted small">Mostrando {safraTxt}</span>}>
           <RecordTable section={section} rows={list} onEdit={setEditing} editingId={editing?.id} onOpen={props.onOpen} />

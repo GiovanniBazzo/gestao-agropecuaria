@@ -14,7 +14,10 @@ export type FieldType =
   | 'safra'
   | 'area' // referência a um talhão (id)
   | 'animal' // referência a um animal/lote do rebanho (id)
-  | 'machine'; // referência a uma máquina (id)
+  | 'machine' // referência a uma máquina (id)
+  | 'cultura' // cultura (lista padrão + culturas da propriedade)
+  | 'itens' // lista de produtos de uma compra (JSON)
+  | 'micros'; // micronutrientes do fertilizante com % (JSON)
 
 export interface Field {
   name: string;
@@ -27,6 +30,10 @@ export interface Field {
   /** Campos mostrados apenas quando a condição é verdadeira. */
   showIf?: (r: Rec) => boolean;
   hint?: string;
+  /** Foto padronizada: recortada e redimensionada para este tamanho (px). */
+  foto?: { largura: number; altura: number };
+  /** Sugestões de preenchimento (ex.: produtos já comprados). */
+  sugestoes?: 'insumos';
 }
 
 export type Rec = Record<string, string> & { id?: string };
@@ -70,6 +77,7 @@ export const CATEGORIAS_INSUMO = [
   'Sementes',
   'Fertilizantes',
   'Biológicos',
+  'Defensivos agrícolas',
   'Herbicidas',
   'Fungicidas',
   'Inseticidas',
@@ -116,10 +124,29 @@ export const FASES_CUSTO = [
   'Custos indiretos',
 ];
 
+export const CULTURAS = ['Soja', 'Milho', 'Trigo', 'Feijão', 'Aveia', 'Cevada', 'Canola', 'Sorgo', 'Arroz', 'Algodão', 'Pastagem'];
+export const CATEGORIAS_COMPRA = ['Sementes', 'Fertilizantes', 'Defensivos agrícolas'];
+export const UNIDADES_COMPRA = ['kg', 'g', 't', 'sc', 'L', 'mL', 'un', 'dose'];
+export const MICRONUTRIENTES = ['B', 'Zn', 'Cu', 'Mn', 'Fe', 'Mo', 'Co', 'Ni'];
+export const OPERACOES_APLICACAO = [
+  'Dessecação',
+  'V0',
+  'Primeiro tratamento',
+  'Segundo tratamento',
+  'Terceiro tratamento',
+  'Quarto tratamento',
+  'Quinto tratamento',
+  'Sexto tratamento',
+  'Sétimo tratamento',
+  'Oitavo tratamento',
+  'Nono tratamento',
+  'Décimo tratamento',
+];
+
 export const ORIGENS_REBANHO = ['Própria propriedade', 'De fora da propriedade'];
 
 const isMilho = (r: Rec) => /milho/i.test(r.cultura ?? '');
-const isCobertura = (r: Rec) => r.tipo === 'Adubação de cobertura';
+const isTrigo = (r: Rec) => /trigo/i.test(r.cultura ?? '');
 
 const list: Section[] = [
   // ---------------- Agricultura ----------------
@@ -143,7 +170,7 @@ const list: Section[] = [
   {
     key: 'plantios',
     title: 'Plantios',
-    desc: 'Registre as semeaduras por safra e talhão. Dose de semente e adubo são calculadas a partir da população e das sacas.',
+    desc: 'Registre as semeaduras por safra e talhão. A área vem do talhão (pode alterar). Dose de semente e adubo são calculadas a partir da população e das sacas.',
     group: 'agricultura',
     sector: 'agricultura',
     labelField: 'cultura',
@@ -151,22 +178,22 @@ const list: Section[] = [
       f('data', 'Data de plantio', 'date', true),
       f('safra', 'Safra', 'safra', true),
       f('talhao', 'Talhão', 'area', true),
-      f('cultura', 'Cultura', 'text', true),
+      f('cultura', 'Cultura', 'cultura', true),
       f('cultivar', 'Cultivar / híbrido'),
-      f('area', 'Área semeada (ha)', 'positive', true),
+      f('area', 'Área semeada (ha)', 'positive', true, undefined, { hint: 'Preenchida com a área do talhão; pode alterar' }),
       f('sementesMetro', 'Sementes por metro', 'number'),
       f('espacamento', 'Espaçamento (cm)', 'positive'),
       f('pms', 'PMS (g)', 'positive', false, undefined, { showIf: (r) => !isMilho(r) }),
       f('sementesSaca', 'Sementes por saca (milho)', 'positive', false, undefined, { showIf: isMilho, hint: 'Padrão: 60.000' }),
       f('precoSemente', 'Preço da semente (R$ por kg ou saca)', 'number'),
-      f('fertilizante', 'Fertilizante de base (ex.: 10-20-20)'),
-      f('sacas', 'Adubo (sacas/ha)', 'number'),
+      f('sacas', 'Adubo de base (sacas/ha)', 'number'),
       f('pesoSaca', 'Peso da saca (kg)', 'positive', false, undefined, { hint: 'Padrão: 50' }),
       f('precoAdubo', 'Preço do adubo (R$/saca)', 'number'),
       f('n', 'N (%)', 'number'),
       f('p', 'P₂O₅ (%)', 'number'),
       f('k', 'K₂O (%)', 'number'),
       f('s', 'S (%)', 'number'),
+      f('micros', 'Micronutrientes do fertilizante', 'micros'),
       f('semente', 'Sementes (kg/ha ou sc/ha)', 'number', false, undefined, { computed: true }),
       f('adubo', 'Adubo de base (kg/ha)', 'number', false, undefined, { computed: true }),
       f('obs', 'Observações', 'textarea'),
@@ -176,34 +203,26 @@ const list: Section[] = [
   {
     key: 'aplicacoes',
     title: 'Aplicações',
-    desc: 'Histórico de operações agrícolas e insumos. O custo é calculado por preço × dose × área.',
+    desc: 'Histórico de aplicações por safra e cultura. O preço vem de Compra X Preço e o custo é calculado por dose × área.',
     group: 'agricultura',
     sector: 'agricultura',
     labelField: 'produto',
     fields: [
       f('data', 'Data', 'date', true),
-      f('safra', 'Safra', 'safra'),
+      f('safra', 'Safra', 'safra', true),
       f('talhao', 'Talhão', 'area', true),
-      f('tipo', 'Operação', 'select', true, [
-        'Herbicida',
-        'Fungicida',
-        'Inseticida',
-        'Adubação',
-        'Adubação de cobertura',
-        'Adubação foliar',
-        'Correção do solo',
-        'Outro',
-      ]),
-      f('produto', 'Produto / insumo', 'text', true),
-      f('cultura', 'Cultura beneficiada'),
+      f('cultura', 'Cultura', 'cultura', true),
+      f('tipo', 'Operação', 'select', true, OPERACOES_APLICACAO),
+      f('produto', 'Produto / insumo', 'text', true, undefined, { sugestoes: 'insumos', hint: 'Use o mesmo nome cadastrado em Compra X Preço' }),
       f('estadio', 'Estádio da cultura'),
-      f('abrangencia', 'Abrangência', 'select', false, ['Total', 'Parcial'], { hint: 'Total usa a área do talhão' }),
-      f('area', 'Área tratada (ha)', 'number'),
-      f('doseNum', 'Dose por ha', 'number', false, undefined, { showIf: (r) => !isCobertura(r) }),
-      f('unidade', 'Unidade', 'select', false, ['L', 'mL', 'kg', 'g'], { showIf: (r) => !isCobertura(r) }),
-      f('sacasCob', 'Adubo (sacas/ha)', 'number', false, undefined, { showIf: isCobertura }),
-      f('pesoCob', 'Peso da saca de adubo (kg)', 'positive', false, undefined, { showIf: isCobertura }),
-      f('preco', 'Preço por unidade da dose (R$)', 'number'),
+      f('abrangencia', 'Abrangência', 'select', true, ['Área total', 'Área parcial']),
+      f('area', 'Hectares aplicados', 'positive', false, undefined, { showIf: (r) => r.abrangencia === 'Área parcial' }),
+      f('doseNum', 'Dose por ha', 'positive', true),
+      f('unidade', 'Unidade da dose', 'select', true, ['L', 'mL', 'kg', 'g']),
+      f('preco', 'Preço por unidade da dose (R$)', 'number', false, undefined, {
+        showIf: (r) => r.precoFonte !== 'compra',
+        hint: 'Produto sem compra cadastrada: informe o preço',
+      }),
       f('calda', 'Calda (L/ha)', 'number'),
       f('tanque', 'Capacidade do tanque (L)', 'positive'),
       f('operador', 'Operador'),
@@ -211,35 +230,34 @@ const list: Section[] = [
       f('temperatura', 'Temperatura (°C)', 'number'),
       f('umidadeAr', 'Umidade relativa (%)', 'number'),
       f('vento', 'Vento (km/h)', 'number'),
-      f('n', 'N (%)', 'number', false, undefined, { showIf: isCobertura }),
-      f('p', 'P₂O₅ (%)', 'number', false, undefined, { showIf: isCobertura }),
-      f('k', 'K₂O (%)', 'number', false, undefined, { showIf: isCobertura }),
-      f('s', 'S (%)', 'number', false, undefined, { showIf: isCobertura }),
+      f('precoFonte', 'Origem do preço', 'text', false, undefined, { computed: true }),
+      f('quantidadeTotal', 'Quantidade total utilizada', 'number', false, undefined, { computed: true }),
+      f('custoHa', 'Custo por ha (R$)', 'number', false, undefined, { computed: true }),
       f('custo', 'Custo total (R$)', 'number', false, undefined, { computed: true }),
       f('obs', 'Observações', 'textarea'),
     ],
-    columns: ['data', 'talhao', 'tipo', 'produto', 'area', 'custo'],
+    columns: ['data', 'talhao', 'cultura', 'tipo', 'produto', 'area', 'custo'],
   },
   {
     key: 'precos',
-    title: 'Preços e cotações',
-    desc: 'Cadastre cada compra ou cotação. Quantidade e dose devem usar a mesma unidade base (ex.: tonelada de adubo = 1000 kg).',
+    title: 'Compra X Preço',
+    desc: 'Compras e cotações de sementes, fertilizantes e defensivos. Um registro pode ter vários produtos; o preço unitário é usado nas aplicações.',
     group: 'agricultura',
     sector: 'agricultura',
-    labelField: 'produto',
+    labelField: 'fornecedor',
     fields: [
       f('data', 'Data', 'date', true),
       f('safra', 'Safra', 'safra'),
-      f('tipo', 'Tipo de registro', 'select', false, ['Compra', 'Cotação']),
-      f('produto', 'Produto / cultivar / formulação', 'text', true),
-      f('categoria', 'Categoria', 'select', true, CATEGORIAS_INSUMO),
+      f('categoria', 'Categoria', 'select', true, CATEGORIAS_COMPRA),
+      f('cultura', 'Cultura da compra', 'cultura'),
+      f('tipo', 'Tipo de registro', 'select', true, ['Compra', 'Cotação']),
       f('fornecedor', 'Fornecedor'),
-      f('unidade', 'Unidade base', 'select', true, UNIDADES_BASE),
-      f('quantidade', 'Quantidade na embalagem ou compra', 'positive', true),
-      f('valor', 'Preço total (R$)', 'number', true),
-      f('obs', 'Lote / nota / condições', 'textarea'),
+      f('nota', 'Nota fiscal'),
+      f('itens', 'Produtos', 'itens', true),
+      f('valor', 'Valor total (R$)', 'number', false, undefined, { computed: true }),
+      f('obs', 'Lote / condições', 'textarea'),
     ],
-    columns: ['data', 'tipo', 'produto', 'fornecedor', 'quantidade', 'valor'],
+    columns: ['data', 'categoria', 'cultura', 'fornecedor', 'itens', 'valor'],
   },
   {
     key: 'custos',
@@ -252,7 +270,7 @@ const list: Section[] = [
       f('data', 'Data', 'date', true),
       f('safra', 'Safra', 'safra', true),
       f('talhao', 'Talhão', 'area', true),
-      f('cultura', 'Cultura principal beneficiada', 'text', true),
+      f('cultura', 'Cultura principal beneficiada', 'cultura', true),
       f('fase', 'Etapa', 'select', true, FASES_CUSTO),
       f('categoria', 'Categoria', 'select', true, CATEGORIAS_INSUMO),
       f('produto', 'Produto / serviço', 'text', true),
@@ -267,7 +285,7 @@ const list: Section[] = [
   {
     key: 'colheitas',
     title: 'Colheitas',
-    desc: 'Registre cada carga conforme o romaneio. Informe os descontos reais em kg e os teores medidos em %.',
+    desc: 'Registre cada carga conforme o romaneio. A área é a do talhão. Informe os descontos reais em kg e os teores medidos em %.',
     group: 'agricultura',
     sector: 'agricultura',
     labelField: 'cultura',
@@ -275,14 +293,15 @@ const list: Section[] = [
       f('data', 'Data', 'date', true),
       f('safra', 'Safra', 'safra', true),
       f('talhao', 'Talhão', 'area', true),
-      f('cultura', 'Cultura', 'text', true),
-      f('area', 'Área colhida (ha)', 'positive', true),
+      f('cultura', 'Cultura', 'cultura', true),
+      f('area', 'Área do talhão (ha)', 'positive', false, undefined, { computed: true }),
       f('nota', 'Nota fiscal / romaneio'),
       f('bruto', 'Peso bruto (kg)', 'number'),
       f('umidade', 'Umidade (%)', 'number'),
       f('umidadeKg', 'Desconto por umidade (kg)', 'number'),
       f('impureza', 'Impureza (%)', 'number'),
       f('impurezaKg', 'Desconto por impureza (kg)', 'number'),
+      f('ph', 'PH — peso hectolítrico (kg/hL)', 'number', false, undefined, { showIf: isTrigo }),
       f('kg', 'Produção líquida (kg)', 'number', true),
       f('placa', 'Placa'),
       f('destino', 'Destino'),
@@ -300,7 +319,7 @@ const list: Section[] = [
     fields: [
       f('data', 'Data', 'date', true),
       f('safra', 'Safra', 'safra', true),
-      f('cultura', 'Cultura', 'text', true),
+      f('cultura', 'Cultura', 'cultura', true),
       f('comprador', 'Comprador / armazém'),
       f('kg', 'Quantidade (kg)', 'positive', true),
       f('preco', 'Preço por saca de 60 kg (R$)', 'number'),
@@ -544,8 +563,10 @@ const list: Section[] = [
       f('modelo', 'Marca / modelo'),
       f('ano', 'Ano', 'year'),
       f('horimetro', 'Horímetro atual (h)', 'number'),
+      f('foto', 'Foto da máquina', 'photo', false, undefined, { foto: { largura: 800, altura: 600 } }),
       f('obs', 'Observações', 'textarea'),
     ],
+    columns: ['foto', 'nome', 'tipo', 'modelo', 'ano', 'horimetro'],
   },
   {
     key: 'diesel',

@@ -117,10 +117,10 @@ export function Overview() {
       kpis: [
         ['Itens em estoque', String((db.estoque ?? []).length)],
         ['Abaixo do mínimo', String(estoqueBaixo)],
-        ['Preços cadastrados', String((db.precos ?? []).length)],
+        ['Compras cadastradas', String((db.precos ?? []).length)],
       ],
       links: [
-        ['Preços', '/m/precos'],
+        ['Compra X Preço', '/compras'],
         ['Comparação', '/comparacao'],
       ],
     },

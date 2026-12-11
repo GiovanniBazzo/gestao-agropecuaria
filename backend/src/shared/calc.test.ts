@@ -1,5 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
+  linhasCompra,
+  precoInsumo,
+  converterUnidade,
   areaDoMapa,
   geoStats,
   parseGeoField,
@@ -153,17 +156,7 @@ describe('financeiro, diesel, forragens, resultados', () => {
   it('forragem soma custos', () => {
     expect(custoForragem({ sementes: '100', adubo: '200', compra: '50' })).toBe(350);
   });
-  it('resultados cruzam colheita e financeiro', () => {
-    const { rows } = results({
-      colheitas: [{ id: 'c', safra: '2025/26', talhao: 't', cultura: 'Soja', area: '10', kg: '36000' }],
-      financeiro: [
-        { id: 'f1', status: 'Realizado', atividade: 'Agricultura', tipo: 'Receita', valor: '70000', safra: '2025/26', talhao: 't', cultura: 'soja' },
-        { id: 'f2', status: 'Realizado', atividade: 'Agricultura', tipo: 'Despesa', valor: '30000', safra: '2025/26', talhao: 't', cultura: 'Soja' },
-      ],
-    });
-    expect(rows[0].scHa).toBe(60);
-    expect(rows[0].saldo).toBe(40000);
-    expect(rows[0].porSaca).toBe(50);
+  it('ponto de equilíbrio', () => {
     expect(breakEven(3000, 120)).toBe(25);
   });
   it('custo manual suprime o automático equivalente', () => {
@@ -200,5 +193,123 @@ describe('talhão pelo mapa (KML)', () => {
     expect(validateRecord('areas', normalizeRecord('areas', { nome: 'A', area: '5' }, {}), {}).geo).toBeTruthy();
     expect(validateRecord('areas', normalizeRecord('areas', { nome: 'A', geo }, {}), {})).toEqual({});
     expect(validateRecord('areas', normalizeRecord('areas', { id: 'x', nome: 'A', area: '5' }, {}), {})).toEqual({});
+  });
+});
+
+describe('Compra X Preço', () => {
+  const compra = normalizeRecord(
+    'precos',
+    {
+      data: '2025-08-01', safra: '2025/26', categoria: 'Defensivos agrícolas', tipo: 'Compra',
+      itens: JSON.stringify([
+        { produto: 'Fox Xpro', quantidade: '20', unidade: 'L', preco: '200' },
+        { produto: 'Glifosato', quantidade: '100', unidade: 'L', preco: '25,5' },
+      ]),
+    },
+    {},
+  );
+  it('calcula o total de cada produto e da compra', () => {
+    const itens = JSON.parse(compra.itens);
+    expect(itens[0].total).toBe('4000');
+    expect(itens[1].total).toBe('2550');
+    expect(compra.valor).toBe('6550');
+  });
+  it('exige produto, quantidade, unidade e preço', () => {
+    const e = validateRecord('precos', normalizeRecord('precos', { data: '2025-08-01', categoria: 'Sementes', tipo: 'Compra', itens: JSON.stringify([{ produto: 'NS 5445', quantidade: '10', unidade: '', preco: '5' }]) }, {}), {});
+    expect(e.itens).toMatch(/unidade/);
+    expect(validateRecord('precos', { ...compra, id: undefined } as never, {})).toEqual({});
+  });
+  it('compras antigas de um produto viram uma linha', () => {
+    const l = linhasCompra({ precos: [{ id: 'x', produto: '02-20-20', quantidade: '1000', unidade: 'kg', valor: '3000', categoria: 'Fertilizantes' }] });
+    expect(l).toHaveLength(1);
+    expect(l[0].preco).toBe('3');
+  });
+  it('busca o preço do insumo convertendo a unidade', () => {
+    const db = { precos: [{ ...compra, id: 'c1' }] };
+    expect(precoInsumo(db, 'fox xpro', 'L', '2025/26')).toBe(200);
+    expect(precoInsumo(db, 'Fox Xpro', 'mL', '2025/26')).toBeCloseTo(0.2);
+    expect(precoInsumo(db, 'Fox Xpro', 'kg')).toBeNull();
+    expect(precoInsumo(db, 'Outro', 'L')).toBeNull();
+    expect(converterUnidade(2, 't', 'kg')).toBe(2000);
+  });
+});
+
+describe('aplicações com preço da compra', () => {
+  const db = {
+    areas: [{ id: 't', nome: 'T', area: '50' }],
+    precos: [{ id: 'c', safra: '2025/26', tipo: 'Compra', categoria: 'Defensivos agrícolas', itens: JSON.stringify([{ produto: 'Fox Xpro', quantidade: '10', unidade: 'L', preco: '200', total: '2000' }]) }],
+  };
+  it('área total usa o talhão e calcula custo/ha, quantidade e custo total', () => {
+    const r = normalizeRecord('aplicacoes', { safra: '2025/26', talhao: 't', cultura: 'Soja', tipo: 'Primeiro tratamento', produto: 'Fox Xpro', abrangencia: 'Área total', doseNum: '0.5', unidade: 'L' }, db);
+    expect(r.area).toBe('50');
+    expect(r.preco).toBe('200');
+    expect(r.precoFonte).toBe('compra');
+    expect(r.quantidadeTotal).toBe('25');
+    expect(r.custoHa).toBe('100');
+    expect(r.custo).toBe('5000');
+  });
+  it('área parcial exige os hectares', () => {
+    const r = normalizeRecord('aplicacoes', { data: '2025-11-01', safra: '2025/26', talhao: 't', cultura: 'Soja', tipo: 'V0', produto: 'Fox Xpro', abrangencia: 'Área parcial', doseNum: '0.5', unidade: 'L' }, db);
+    expect(validateRecord('aplicacoes', r, db).area).toBeTruthy();
+    const ok = normalizeRecord('aplicacoes', { ...r, area: '20' }, db);
+    expect(ok.custo).toBe('2000');
+    expect(validateRecord('aplicacoes', ok, db)).toEqual({});
+  });
+  it('sem compra, pede o preço', () => {
+    const r = normalizeRecord('aplicacoes', { data: '2025-11-01', safra: '2025/26', talhao: 't', cultura: 'Soja', tipo: 'V0', produto: 'Sem compra', abrangencia: 'Área total', doseNum: '1', unidade: 'L' }, db);
+    expect(r.precoFonte).toBeUndefined();
+    expect(validateRecord('aplicacoes', r, db).preco).toBeTruthy();
+  });
+});
+
+describe('plantio e colheita usam a área do talhão', () => {
+  const db = { areas: [{ id: 't', nome: 'T', area: '50' }] };
+  it('plantio preenche a área, mas aceita outra', () => {
+    expect(normalizeRecord('plantios', { talhao: 't', cultura: 'Soja' }, db).area).toBe('50');
+    expect(normalizeRecord('plantios', { talhao: 't', cultura: 'Soja', area: '30' }, db).area).toBe('30');
+  });
+  it('micronutrientes com %', () => {
+    const r = normalizeRecord('plantios', { talhao: 't', cultura: 'Soja', micros: JSON.stringify([{ nome: 'B', pct: '0,5' }, { nome: 'X', pct: '1' }]) }, db);
+    expect(JSON.parse(r.micros)).toEqual([{ nome: 'B', pct: '0.5' }]);
+    expect(validateRecord('plantios', { ...r, micros: JSON.stringify([{ nome: 'Zn', pct: '' }]) }, db).micros).toBeTruthy();
+  });
+  it('colheita ignora a área enviada e só guarda PH no trigo', () => {
+    expect(normalizeRecord('colheitas', { talhao: 't', cultura: 'Soja', area: '10', ph: '78' }, db)).toMatchObject({ area: '50' });
+    expect(normalizeRecord('colheitas', { talhao: 't', cultura: 'Soja', ph: '78' }, db).ph).toBeUndefined();
+    expect(normalizeRecord('colheitas', { talhao: 't', cultura: 'Trigo', ph: '78' }, db).ph).toBe('78');
+  });
+});
+
+describe('resultados', () => {
+  const db = {
+    areas: [{ id: 't', nome: 'T', area: '10' }],
+    plantios: [{ id: 'p', data: '2025-10-01', safra: '2025/26', talhao: 't', cultura: 'Soja', area: '10', sacas: '5', pesoSaca: '50', precoAdubo: '150', n: '2', p: '20', k: '20' }],
+    aplicacoes: [{ id: 'a', data: '2025-12-01', safra: '2025/26', talhao: 't', cultura: 'Soja', tipo: 'Primeiro tratamento', produto: 'Fox', doseNum: '0.5', unidade: 'L', preco: '200', area: '10' }],
+    custos: [{ id: 'c', data: '2025-08-01', safra: '2025/26', talhao: 't', cultura: 'soja', categoria: 'Corretivos', produto: 'Calcário', dose: '1', area: '10', preco: '250' }],
+    colheitas: [{ id: 'h', safra: '2025/26', talhao: 't', cultura: 'Soja', area: '10', kg: '36000' }],
+    financeiro: [{ id: 'f', status: 'Realizado', atividade: 'Agricultura', tipo: 'Despesa', valor: '99999', safra: '2025/26', talhao: 't', cultura: 'Soja' }],
+  };
+  it('soma plantio, aplicações e custos, sem contar o financeiro', () => {
+    const [r] = results(db, () => 120);
+    // adubo 5 sc × 150 × 10 ha = 7.500; aplicação 0,5 × 200 × 10 = 1.000; calcário 2.500
+    expect(r.custo).toBe(11000);
+    expect(r.custoHa).toBe(1100);
+    expect(r.scHa).toBe(60);
+    expect(r.custoSaca).toBeCloseTo(18.33, 2);
+    expect(r.receita).toBe(72000);
+    expect(r.lucro).toBe(61000);
+    expect(r.margem).toBeCloseTo(84.72, 2);
+    expect(r.scHaNecessaria).toBeCloseTo(9.17, 2);
+  });
+  it('sem preço da saca, não há receita', () => {
+    const [r] = results(db);
+    expect(r.receita).toBe(0);
+    expect(r.margem).toBeNull();
+  });
+  it('custos sem colheita aparecem como não colhido', () => {
+    const [r] = results({ ...db, colheitas: [] }, () => 120);
+    expect(r.colhido).toBe(false);
+    expect(r.area).toBe(10);
+    expect(r.custo).toBe(11000);
   });
 });

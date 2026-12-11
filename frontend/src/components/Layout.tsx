@@ -32,7 +32,7 @@ export const MENU: { title: string; items: Item[] }[] = [
       m('areas', 'Talhões', '/talhoes'),
       m('plantios'),
       m('aplicacoes'),
-      m('precos'),
+      m('precos', 'Compra X Preço', '/compras'),
       { to: '/comparacao', label: 'Comparação de preços', sector: 'agricultura' },
       m('custos'),
       { to: '/resumo-custos', label: 'Resumo de custos', sector: 'agricultura' },

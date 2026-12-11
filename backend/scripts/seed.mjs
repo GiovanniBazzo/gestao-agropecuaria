@@ -42,15 +42,24 @@ const trator = await add('maquinas', { nome: 'Trator JD 6110', tipo: 'Trator', m
 const colhe = await add('maquinas', { nome: 'Colheitadeira S550', tipo: 'Colheitadeira', modelo: 'John Deere S550', ano: '2016', horimetro: '3100' });
 await add('maquinas', { nome: 'Pulverizador 3000', tipo: 'Pulverizador', modelo: 'Jacto Uniport 3030', ano: '2020' });
 
+const compra = (data, safra, categoria, fornecedor, itens, cultura = '') =>
+  add('precos', { data, safra, tipo: 'Compra', categoria, fornecedor, cultura, itens: JSON.stringify(itens) });
+for (const [safra, ano, adubo, glifo, fox] of [['2024/25', 2024, '3.15', '24', '205'], ['2025/26', 2025, '3.30', '22', '210']]) {
+  await compra(`${ano}-08-01`, safra, 'Fertilizantes', 'Cotrijal', [{ produto: '02-20-20', quantidade: '36000', unidade: 'kg', preco: adubo }, { produto: '08-20-20', quantidade: '24000', unidade: 'kg', preco: adubo }]);
+  await compra(`${ano}-09-02`, safra, 'Defensivos agrícolas', 'Agro Sul', [{ produto: 'Glifosato 480', quantidade: '1000', unidade: 'L', preco: glifo }, { produto: 'Fox Xpro', quantidade: '150', unidade: 'L', preco: fox }]);
+  await compra(`${ano}-09-10`, safra, 'Sementes', 'Sementes Boa Safra', [{ produto: 'NS 5445', quantidade: '30000', unidade: 'kg', preco: '6.8' }], 'Soja');
+}
+
 for (const [safra, ano, sc] of [['2024/25', 2024, 58], ['2025/26', 2025, 66]]) {
   for (const [t, cult, area] of [[t1, 'Soja', '120'], [t2, 'Soja', '110'], [t3, 'Milho', '60']]) {
     const milho = cult === 'Milho';
     await add('plantios', {
       data: `${ano}-10-${milho ? '05' : '22'}`, safra, talhao: t.id, cultura: cult, cultivar: milho ? 'P3016' : 'NS 5445', area,
       sementesMetro: milho ? '3.2' : '13', espacamento: milho ? '50' : '45', pms: milho ? '' : '175', precoSemente: milho ? '1450' : '6.8',
-      fertilizante: milho ? '08-20-20' : '02-20-20', sacas: milho ? '8' : '6', pesoSaca: '50', precoAdubo: '165',
+      n: milho ? '8' : '2', p: '20', k: '20', micros: milho ? JSON.stringify([{ nome: 'Zn', pct: '0.5' }, { nome: 'B', pct: '0.3' }]) : '', sacas: milho ? '8' : '6', pesoSaca: '50', precoAdubo: '165',
     });
-    await add('aplicacoes', { data: `${ano}-12-10`, safra, talhao: t.id, tipo: 'Fungicida', produto: 'Fox Xpro', cultura: cult, abrangencia: 'Total', doseNum: '0.5', unidade: 'L', preco: '210', calda: '120', tanque: '3000', maquina: trator.id, operador: 'Joel' });
+    await add('aplicacoes', { data: `${ano}-09-25`, safra, talhao: t.id, tipo: 'Dessecação', produto: 'Glifosato 480', cultura: cult, abrangencia: 'Área total', doseNum: '3', unidade: 'L', calda: '100', tanque: '3000', maquina: trator.id, operador: 'Joel' });
+    await add('aplicacoes', { data: `${ano}-12-10`, safra, talhao: t.id, tipo: 'Primeiro tratamento', produto: 'Fox Xpro', cultura: cult, abrangencia: 'Área total', doseNum: '0.5', unidade: 'L', calda: '120', tanque: '3000', maquina: trator.id, operador: 'Joel' });
     const total = (Number(area) * (milho ? sc * 2.6 : sc)) * 60;
     for (let i = 0; i < 3; i++) {
       const kg = Math.round(total / 3);
@@ -71,10 +80,6 @@ for (const [safra, ano, sc] of [['2024/25', 2024, 58], ['2025/26', 2025, 66]]) {
 }
 await add('custos', { data: '2025-08-10', safra: '2025/26', talhao: t1.id, cultura: 'Soja', fase: 'Correção do solo', categoria: 'Corretivos', produto: 'Calcário dolomítico', unidade: 't', dose: '2', area: '120', preco: '185' });
 await add('custos', { data: '2025-06-01', safra: '2025/26', talhao: t1.id, cultura: 'Soja', fase: 'Cobertura pré-plantio', categoria: 'Sementes', produto: 'Aveia preta', unidade: 'kg', dose: '60', area: '120', preco: '1.9' });
-await add('precos', { data: '2024-08-01', safra: '2024/25', tipo: 'Compra', produto: '02-20-20', categoria: 'Fertilizantes', fornecedor: 'Cotrijal', unidade: 'kg', quantidade: '36000', valor: '113400' });
-await add('precos', { data: '2025-08-03', safra: '2025/26', tipo: 'Compra', produto: '02-20-20', categoria: 'Fertilizantes', fornecedor: 'Cotrijal', unidade: 'kg', quantidade: '36000', valor: '118800' });
-await add('precos', { data: '2024-09-10', safra: '2024/25', tipo: 'Compra', produto: 'Glifosato 480', categoria: 'Herbicidas', fornecedor: 'Agro Sul', unidade: 'L', quantidade: '400', valor: '9600' });
-await add('precos', { data: '2025-09-02', safra: '2025/26', tipo: 'Compra', produto: 'Glifosato 480', categoria: 'Herbicidas', fornecedor: 'Agro Sul', unidade: 'L', quantidade: '400', valor: '8800' });
 
 for (const [i, mm] of [42, 18, 65, 110, 31, 77, 24, 58, 96, 12, 40, 83].entries())
   await add('clima', { data: `2025-${String(i + 1).padStart(2, '0')}-15`, local: i % 2 ? 'Sede' : 'Coxilha', mm: String(mm) });

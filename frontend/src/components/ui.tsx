@@ -59,12 +59,13 @@ export function Empty(props: { title: string; children?: ReactNode }) {
   );
 }
 
-export function Tabs<T extends string>(props: { value: T; onChange: (v: T) => void; options: [T, string][] }) {
+export function Tabs<T extends string>(props: { value: T; onChange: (v: T) => void; options: [T, string, number?][]; label?: string }) {
   return (
-    <div className="abas" role="tablist">
-      {props.options.map(([v, label]) => (
-        <button key={v} role="tab" aria-selected={props.value === v} onClick={() => props.onChange(v)}>
+    <div className="abas no-print" role="tablist" aria-label={props.label}>
+      {props.options.map(([v, label, qtd]) => (
+        <button key={v} type="button" role="tab" aria-selected={props.value === v} onClick={() => props.onChange(v)}>
           {label}
+          {qtd !== undefined && <span className="aba-qtd">{qtd}</span>}
         </button>
       ))}
     </div>
@@ -96,11 +97,11 @@ export function Select(props: {
   );
 }
 
-export function NumberInput(props: { label: string; value: string; onChange: (v: string) => void; hint?: string }) {
+export function NumberInput(props: { label: string; value: string; onChange: (v: string) => void; hint?: string; onBlur?: () => void }) {
   return (
     <label className="campo">
       <span>{props.label}</span>
-      <input type="number" inputMode="decimal" step="any" min="0" value={props.value} onChange={(e) => props.onChange(e.target.value)} />
+      <input type="number" inputMode="decimal" step="any" min="0" value={props.value} onChange={(e) => props.onChange(e.target.value)} onBlur={props.onBlur} />
       {props.hint && <small className="dica">{props.hint}</small>}
     </label>
   );
