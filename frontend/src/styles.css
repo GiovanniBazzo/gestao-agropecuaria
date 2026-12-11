@@ -261,9 +261,23 @@ table th.n {
   margin-bottom: 12px;
   border-bottom: 1px solid var(--linha);
 }
-.fechar-menu,
+.menu .fechar-menu,
 .menu-fundo {
   display: none;
+}
+.fechar-menu {
+  background: transparent;
+  border: 0;
+  color: var(--tinta-2);
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  border-radius: 8px;
+  place-items: center;
+  cursor: pointer;
+}
+.fechar-menu:hover {
+  background: var(--nevoa);
 }
 .rodape {
   margin-top: 40px;
@@ -1026,8 +1040,8 @@ tfoot td {
   .menu a {
     padding: 10px 10px;
   }
-  .fechar-menu {
-    display: inline-flex;
+  .menu .fechar-menu {
+    display: grid;
   }
   .menu-fundo {
     display: block;

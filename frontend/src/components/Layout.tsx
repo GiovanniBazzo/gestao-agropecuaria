@@ -131,8 +131,10 @@ export function Layout() {
         <nav id="menu" className={'menu' + (menuAberto ? ' aberto' : '')} aria-label="Módulos">
           <div className="menu-marca">
             <Wordmark />
-            <button className="btn texto fechar-menu" onClick={() => setMenuAberto(false)} aria-label="Fechar menu">
-              Fechar
+            <button className="fechar-menu" onClick={() => setMenuAberto(false)} aria-label="Fechar menu">
+              <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden>
+                <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+              </svg>
             </button>
           </div>
           {MENU.map((g) => (
