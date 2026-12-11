@@ -7,7 +7,7 @@ import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { useTela } from '../tela.ts';
 import { ModulePage } from './ModulePage.tsx';
-import { geoStats, lerMapa, parseGeo, type Area, type Poly } from '../geo.ts';
+import { geoStats, lerMapa, parseGeo, type Poly } from '../geo.ts';
 import { Empty, Metrics, PageHeader, Panel } from '../components/ui.tsx';
 
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -79,62 +79,52 @@ function MapView({ areas, height = 420, onClick }: { areas: Rec[]; height?: numb
 
 const ACEITA = '.kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz';
 
-/** Importa um KML/KMZ do Google Earth: cada polígono vira um talhão novo ou atualiza um existente. */
+/** Importa um KML/KMZ do Google Earth: cria os talhões e desenha os contornos automaticamente. */
 function ImportarMapa() {
   const { db, farm, reload, toast } = useApp();
-  const [arquivo, setArquivo] = useState('');
-  const [itens, setItens] = useState<(Area & { chave: number; nomeEdit: string; destino: string; previa: Rec[]; salvando?: boolean })[]>([]);
-  const areas = db.areas ?? [];
+  const [busy, setBusy] = useState(false);
+  const [resultado, setResultado] = useState<{ arquivo: string; criados: string[]; atualizados: string[]; falhas: string[] } | null>(null);
 
-  async function escolher(file?: File) {
+  async function importar(file?: File) {
     if (!file) return;
+    setBusy(true);
     try {
       const lidas = await lerMapa(file);
-      setArquivo(file.name);
-      setItens(
-        lidas.map((a, i) => ({
-          ...a,
-          chave: Date.now() + i,
-          nomeEdit: a.nome,
-          // objeto fixo: o mapa só é redesenhado quando o arquivo muda
-          previa: [{ nome: a.nome, area: String(geoStats(a.polys).ha), geo: JSON.stringify(a.polys) }],
-          // se já existe um talhão com o mesmo nome, sugere atualizar o contorno dele
-          destino: areas.find((x) => x.nome.trim().toLowerCase() === a.nome.trim().toLowerCase())?.id ?? '',
-        })),
-      );
+      const existentes = new Map((db.areas ?? []).map((a) => [a.nome.trim().toLowerCase(), a]));
+      const usados = new Set(existentes.keys());
+      const r = { arquivo: file.name, criados: [] as string[], atualizados: [] as string[], falhas: [] as string[] };
+      for (const a of lidas) {
+        const geo = JSON.stringify(a.polys);
+        const chave = a.nome.trim().toLowerCase();
+        const alvo = existentes.get(chave);
+        try {
+          if (alvo) {
+            // mesmo nome de um talhão cadastrado: só troca o desenho
+            await api.update(farm.id, 'areas', alvo.id!, { ...alvo, geo });
+            existentes.delete(chave); // um segundo polígono com o mesmo nome vira talhão novo
+            r.atualizados.push(alvo.nome);
+          } else {
+            let nome = a.nome.trim();
+            for (let i = 2; usados.has(nome.toLowerCase()); i++) nome = `${a.nome.trim()} (${i})`;
+            usados.add(nome.toLowerCase());
+            const ha = Math.round(geoStats(a.polys).ha * 100) / 100;
+            await api.create(farm.id, 'areas', { nome, area: String(ha), uso: 'Lavoura', geo });
+            r.criados.push(`${nome} (${fmt(ha)} ha)`);
+          }
+        } catch (e) {
+          const msg = e instanceof ApiError && e.fields ? Object.values(e.fields)[0] : e instanceof Error ? e.message : 'erro';
+          r.falhas.push(`${a.nome}: ${msg}`);
+        }
+      }
+      setResultado(r);
+      await reload();
+      const total = r.criados.length + r.atualizados.length;
+      if (total) toast(`${total} ${total === 1 ? 'talhão importado' : 'talhões importados'} do mapa.`);
+      else toast('Nenhum talhão foi importado.', 'erro');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Não foi possível ler o arquivo.', 'erro');
-    }
-  }
-
-  const mudar = (chave: number, patch: Partial<(typeof itens)[number]>) =>
-    setItens((xs) => xs.map((x) => (x.chave === chave ? { ...x, ...patch } : x)));
-
-  async function salvar(item: (typeof itens)[number]) {
-    const geo = JSON.stringify(item.polys);
-    const ha = Math.round(geoStats(item.polys).ha * 100) / 100;
-    mudar(item.chave, { salvando: true });
-    try {
-      const alvo = areas.find((a) => a.id === item.destino);
-      if (alvo) {
-        if (parseGeo(alvo).length && !confirm(`O talhão "${alvo.nome}" já tem contorno. Substituir?`)) {
-          mudar(item.chave, { salvando: false });
-          return;
-        }
-        await api.update(farm.id, 'areas', alvo.id!, { ...alvo, geo });
-        toast(`Contorno de ${alvo.nome} atualizado.`);
-      } else {
-        const nome = item.nomeEdit.trim();
-        if (!nome) throw new Error('Informe o nome do talhão.');
-        await api.create(farm.id, 'areas', { nome, area: String(ha), uso: 'Lavoura', geo });
-        toast(`Talhão ${nome} criado com ${fmt(ha)} ha.`);
-      }
-      setItens((xs) => xs.filter((x) => x.chave !== item.chave));
-      await reload();
-    } catch (e) {
-      mudar(item.chave, { salvando: false });
-      const msg = e instanceof ApiError && e.fields ? Object.values(e.fields)[0] : e instanceof Error ? e.message : '';
-      toast(msg || 'Não foi possível salvar.', 'erro');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -143,70 +133,32 @@ function ImportarMapa() {
       title="Importar mapa do Google Earth"
       className="no-print"
       aside={
-        <label className="btn primario" style={{ cursor: 'pointer' }}>
-          Escolher arquivo KML/KMZ
+        <label className="btn primario" style={{ cursor: busy ? 'wait' : 'pointer' }} aria-disabled={busy}>
+          {busy ? 'Importando…' : 'Importar KML/KMZ'}
           <input
             type="file"
             accept={ACEITA}
             className="sr-only"
+            disabled={busy}
             onChange={(e) => {
-              escolher(e.target.files?.[0]);
+              importar(e.target.files?.[0]);
               e.target.value = '';
             }}
           />
         </label>
       }
     >
-      {!itens.length ? (
-        <p className="muted small" style={{ margin: 0 }}>
-          No Google Earth, desenhe cada talhão como polígono e salve a pasta como KML ou KMZ. Cada polígono do arquivo vira um talhão,
-          com a área medida no mapa de satélite.
-        </p>
-      ) : (
-        <>
-          <p className="muted small" style={{ marginTop: 0 }}>
-            {arquivo}: {itens.length} {itens.length === 1 ? 'área encontrada' : 'áreas encontradas'}. Confira e salve cada uma.
-          </p>
-          <div className="grade" style={{ '--min': '300px' } as CSSProperties}>
-            {itens.map((it) => {
-              const st = geoStats(it.polys);
-              const novo = !it.destino;
-              return (
-                <div key={it.chave} className="import-mapa">
-                  <MapView areas={it.previa} height={220} />
-                  <div className="muted small">
-                    {fmt(st.ha)} ha · {fmt(st.perimetro / 1000, 2)} km de perímetro
-                  </div>
-                  <label className="campo">
-                    <span>Salvar como</span>
-                    <select value={it.destino} onChange={(e) => mudar(it.chave, { destino: e.target.value })}>
-                      <option value="">Novo talhão</option>
-                      {areas.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          Contorno de: {a.nome}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  {novo && (
-                    <label className="campo">
-                      <span>Nome do talhão</span>
-                      <input value={it.nomeEdit} onChange={(e) => mudar(it.chave, { nomeEdit: e.target.value })} />
-                    </label>
-                  )}
-                  <div style={{ display: 'flex', gap: 8 }}>
-                    <button className="btn primario" disabled={it.salvando} onClick={() => salvar(it)}>
-                      {it.salvando ? 'Salvando…' : novo ? 'Criar talhão' : 'Atualizar contorno'}
-                    </button>
-                    <button className="btn texto" onClick={() => setItens((xs) => xs.filter((x) => x.chave !== it.chave))}>
-                      Ignorar
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </>
+      <p className="muted small" style={{ margin: 0 }}>
+        No Google Earth, desenhe cada talhão como polígono e salve como KML ou KMZ. Ao importar, cada polígono vira um talhão com a
+        área medida no mapa. Se o nome for igual ao de um talhão já cadastrado, só o desenho dele é atualizado.
+      </p>
+      {resultado && (
+        <div className="import-resultado" role="status">
+          <strong>{resultado.arquivo}</strong>
+          {resultado.criados.length > 0 && <p>Criados: {resultado.criados.join(', ')}.</p>}
+          {resultado.atualizados.length > 0 && <p>Desenho atualizado: {resultado.atualizados.join(', ')}.</p>}
+          {resultado.falhas.length > 0 && <p className="erro-texto">Não importados: {resultado.falhas.join('; ')}.</p>}
+        </div>
       )}
     </Panel>
   );

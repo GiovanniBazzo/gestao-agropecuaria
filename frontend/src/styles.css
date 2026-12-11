@@ -1370,12 +1370,12 @@ tfoot td {
 }
 
 /* Importação de mapa (KML/KMZ) */
-.import-mapa {
-  display: grid;
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--linha);
-  border-radius: 12px;
-  background: var(--papel);
+.import-resultado {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--r-campo);
+  background: var(--ok-claro);
+  font-size: var(--t-sm);
 }
-.import-mapa .mapa { border-radius: 8px; }
+.import-resultado p { margin: 4px 0 0; }
+.import-resultado .erro-texto { color: var(--alerta); }
