@@ -1,5 +1,5 @@
 // Regras de negócio e cálculos, portados do app original.
-import type { Rec } from './sections.ts';
+import { CULTURAS, CATEGORIAS_FINANCEIRO, CATEGORIAS_INVESTIMENTO, DEPRECIACAO_PADRAO, VALORIZA, type Rec } from './sections.ts';
 
 export type Db = Record<string, Rec[]>;
 
@@ -42,6 +42,34 @@ export function isValidSafra(s: string) {
 export function nextSafra(s?: string) {
   const y = s && isValidSafra(s) ? Number(s.slice(0, 4)) + 1 : new Date().getFullYear();
   return `${y}/${String((y + 1) % 100).padStart(2, '0')}`;
+}
+
+// ---------------- Culturas ----------------
+const semAcento = (s: string) =>
+  s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g, ' ');
+/**
+ * Nome padronizado da cultura: "SOJA", "soja " e "Sója" viram "Soja". Culturas fora da lista padrão ficam com a
+ * primeira letra maiúscula ("MILHO SAFRINHA" → "Milho safrinha"). Assim não há duplicidade por maiúsculas/minúsculas.
+ */
+export function culturaPadrao(s?: string): string {
+  const t = (s ?? '').trim().replace(/\s+/g, ' ');
+  if (!t) return '';
+  const d = CULTURAS.find((c) => semAcento(c) === semAcento(t));
+  if (d) return d;
+  return t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1).toLocaleLowerCase('pt-BR');
+}
+/** Lista de culturas sem repetição (compara pelo nome padronizado). */
+export const culturasUnicas = (xs: (string | undefined)[]) => [...new Set(xs.map(culturaPadrao).filter(Boolean))];
+
+// ---------------- Talhões por safra ----------------
+/**
+ * Talhão aparece na safra se pertence a ela. Talhões antigos (sem safra) aparecem em todas,
+ * menos nas safras para onde já foram copiados.
+ */
+export function talhaoNaSafra(t: Rec, safra: string, areas: Rec[]): boolean {
+  if (t.safra) return !safra || t.safra === safra;
+  if (!safra) return true;
+  return !areas.some((c) => c.origem === t.id && c.safra === safra);
 }
 
 // ---------------- Plantio ----------------
@@ -108,6 +136,11 @@ export interface ItemCompra {
   k?: string;
   s?: string;
   micros?: { nome: string; pct: string }[];
+  /** Defensivos e outros: classificação, princípio ativo, lote e validade. */
+  classificacao?: string;
+  principioAtivo?: string;
+  lote?: string;
+  validade?: string;
 }
 /** Produtos de uma compra. Compras antigas (um produto só) viram uma lista de um item. */
 export function itensCompra(r: Rec): ItemCompra[] {
@@ -141,6 +174,7 @@ export interface LinhaCompra extends ItemCompra {
   categoria: string;
   cultura: string;
   fornecedor: string;
+  nota: string;
 }
 /** Todas as linhas de produto de todas as compras/cotações. */
 export const linhasCompra = (db: Db): LinhaCompra[] =>
@@ -154,6 +188,7 @@ export const linhasCompra = (db: Db): LinhaCompra[] =>
       categoria: categoriaCompra(r),
       cultura: r.cultura ?? '',
       fornecedor: r.fornecedor ?? '',
+      nota: r.nota ?? '',
     })),
   );
 
@@ -243,11 +278,34 @@ export function textoComposicao(c: Partial<Composicao> | null | undefined) {
   return partes.join(' · ');
 }
 
+export interface LoteInsumo {
+  lote: string;
+  validade: string;
+  data: string;
+  fornecedor: string;
+  comprado: number;
+  usado: number;
+  saldo: number;
+}
+export interface MovimentoInsumo {
+  data: string;
+  safra: string;
+  tipo: 'Entrada' | 'Saída' | 'Ajuste';
+  quantidade: number; // positiva; o tipo diz se entra ou sai
+  descricao: string;
+  cultura: string;
+  talhao: string; // nome
+  lote: string;
+  section: string;
+  id: string;
+}
 export interface SaldoInsumo {
   chave: string;
   produto: string;
   categoria: string;
   culturas: string[];
+  classificacoes: string[];
+  principioAtivo: string;
   /** Unidade de controle: "sementes", "kg", "L"… */
   unidade: string;
   comprado: number;
@@ -259,6 +317,8 @@ export interface SaldoInsumo {
   emb: { unidade: string; quantidade: number };
   pms: number;
   composicao: Composicao | null;
+  lotes: LoteInsumo[];
+  movimentos: MovimentoInsumo[];
 }
 export const chaveSemente = (produto?: string) => 'S|' + norm(produto);
 export const chaveInsumo = (produto: string | undefined, unidade: string) => 'I|' + norm(produto) + '|' + unidade;
@@ -268,18 +328,30 @@ export function consumoPlantio(p: Rec): { chave: string; quantidade: number }[] 
   const out: { chave: string; quantidade: number }[] = [];
   for (const c of listaJSON(p.cultivares)) out.push({ chave: chaveSemente(String(c.cultivar ?? '')), quantidade: n(c.sementes) });
   for (const f of listaJSON(p.fertilizantes)) out.push({ chave: chaveInsumo(String(f.produto ?? ''), 'kg'), quantidade: n(f.kg) });
-  for (const t of listaJSON(p.tratamentos)) out.push({ chave: chaveInsumo(String(t.produto ?? ''), String(t.unidadeBase ?? '')), quantidade: n(t.quantidade) });
+  // tratamento antigo (versão 2), que baixava o produto pela dose; o atual é cobrado por kg de semente
+  for (const t of listaJSON(p.tratamentos))
+    if (has(t.unidadeBase)) out.push({ chave: chaveInsumo(String(t.produto ?? ''), String(t.unidadeBase ?? '')), quantidade: n(t.quantidade) });
   return out.filter((x) => x.quantidade > 0);
 }
 
+/** Safra de uma data quando o registro não tem safra (julho a junho: 2025-08-10 → 2025/26). */
+export function safraDaData(data?: string) {
+  const y = Number((data ?? '').slice(0, 4));
+  const m = Number((data ?? '').slice(5, 7));
+  if (!y) return '';
+  const ini = m >= 7 ? y : y - 1;
+  return `${ini}/${String((ini + 1) % 100).padStart(2, '0')}`;
+}
+
 /**
- * Estoque de insumos = compras (tipo Compra) − uso em plantios e aplicações.
- * Nada é gravado como movimentação: editar ou excluir um plantio corrige o saldo sozinho, sem baixa duplicada.
- * Sementes são controladas pela quantidade de sementes (frações de saca descontam sem arredondar).
- * `ignorarPlantio`: não conta o consumo desse plantio (usado ao editá-lo).
+ * Estoque de insumos = compras (tipo Compra) − uso em plantios e aplicações − ajustes.
+ * Nada é gravado como movimentação: editar ou excluir uma compra, plantio, aplicação ou ajuste corrige o saldo sozinho,
+ * sem baixa duplicada. Sementes são controladas pela quantidade de sementes (frações de saca descontam sem arredondar).
+ * O consumo sai primeiro dos lotes válidos que vencem antes. `ignorar`: id de um registro cujo consumo não conta (edição).
  */
-export function estoqueInsumos(db: Db, ignorarPlantio?: string): SaldoInsumo[] {
+export function estoqueInsumos(db: Db, ignorar?: string): SaldoInsumo[] {
   const m = new Map<string, SaldoInsumo>();
+  const nomeTalhao = new Map((db.areas ?? []).map((a) => [a.id ?? '', a.nome ?? '']));
   const compras = linhasCompra(db)
     .filter((l) => l.tipo === 'Compra' && has(l.produto) && n(l.quantidade) > 0)
     .sort((a, b) => a.data.localeCompare(b.data));
@@ -299,31 +371,121 @@ export function estoqueInsumos(db: Db, ignorarPlantio?: string): SaldoInsumo[] {
     if (!(porEmb > 0)) continue;
     let e = m.get(chave);
     if (!e) {
-      e = { chave, produto: l.produto.trim(), categoria: l.categoria, culturas: [], unidade, comprado: 0, usado: 0, saldo: 0, valor: 0, preco: 0, emb: { unidade: l.unidade, quantidade: porEmb }, pms: 0, composicao: null };
+      e = {
+        chave, produto: l.produto.trim(), categoria: l.categoria, culturas: [], classificacoes: [], principioAtivo: '', unidade, comprado: 0, usado: 0, saldo: 0,
+        valor: 0, preco: 0, emb: { unidade: l.unidade, quantidade: porEmb }, pms: 0, composicao: null, lotes: [], movimentos: [],
+      };
       m.set(chave, e);
     }
-    e.comprado += n(l.quantidade) * porEmb;
+    const q = n(l.quantidade) * porEmb;
+    e.comprado += q;
     e.valor += n(l.total);
-    if (has(l.cultura) && !e.culturas.some((c) => norm(c) === norm(l.cultura))) e.culturas.push(l.cultura.trim());
+    if (has(l.cultura) && !e.culturas.some((c) => norm(c) === norm(l.cultura))) e.culturas.push(culturaPadrao(l.cultura));
+    if (has(l.classificacao) && !e.classificacoes.some((c) => norm(c) === norm(l.classificacao))) e.classificacoes.push(l.classificacao!.trim());
+    if (has(l.principioAtivo)) e.principioAtivo = l.principioAtivo!.trim();
     e.emb = { unidade: l.unidade, quantidade: porEmb };
     if (n(l.pms) > 0) e.pms = n(l.pms);
     const comp = { n: l.n ?? '', p: l.p ?? '', k: l.k ?? '', s: l.s ?? '', micros: Array.isArray(l.micros) ? l.micros : [] };
     if (temComposicao(comp)) e.composicao = comp;
+    e.lotes.push({ lote: (l.lote ?? '').trim(), validade: l.validade ?? '', data: l.data, fornecedor: l.fornecedor, comprado: q, usado: 0, saldo: q });
+    e.movimentos.push({
+      data: l.data, safra: l.safra || safraDaData(l.data), tipo: 'Entrada', quantidade: q, cultura: l.cultura ?? '', talhao: '', lote: l.lote ?? '',
+      descricao: ['Compra', l.fornecedor, l.nota ? 'NF ' + l.nota : ''].filter(Boolean).join(' · '), section: 'precos', id: l.id,
+    });
   }
-  const usar = (chave: string, q: number) => {
-    const e = m.get(chave);
-    if (e && q > 0) e.usado += q;
-  };
-  for (const p of db.plantios ?? []) if (!ignorarPlantio || p.id !== ignorarPlantio) for (const c of consumoPlantio(p)) usar(c.chave, c.quantidade);
+  const saidas: { chave: string; q: number; mov: Omit<MovimentoInsumo, 'quantidade'> }[] = [];
+  for (const p of db.plantios ?? [])
+    if (!ignorar || p.id !== ignorar)
+      for (const c of consumoPlantio(p))
+        saidas.push({ chave: c.chave, q: c.quantidade, mov: { data: p.data, safra: p.safra || safraDaData(p.data), tipo: 'Saída', descricao: 'Plantio', cultura: p.cultura ?? '', talhao: nomeTalhao.get(p.talhao) ?? '', lote: '', section: 'plantios', id: p.id ?? '' } });
   for (const a of db.aplicacoes ?? []) {
+    if (ignorar && a.id === ignorar) continue;
     const b = baseInsumo(unidadeAplicacao(a));
-    usar(chaveInsumo(a.produto, b.unidade), doseAplicacao(a) * n(a.area) * b.fator);
+    saidas.push({
+      chave: chaveInsumo(a.produto, b.unidade), q: doseAplicacao(a) * n(a.area) * b.fator,
+      mov: { data: a.data, safra: a.safra || safraDaData(a.data), tipo: 'Saída', descricao: 'Aplicação · ' + (a.tipo ?? ''), cultura: a.cultura ?? '', talhao: nomeTalhao.get(a.talhao) ?? '', lote: '', section: 'aplicacoes', id: a.id ?? '' },
+    });
+  }
+  for (const a of db.ajustes ?? []) {
+    if (ignorar && a.id === ignorar) continue;
+    saidas.push({
+      chave: a.insumo ?? '', q: n(a.quantidade),
+      mov: { data: a.data, safra: a.safra || safraDaData(a.data), tipo: 'Ajuste', descricao: `Ajuste · ${a.tipo ?? ''}${a.justificativa ? ': ' + a.justificativa : ''}`, cultura: '', talhao: '', lote: a.lote ?? '', section: 'ajustes', id: a.id ?? '' },
+    });
+  }
+  saidas.sort((x, y) => (x.mov.data ?? '').localeCompare(y.mov.data ?? ''));
+  for (const s of saidas) {
+    const e = m.get(s.chave);
+    if (!e || !(s.q > 0)) continue;
+    e.usado += s.q;
+    // lotes: o informado primeiro; depois os válidos que vencem antes; por último os vencidos
+    const data = s.mov.data ?? '';
+    const ordem = [...e.lotes].sort((a, b) => {
+      const pa = s.mov.lote && norm(a.lote) === norm(s.mov.lote) ? 0 : !a.validade ? 2 : a.validade >= data ? 1 : 3;
+      const pb = s.mov.lote && norm(b.lote) === norm(s.mov.lote) ? 0 : !b.validade ? 2 : b.validade >= data ? 1 : 3;
+      return pa - pb || (a.validade || '9999').localeCompare(b.validade || '9999') || a.data.localeCompare(b.data);
+    });
+    let resta = s.q;
+    const usados: string[] = [];
+    for (const l of ordem) {
+      if (resta <= 0) break;
+      const tira = Math.min(resta, Math.max(0, l.saldo));
+      if (tira <= 0) continue;
+      l.saldo -= tira;
+      l.usado += tira;
+      resta -= tira;
+      if (l.lote) usados.push(l.lote);
+    }
+    if (resta > 0 && ordem.length) {
+      // sem saldo em nenhum lote: o excesso fica no último (estoque negativo é bloqueado na validação)
+      ordem[ordem.length - 1].saldo -= resta;
+      ordem[ordem.length - 1].usado += resta;
+    }
+    e.movimentos.push({ ...s.mov, quantidade: s.q, lote: s.mov.lote || usados.join(', ') });
   }
   for (const e of m.values()) {
     e.saldo = e.comprado - e.usado;
     e.preco = e.comprado > 0 ? e.valor / e.comprado : 0;
+    e.movimentos.sort((a, b) => a.data.localeCompare(b.data));
   }
   return [...m.values()].sort((a, b) => a.categoria.localeCompare(b.categoria, 'pt-BR') || a.produto.localeCompare(b.produto, 'pt-BR', { numeric: true }));
+}
+
+/** Estoque de um produto visto numa safra: saldo vindo da anterior, entradas, saídas e saldo final. */
+export function estoqueNaSafra(e: SaldoInsumo, safra: string) {
+  let anterior = 0, entradas = 0, saidas = 0;
+  for (const mv of e.movimentos) {
+    const q = mv.tipo === 'Entrada' ? mv.quantidade : -mv.quantidade;
+    if (mv.safra && mv.safra < safra) anterior += q;
+    else if (mv.safra === safra) {
+      if (q > 0) entradas += q;
+      else saidas -= q;
+    }
+  }
+  return { anterior, entradas, saidas, final: anterior + entradas - saidas };
+}
+
+export interface AlertaEstoque {
+  nivel: 'vencido' | 'vencendo' | 'baixo' | 'negativo';
+  texto: string;
+  chave: string;
+}
+/** Alertas: estoque negativo, abaixo do mínimo, lotes vencidos ou vencendo em 30 dias. */
+export function alertasEstoque(lista: SaldoInsumo[], minimos: Record<string, number> = {}, hoje = today()): AlertaEstoque[] {
+  const out: AlertaEstoque[] = [];
+  const limite = addDays(hoje, 30);
+  for (const e of lista) {
+    if (e.saldo < -1e-6) out.push({ nivel: 'negativo', chave: e.chave, texto: `${e.produto}: estoque insuficiente (${textoSaldo(e, e.saldo)})` });
+    else if (n(minimos[e.chave]) > 0 && e.saldo <= n(minimos[e.chave]))
+      out.push({ nivel: 'baixo', chave: e.chave, texto: `${e.produto}: estoque baixo, ${textoSaldo(e, e.saldo)} (mínimo ${textoSaldo(e, n(minimos[e.chave]))})` });
+    for (const l of e.lotes) {
+      if (!l.validade || l.saldo <= 1e-6) continue;
+      const qual = `${e.produto}${l.lote ? ` lote ${l.lote}` : ''}`;
+      if (l.validade < hoje) out.push({ nivel: 'vencido', chave: e.chave, texto: `${qual}: vencido em ${fmtDate(l.validade)} (${textoSaldo(e, l.saldo)})` });
+      else if (l.validade <= limite) out.push({ nivel: 'vencendo', chave: e.chave, texto: `${qual}: vence em ${fmtDate(l.validade)} (${textoSaldo(e, l.saldo)})` });
+    }
+  }
+  return out;
 }
 
 const plural = (q: number, um: string, varios: string) => (q === 1 ? um : varios);
@@ -400,14 +562,14 @@ export interface PlanoFertilizante extends Estoque {
   composicao: Composicao | null;
   nutrientes: { nome: string; kgHa: number; kg: number }[];
 }
-export interface PlanoTratamento extends Estoque {
+/** Tratamento de sementes cobrado em R$ por kg de semente tratada. */
+export interface PlanoTratamento {
   produto: string;
-  dose: number;
-  unidade: string;
-  quantidade: number; // na unidade de controle do estoque
-  unidadeBase: string;
-  preco: number;
+  precoKg: number;
+  kg: number; // kg de sementes tratadas (padrão: todas as sementes do plantio)
+  kgInformado: boolean;
   custo: number;
+  custoHa: number;
   aviso: string;
 }
 export interface PlanoPlantio {
@@ -487,21 +649,19 @@ export function planejarPlantio(r: Rec, db: Db): PlanoPlantio {
   const kgSementes = cultivares.reduce((a, c) => a + c.kg, 0);
   const areaCultivares = cultivares.reduce((a, c) => a + c.area, 0) || areaSemeada;
   const tratamentos = listaJSON(r.tratamentos).map((t): PlanoTratamento => {
-    const [u, por] = (t.unidade ?? '').split('/');
-    const b = baseInsumo(u);
-    const porSemente = por === '100 kg';
-    const qtdDose = porSemente ? (n(t.dose) * kgSementes) / 100 : n(t.dose) * areaCultivares;
-    const quantidade = qtdDose * b.fator;
-    const chave = chaveInsumo(t.produto, b.unidade);
-    const item = estoque.get(chave);
-    const preco = item?.preco ?? 0;
-    const aviso =
-      porSemente && !(kgSementes > 0)
-        ? 'Informe o PMS das cultivares para calcular os kg de sementes tratadas.'
-        : has(t.produto) && !item && estoqueInsumos(db).some((e) => norm(e.produto) === norm(t.produto))
-          ? `A dose em ${u} não combina com a unidade em que o produto foi comprado.`
-          : '';
-    return { produto: (t.produto ?? '').trim(), dose: n(t.dose), unidade: t.unidade ?? '', quantidade, unidadeBase: b.unidade, preco, custo: quantidade * preco, aviso, ...baixar(chave, quantidade) };
+    // kg digitado pelo produtor; sem isso, os kg das cultivares (recalculados a cada mudança)
+    const kgInformado = t.kgInformado === '1' && has(t.kg);
+    const kg = kgInformado ? n(t.kg) : kgSementes;
+    const custo = kg * n(t.precoKg);
+    return {
+      produto: (t.produto ?? '').trim(),
+      precoKg: n(t.precoKg),
+      kg,
+      kgInformado,
+      custo,
+      custoHa: areaCultivares > 0 ? custo / areaCultivares : 0,
+      aviso: kg > 0 ? '' : 'Informe o PMS das cultivares (ou os kg de sementes tratadas) para calcular o custo.',
+    };
   });
   const fertilizantes = listaJSON(r.fertilizantes).map((f): PlanoFertilizante => {
     const area = has(f.area) ? n(f.area) : areaSemeada;
@@ -541,7 +701,7 @@ export function planejarPlantio(r: Rec, db: Db): PlanoPlantio {
     nutrientes: [...somaNutr.entries()].map(([nome, kg]) => ({ nome, kg, kgHa: areaSemeada > 0 ? kg / areaSemeada : 0 })),
     kgSementes,
     custos,
-    suficiente: [...cultivares, ...tratamentos, ...fertilizantes].every((x) => !x.falta),
+    suficiente: [...cultivares, ...fertilizantes].every((x) => !x.falta),
   };
 }
 
@@ -579,8 +739,12 @@ export function automaticCosts(db: Db): Rec[] {
           out.push({ ...base, id: `auto-sem-${p.id}-${i}`, categoria: 'Sementes', produto: c.cultivar, unidade: 'mil sementes', dose: String(n(c.sementes) / 1000 / n(c.area)), area: c.area, preco: c.custoMil });
       });
       listaJSON(p.tratamentos).forEach((t, i) => {
-        if (n(t.custo) > 0 && n(p.area) > 0)
-          out.push({ ...base, id: `auto-ts-${p.id}-${i}`, categoria: 'Defensivos agrícolas', produto: 'Tratamento de sementes: ' + t.produto, unidade: t.unidadeBase, dose: String(n(t.quantidade) / n(p.area)), area: p.area, preco: t.preco });
+        if (!(n(t.custo) > 0 && n(p.area) > 0)) return;
+        const produto = 'Tratamento de sementes: ' + t.produto;
+        if (has(t.precoKg))
+          out.push({ ...base, id: `auto-ts-${p.id}-${i}`, categoria: 'Defensivos agrícolas', produto, unidade: 'kg semente', dose: String(n(t.kg) / n(p.area)), area: p.area, preco: t.precoKg });
+        else // versão 2: produto baixado pela dose
+          out.push({ ...base, id: `auto-ts-${p.id}-${i}`, categoria: 'Defensivos agrícolas', produto, unidade: t.unidadeBase, dose: String(n(t.quantidade) / n(p.area)), area: p.area, preco: t.preco });
       });
       listaJSON(p.fertilizantes).forEach((f, i) => {
         if (n(f.custo) > 0 && n(f.area) > 0)
@@ -883,6 +1047,225 @@ export function results(db: Db, precoSaca: (cultura: string) => number = () => 0
 /** Ponto de equilíbrio em sc/ha. */
 export const breakEven = (custoHa: number, precoSaca: number) => (precoSaca > 0 ? custoHa / precoSaca : 0);
 
+// ---------------- Financeiro integrado ----------------
+/** Natureza do lançamento: produção/operação, investimento em bens ou receita passiva. */
+export function naturezaFinanceira(r: Rec): string {
+  if (r.categoria === 'Receitas passivas' || (r.origem ?? '').startsWith('receitas:')) return 'Receita passiva';
+  if (CATEGORIAS_INVESTIMENTO.includes(r.categoria ?? '') || /^patrimonio-/.test(r.origem ?? '')) return 'Investimento';
+  return 'Operacional';
+}
+/** Categoria padronizada: "compra de diesel e LUBRIFICANTES" vira a da lista. */
+export function categoriaFinanceiraPadrao(c?: string) {
+  const t = (c ?? '').trim().replace(/\s+/g, ' ');
+  return CATEGORIAS_FINANCEIRO.find((x) => semAcento(x) === semAcento(t)) ?? t;
+}
+const CATEGORIA_BEM: Record<string, string> = {
+  'Terras e propriedades rurais': 'Compra e venda de imóveis e terras',
+  'Casas e imóveis': 'Compra e venda de imóveis e terras',
+  'Galpões e benfeitorias': 'Compra e venda de imóveis e terras',
+  'Silos e armazéns': 'Compra e venda de imóveis e terras',
+  'Carros, caminhonetes e caminhões': 'Compra e venda de maquinários e implementos',
+  'Tratores, colheitadeiras e pulverizadores': 'Compra e venda de maquinários e implementos',
+  'Implementos agrícolas': 'Compra e venda de maquinários e implementos',
+  'Equipamentos e ferramentas': 'Compra e venda de maquinários e implementos',
+  Rebanhos: 'Compra e venda de gado',
+};
+export interface LancamentoOrigem {
+  origem: string;
+  tipo: 'Receita' | 'Despesa';
+  categoria: string;
+  descricao: string;
+  valor: number;
+  data: string;
+  safra: string;
+  atividade: string;
+  cultura: string;
+  /** Situação inicial: depois o produtor marca pagamentos e recebimentos no financeiro. */
+  status: 'Realizado' | 'Pendente';
+}
+/** Prefixos de origem que cada módulo gera no financeiro. */
+export const ORIGENS_DO_MODULO: Record<string, string[]> = {
+  precos: ['precos'],
+  graos: ['graos'],
+  diesel: ['diesel'],
+  manutencoes: ['manutencoes'],
+  rebanho: ['rebanho-compra', 'rebanho-venda'],
+  patrimonio: ['patrimonio-compra', 'patrimonio-venda'],
+};
+/**
+ * Lançamentos financeiros que um registro de compra/venda deve ter. A compra de insumos entra aqui;
+ * o consumo nos talhões não (vai para custos/resultados), evitando contar duas vezes.
+ */
+export function lancamentosDe(section: string, r: Rec, db: Db): LancamentoOrigem[] {
+  const id = r.id ?? '';
+  const base = { safra: r.safra ?? '', cultura: '', status: 'Realizado' as const };
+  const nomeMaq = (x?: string) => (db.maquinas ?? []).find((m) => m.id === x)?.nome ?? '';
+  switch (section) {
+    case 'precos': {
+      const valor = n(r.valor) || round(itensCompra(r).reduce((x, i) => x + n(i.total), 0), 2);
+      if ((r.tipo || 'Compra') !== 'Compra' || !(valor > 0)) return [];
+      return [{ ...base, origem: `precos:${id}`, tipo: 'Despesa', categoria: 'Compra de sementes, fertilizantes e defensivos', valor, data: r.data, atividade: 'Agricultura', cultura: culturaPadrao(r.cultura),
+        descricao: [`Compra de ${(categoriaCompra(r) || 'insumos').toLowerCase()}`, r.fornecedor, r.nota ? 'NF ' + r.nota : ''].filter(Boolean).join(' · ') }];
+    }
+    case 'graos': {
+      if (!(n(r.preco) > 0) || !['Contratado', 'Entregue'].includes(r.status ?? '')) return [];
+      return [{ ...base, origem: `graos:${id}`, tipo: 'Receita', categoria: 'Venda de soja, milho, trigo e outras culturas', valor: round(sacas(n(r.kg)) * n(r.preco), 2), data: r.data, atividade: 'Agricultura',
+        cultura: culturaPadrao(r.cultura), descricao: [`Venda de ${culturaPadrao(r.cultura) || 'grãos'}`, r.comprador].filter(Boolean).join(' · '), status: r.status === 'Entregue' ? 'Realizado' : 'Pendente' }];
+    }
+    case 'diesel':
+      if (!(n(r.litros) * n(r.preco) > 0)) return [];
+      return [{ ...base, origem: `diesel:${id}`, tipo: 'Despesa', categoria: 'Compra de diesel e lubrificantes', valor: round(n(r.litros) * n(r.preco), 2), data: r.data, atividade: 'Geral',
+        descricao: [`Diesel ${r.tipo ?? ''} ${fmt(n(r.litros), 0)} L`.trim(), r.posto, r.nota ? 'NF ' + r.nota : ''].filter(Boolean).join(' · ') }];
+    case 'manutencoes':
+      if (!(n(r.custo) > 0)) return [];
+      return [{ ...base, origem: `manutencoes:${id}`, tipo: 'Despesa', categoria: 'Manutenção de maquinários', valor: n(r.custo), data: r.data, safra: safraDaData(r.data), atividade: 'Geral',
+        descricao: [r.tipo || 'Manutenção', nomeMaq(r.maquina)].filter(Boolean).join(' · ') }];
+    case 'rebanho': {
+      const out: LancamentoOrigem[] = [];
+      if (n(r.compra) > 0 && r.origem !== 'Própria propriedade') {
+        const data = r.chegada || r.nascimento || '';
+        if (data) out.push({ ...base, origem: `rebanho-compra:${id}`, tipo: 'Despesa', categoria: 'Compra e venda de gado', valor: n(r.compra), data, safra: safraDaData(data), atividade: 'Pecuária', descricao: `Compra de ${r.idAnimal}${r.lote ? ' · ' + r.lote : ''}` });
+      }
+      if (r.situacao === 'Vendido' && n(r.venda) > 0 && r.saida)
+        out.push({ ...base, origem: `rebanho-venda:${id}`, tipo: 'Receita', categoria: 'Compra e venda de gado', valor: n(r.venda), data: r.saida, safra: safraDaData(r.saida), atividade: 'Pecuária', descricao: `Venda de ${r.idAnimal}${r.lote ? ' · ' + r.lote : ''}` });
+      return out;
+    }
+    case 'patrimonio': {
+      if (r.tipo === 'Dívida') return [];
+      const out: LancamentoOrigem[] = [];
+      const categoria = CATEGORIA_BEM[r.categoria ?? ''] ?? 'Outras receitas e despesas';
+      if (r.lancarCompra === 'Sim' && n(r.valorAquisicao) > 0 && r.dataCompra)
+        out.push({ ...base, origem: `patrimonio-compra:${id}`, tipo: 'Despesa', categoria, valor: n(r.valorAquisicao), data: r.dataCompra, safra: '', atividade: 'Geral', descricao: `Compra de ${r.nome}` });
+      if (r.situacao === 'Vendido' && n(r.valorVenda) > 0 && r.dataVenda)
+        out.push({ ...base, origem: `patrimonio-venda:${id}`, tipo: 'Receita', categoria, valor: n(r.valorVenda), data: r.dataVenda, safra: '', atividade: 'Geral', descricao: `Venda de ${r.nome}` });
+      return out;
+    }
+  }
+  return [];
+}
+/** Compras e vendas que ainda não têm lançamento no financeiro (ex.: cadastradas antes da integração). */
+export function lancamentosPendentes(db: Db): LancamentoOrigem[] {
+  const existentes = new Set((db.financeiro ?? []).map((f) => f.origem).filter(Boolean));
+  return Object.keys(ORIGENS_DO_MODULO).flatMap((sec) => (db[sec] ?? []).flatMap((r) => lancamentosDe(sec, r, db))).filter((l) => !existentes.has(l.origem));
+}
+/** Converte o lançamento de origem num registro do financeiro. */
+export const registroFinanceiro = (l: LancamentoOrigem): Rec => ({
+  origem: l.origem,
+  tipo: l.tipo,
+  categoria: l.categoria,
+  descricao: l.descricao,
+  valor: String(l.valor),
+  atividade: l.atividade,
+  safra: l.safra,
+  cultura: l.cultura,
+  status: l.status,
+  ...(l.status === 'Realizado' ? { data: l.data } : { vencimento: l.data }),
+});
+
+/** Entradas e saídas por mês: realizadas (data de pagamento) e previstas (vencimento das pendentes). */
+export function fluxoDeCaixa(rows: Rec[]) {
+  const m = new Map<string, { mes: string; receitas: number; despesas: number; aReceber: number; aPagar: number }>();
+  const mes = (d: string) => {
+    const k = d.slice(0, 7);
+    if (!m.has(k)) m.set(k, { mes: k, receitas: 0, despesas: 0, aReceber: 0, aPagar: 0 });
+    return m.get(k)!;
+  };
+  for (const r of rows) {
+    const v = n(r.valor);
+    if (r.status === 'Realizado' && r.data) mes(r.data)[r.tipo === 'Receita' ? 'receitas' : 'despesas'] += v;
+    if (r.status === 'Pendente' && r.vencimento) mes(r.vencimento)[r.tipo === 'Receita' ? 'aReceber' : 'aPagar'] += v;
+  }
+  let acumulado = 0;
+  return [...m.values()]
+    .sort((a, b) => a.mes.localeCompare(b.mes))
+    .map((x) => {
+      acumulado += x.receitas - x.despesas;
+      return { ...x, saldo: x.receitas - x.despesas, acumulado };
+    });
+}
+/** Receitas e despesas realizadas agrupadas por uma chave (categoria, safra, natureza). */
+export function somaFinanceira(rows: Rec[], chave: (r: Rec) => string) {
+  const m = new Map<string, { chave: string; receitas: number; despesas: number }>();
+  for (const r of rows) {
+    if (r.status !== 'Realizado') continue;
+    const k = chave(r) || '—';
+    if (!m.has(k)) m.set(k, { chave: k, receitas: 0, despesas: 0 });
+    m.get(k)![r.tipo === 'Receita' ? 'receitas' : 'despesas'] += n(r.valor);
+  }
+  return [...m.values()].map((x) => ({ ...x, saldo: x.receitas - x.despesas })).sort((a, b) => b.receitas + b.despesas - (a.receitas + a.despesas));
+}
+
+// ---------------- Patrimônio ----------------
+export const anosEntre = (a: string, b: string) => Math.max(0, daysBetween(a, b) / 365.25);
+/** Valor estimado do bem hoje: depreciação linear (mínimo 10% residual) ou valorização composta, a partir da compra. */
+export function valorEstimado(r: Rec, hoje = today()) {
+  const base = n(r.valorAquisicao);
+  if (!(base > 0) || !r.dataCompra) return null;
+  const anos = anosEntre(r.dataCompra, hoje);
+  if (VALORIZA.includes(r.categoria ?? '')) return base * (1 + n(r.valorizacao) / 100) ** anos;
+  const taxa = has(r.depreciacao) ? n(r.depreciacao) : (DEPRECIACAO_PADRAO[r.categoria ?? ''] ?? 10);
+  return Math.max(base * 0.1, base * (1 - (taxa / 100) * anos));
+}
+export const bemAtivo = (r: Rec) => r.tipo !== 'Dívida' && (r.situacao ?? 'Ativo') === 'Ativo';
+export function resumoPatrimonio(rows: Rec[]) {
+  const bens = rows.filter(bemAtivo);
+  const dividas = rows.filter((r) => r.tipo === 'Dívida');
+  const porCategoria = new Map<string, { categoria: string; qtd: number; aquisicao: number; mercado: number; estimado: number }>();
+  for (const b of bens) {
+    const k = b.categoria || 'Outros bens';
+    if (!porCategoria.has(k)) porCategoria.set(k, { categoria: k, qtd: 0, aquisicao: 0, mercado: 0, estimado: 0 });
+    const g = porCategoria.get(k)!;
+    g.qtd++;
+    g.aquisicao += n(b.valorAquisicao);
+    g.mercado += n(b.valor);
+    g.estimado += valorEstimado(b) ?? n(b.valor);
+  }
+  const totalBens = sum(bens, 'valor');
+  const totalDividas = sum(dividas, 'valor');
+  return { totalBens, totalDividas, liquido: totalBens - totalDividas, porCategoria: [...porCategoria.values()].sort((a, b) => b.mercado - a.mercado) };
+}
+
+// ---------------- Receitas passivas ----------------
+const MESES_PERIODO: Record<string, number> = { Mensal: 1, Trimestral: 3, Semestral: 6, Anual: 12 };
+export const mesesDoPeriodo = (p?: string) => MESES_PERIODO[p ?? ''] ?? 1;
+function somarMeses(iso: string, meses: number) {
+  const [y, m, d] = iso.split('-').map(Number);
+  const alvo = new Date(Date.UTC(y, m - 1 + meses, 1));
+  const ultimo = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1, 0)).getUTCDate();
+  alvo.setUTCDate(Math.min(d, ultimo));
+  return alvo.toISOString().slice(0, 10);
+}
+export interface MarcoReceita {
+  desde: string;
+  valor: string;
+  evento?: string; // 'Reajuste' | 'Suspensa' | 'Reativada'
+}
+/** Valor vigente numa data (0 se suspensa). */
+export function valorReceitaEm(r: Rec, data: string): number {
+  const hist = (listaJSON(r.historico) as unknown as MarcoReceita[]).filter((h) => h.desde <= data).sort((a, b) => a.desde.localeCompare(b.desde));
+  const ultimo = hist.at(-1);
+  if (!ultimo) return n(r.valor);
+  return ultimo.evento === 'Suspensa' ? 0 : n(ultimo.valor);
+}
+/** Datas previstas de recebimento até `ate`, com o valor vigente (pula períodos suspensos e o que passa do encerramento). */
+export function ocorrenciasReceita(r: Rec, ate: string): { data: string; valor: number }[] {
+  if (!r.inicio) return [];
+  const passo = mesesDoPeriodo(r.periodicidade);
+  const fim = r.situacao === 'Encerrada' && r.fim ? r.fim : ate;
+  const out: { data: string; valor: number }[] = [];
+  for (let i = 0; i < 600; i++) {
+    const d = somarMeses(r.inicio, i * passo);
+    if (d > fim || d > ate) break;
+    const v = valorReceitaEm(r, d);
+    if (v > 0 && !(r.situacao === 'Suspensa' && d > (suspensaDesde(r) ?? '9999'))) out.push({ data: d, valor: v });
+  }
+  return out;
+}
+const suspensaDesde = (r: Rec) => (listaJSON(r.historico) as unknown as MarcoReceita[]).filter((h) => h.evento === 'Suspensa').map((h) => h.desde).sort().at(-1);
+export const chaveRecebimento = (r: Rec, data: string) => `receitas:${r.id}:${data}`;
+/** Receita equivalente por mês das fontes ativas. */
+export const receitaPassivaMensal = (rows: Rec[]) => rows.filter((r) => r.situacao === 'Ativa').reduce((a, r) => a + n(r.valor) / mesesDoPeriodo(r.periodicidade), 0);
+
 // ---------------- Alertas ----------------
 export interface Alerta {
   tipo: 'estoque' | 'validade' | 'manejo' | 'conta' | 'maquina' | 'agenda';
@@ -890,8 +1273,14 @@ export interface Alerta {
   section: string;
   id?: string;
 }
-export function alertas(db: Db, nomes: (section: string, id?: string) => string, hoje = today()): Alerta[] {
+export function alertas(db: Db, nomes: (section: string, id?: string) => string, hoje = today(), minimos: Record<string, number> = {}): Alerta[] {
   const out: Alerta[] = [];
+  for (const a of alertasEstoque(estoqueInsumos(db), minimos, hoje))
+    out.push({ tipo: a.nivel === 'vencido' || a.nivel === 'vencendo' ? 'validade' : 'estoque', texto: a.texto, section: 'estoque' });
+  for (const r of db.receitas ?? [])
+    for (const o of ocorrenciasReceita(r, hoje))
+      if (o.data < hoje && o.data >= addDays(hoje, -60) && !(db.financeiro ?? []).some((f) => f.origem === chaveRecebimento(r, o.data)))
+        out.push({ tipo: 'conta', texto: `Receita passiva a confirmar: ${r.descricao} (${fmtDate(o.data)}, ${money(o.valor)})`, section: 'receitas', id: r.id });
   for (const e of db.estoque ?? []) {
     if (has(e.minimo) && n(e.quantidade) <= n(e.minimo))
       out.push({ tipo: 'estoque', texto: `${e.produto}: ${fmt(n(e.quantidade))} ${e.unidade} (mínimo ${fmt(n(e.minimo))})`, section: 'estoque', id: e.id });
@@ -971,6 +1360,27 @@ export function indicadores(section: string, r: Rec, db: Db): string[] {
       return [money(n(r.kg) * n(r.preco)), n(r.dias) ? `${fmt(n(r.kg) / n(r.dias), 1)} kg/dia` : ''].filter(Boolean);
     case 'diesel':
       return [money(n(r.litros) * n(r.preco))];
+    case 'patrimonio': {
+      if (r.tipo === 'Dívida') return ['dívida'];
+      const out: string[] = [];
+      if (r.situacao && r.situacao !== 'Ativo') out.push(r.situacao.toLowerCase());
+      const est = valorEstimado(r);
+      if (est !== null) out.push(`estimado ${money(est)}`);
+      if (n(r.valorAquisicao) > 0 && has(r.valor)) {
+        const v = ((n(r.valor) - n(r.valorAquisicao)) / n(r.valorAquisicao)) * 100;
+        out.push(`${v >= 0 ? 'valorização' : 'desvalorização'} ${fmt(Math.abs(v), 1)}%`);
+      }
+      return out;
+    }
+    case 'receitas': {
+      const out = [`${money(n(r.valor) / mesesDoPeriodo(r.periodicidade))}/mês`];
+      const prox = ocorrenciasReceita(r, addDays(today(), 400)).find((o) => o.data >= today());
+      if (r.situacao === 'Ativa' && prox) out.push(`próximo ${fmtDate(prox.data)}`);
+      if (listaJSON(r.historico).length > 1) out.push(`${listaJSON(r.historico).length - 1} alteração(ões)`);
+      return out;
+    }
+    case 'financeiro':
+      return [r.natureza || naturezaFinanceira(r), r.origem && !r.origem.startsWith('receitas:') ? 'automático' : ''].filter(Boolean);
     case 'estoque':
       return has(r.minimo) && n(r.quantidade) <= n(r.minimo) ? ['abaixo do mínimo'] : [];
     default:

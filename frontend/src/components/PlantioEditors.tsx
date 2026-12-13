@@ -206,66 +206,63 @@ export function CultivaresEditor(props: EditorProps) {
 }
 
 // ---------------- Tratamento de sementes ----------------
+/** Cobrado em R$ por kg de semente tratada; os kg vêm das cultivares (PMS), podendo ser informados. */
 export function TratamentosEditor(props: EditorProps) {
   const { rec, plano } = props;
+  const { db } = useApp();
   const { lista, mudar, remover, adicionar } = useLinhas(props.value, props.onChange, null);
-  const opcoes = useOpcoes(rec, (e) => e.categoria !== 'Sementes' && e.categoria !== 'Fertilizantes', lista.map((l) => l.produto));
-  const nova = { produto: '', dose: '', unidade: 'mL/100 kg' };
+  const sugestoes = [...new Set(estoqueInsumos(db).filter((e) => e.categoria !== 'Sementes' && e.categoria !== 'Fertilizantes').map((e) => e.produto))];
+  const kgSementes = plano?.kgSementes ?? 0;
   return (
     <div className={'campo largo linhas' + (props.error ? ' erro' : '')}>
       <Cabecalho field={props.field} />
-      {!lista.length && <p className="muted small" style={{ margin: 0 }}>Opcional. Produtos aplicados nas sementes antes do plantio, com dose e custo.</p>}
+      {!lista.length && <p className="muted small" style={{ margin: 0 }}>Opcional. Informe o produto ou serviço e o preço por kg de semente tratada.</p>}
+      <datalist id="ts-produtos">
+        {sugestoes.map((p) => (
+          <option key={p} value={p} />
+        ))}
+      </datalist>
       {lista.map((l, i) => {
         const t = plano?.tratamentos[i];
         return (
           <div className="linha-insumo" key={i}>
             <div className="linha-campos">
-              <Mini label="Produto" largo>
-                <select value={l.produto ?? ''} onChange={(e) => mudar(i, { produto: e.target.value })}>
-                  <option value="">Selecione</option>
-                  {opcoes.map((e) => (
-                    <option key={e.chave} value={e.produto}>
-                      {e.produto} — saldo {textoSaldo(e, e.saldo)}
-                    </option>
-                  ))}
-                </select>
+              <Mini label="Produto / serviço" largo>
+                <input aria-label={`Produto do tratamento ${i + 1}`} list="ts-produtos" value={l.produto ?? ''} onChange={(e) => mudar(i, { produto: e.target.value })} />
               </Mini>
-              <Mini label="Dose">
-                <Num label={`Dose do produto ${i + 1}`} value={l.dose} onChange={(v) => mudar(i, { dose: v })} />
+              <Mini label="Preço (R$/kg de semente)">
+                <Num label={`Preço por kg do tratamento ${i + 1}`} value={l.precoKg} onChange={(v) => mudar(i, { precoKg: v })} />
               </Mini>
-              <Mini label="Unidade da dose">
-                <select value={l.unidade ?? ''} onChange={(e) => mudar(i, { unidade: e.target.value })}>
-                  {UNIDADES_TRATAMENTO.map((u) => (
-                    <option key={u}>{u}</option>
-                  ))}
-                </select>
+              <Mini label="kg de sementes tratadas">
+                <Num
+                  label={`kg tratados no tratamento ${i + 1}`}
+                  value={l.kgInformado ? l.kg : ''}
+                  placeholder={kgSementes ? fmt(kgSementes, 1) : 'informe o PMS'}
+                  onChange={(v) => mudar(i, { kg: v, kgInformado: v ? '1' : '' })}
+                />
               </Mini>
               <button type="button" className="btn texto" onClick={() => remover(i)}>
                 Remover
               </button>
             </div>
             {t && t.aviso && <p className="estoque-situacao insuficiente">{t.aviso}</p>}
-            {t && t.quantidade > 0 && (
-              <>
-                <Dados
-                  itens={[
-                    ['Quantidade total', `${fmt(t.quantidade, 3)} ${t.unidadeBase}`],
-                    ['Preço', t.preco ? `${money(t.preco)}/${t.unidadeBase}` : null],
-                    ['Custo por ha', t.custo && plano?.area ? money(t.custo / plano.area) : null],
-                    ['Custo total', t.custo ? money(t.custo) : null, true],
-                  ]}
-                />
-                <SituacaoEstoque item={t.item} disponivel={t.disponivel} necessario={t.quantidade} falta={t.falta} comprar={t.comprar} />
-              </>
+            {t && t.kg > 0 && (
+              <Dados
+                itens={[
+                  ['Sementes tratadas', `${fmt(t.kg, 1)} kg`],
+                  ['Preço', t.precoKg ? `${money(t.precoKg)}/kg` : null],
+                  ['Custo por ha', t.custo ? money(t.custoHa) : null],
+                  ['Custo no talhão', t.custo ? money(t.custo) : null, true],
+                ]}
+              />
             )}
           </div>
         );
       })}
       <div className="linhas-rodape">
-        <button type="button" className="btn" onClick={() => adicionar(nova)}>
-          {lista.length ? 'Adicionar outro produto' : 'Adicionar tratamento de sementes'}
+        <button type="button" className="btn" onClick={() => adicionar({ produto: '', precoKg: '', kg: '' })}>
+          {lista.length ? 'Adicionar outro tratamento' : 'Adicionar tratamento de sementes'}
         </button>
-        {!opcoes.length && <SemCompra texto="Nenhum produto com saldo." categoria="defensivos" />}
       </div>
       {props.error && <small className="msg">{props.error}</small>}
     </div>
@@ -372,7 +369,7 @@ function TabelaNutrientes(props: { linhas: { nome: string; kgHa: number; kg: num
 // ---------------- Resumo financeiro ----------------
 export function ResumoPlantio({ plano }: { plano: PlanoPlantio }) {
   const { custos, area } = plano;
-  const faltas = [...plano.cultivares.map((c) => [c.cultivar, c.falta, c.item] as const), ...plano.tratamentos.map((t) => [t.produto, t.falta, t.item] as const), ...plano.fertilizantes.map((f) => [f.produto, f.falta, f.item] as const)].filter(
+  const faltas = [...plano.cultivares.map((c) => [c.cultivar, c.falta, c.item] as const), ...plano.fertilizantes.map((f) => [f.produto, f.falta, f.item] as const)].filter(
     ([, falta]) => falta > 0,
   );
   const linha = (nome: string, v: number) => (

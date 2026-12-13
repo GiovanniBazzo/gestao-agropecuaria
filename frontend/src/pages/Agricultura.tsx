@@ -1,7 +1,7 @@
 // Páginas da agricultura com regras próprias: Compra X Preço (por categoria) e Aplicações (por cultura).
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { CATEGORIAS_COMPRA, categoriaCompra, type Rec } from '@agro/shared';
+import { CATEGORIAS_COMPRA, categoriaCompra, itensCompra, type Rec } from '@agro/shared';
 import { useApp } from '../state.tsx';
 import { ModulePage } from './ModulePage.tsx';
 import { Tabs } from '../components/ui.tsx';
@@ -23,7 +23,11 @@ export function Compras() {
   const temOutras = todas.some((r) => !dentro(r));
   const pedida = Object.entries(SLUG).find(([, v]) => v === params.get('categoria'))?.[0];
   const ativa = pedida ?? (params.get('categoria') === 'outras' && temOutras ? OUTRAS : CATEGORIAS_COMPRA[0]);
-  const filtro = ativa === OUTRAS ? (r: Rec) => !dentro(r) : (r: Rec) => categoriaCompra(r) === ativa;
+  const filtroCat = ativa === OUTRAS ? (r: Rec) => !dentro(r) : (r: Rec) => categoriaCompra(r) === ativa;
+  // filtro por classificação do produto (herbicidas, TS, foliares…)
+  const classes = [...new Set(todas.filter(filtroCat).flatMap((r) => itensCompra(r).map((i) => i.classificacao?.trim() ?? '')).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const classe = classes.includes(params.get('classificacao') ?? '') ? params.get('classificacao')! : '';
+  const filtro = (r: Rec) => filtroCat(r) && (!classe || itensCompra(r).some((i) => i.classificacao?.trim() === classe));
   const abas: [string, string, number][] = [
     ...CATEGORIAS_COMPRA.map((c): [string, string, number] => [c, c, todas.filter((r) => categoriaCompra(r) === c).length]),
     ...(temOutras ? [[OUTRAS, OUTRAS, todas.filter((r) => !dentro(r)).length] as [string, string, number]] : []),
@@ -34,7 +38,30 @@ export function Compras() {
       section="precos"
       filtro={filtro}
       defaults={ativa === OUTRAS ? undefined : { categoria: ativa }}
-      antesDaTabela={ativa === OUTRAS ? undefined : <SaldoInsumos categoria={ativa} titulo={`Estoque de ${ativa.toLowerCase()}`} />}
+      antesDaTabela={
+        <>
+          {classes.length > 0 && (
+            <label className="campo filtro-classe no-print">
+              <span>Classificação do produto</span>
+              <select
+                value={classe}
+                onChange={(e) => {
+                  const p = new URLSearchParams(params);
+                  if (e.target.value) p.set('classificacao', e.target.value);
+                  else p.delete('classificacao');
+                  setParams(p, { replace: true });
+                }}
+              >
+                <option value="">Todas</option>
+                {classes.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          {ativa !== OUTRAS && <SaldoInsumos categoria={ativa} titulo={`Estoque de ${ativa.toLowerCase()}`} />}
+        </>
+      }
       before={
         <Tabs
           label="Categoria da compra"

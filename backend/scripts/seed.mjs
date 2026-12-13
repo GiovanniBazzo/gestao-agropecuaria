@@ -51,9 +51,9 @@ for (const [safra, ano, adubo, glifo, fox] of [['2024/25', 2024, '3.15', '24', '
     { produto: '08-20-20', quantidade: '500', unidade: 'sc', kgEmb: '50', preco: sc, n: '8', p: '20', k: '20', micros: [{ nome: 'Zn', pct: '0.5' }, { nome: 'B', pct: '0.3' }] },
   ]);
   await compra(`${ano}-09-02`, safra, 'Defensivos agrícolas', 'Agro Sul', [
-    { produto: 'Glifosato 480', quantidade: '1000', unidade: 'L', preco: glifo },
-    { produto: 'Fox Xpro', quantidade: '200', unidade: 'L', preco: fox },
-    { produto: 'Standak Top', quantidade: '30', unidade: 'L', preco: '390' },
+    { produto: 'Glifosato 480', quantidade: '1000', unidade: 'L', preco: glifo, classificacao: 'Herbicidas', principioAtivo: 'Glifosato', lote: `GL${ano}`, validade: `${ano + 2}-06-30` },
+    { produto: 'Fox Xpro', quantidade: '200', unidade: 'L', preco: fox, classificacao: 'Fungicidas', principioAtivo: 'Bixafem + protioconazol + trifloxistrobina', lote: `FX${ano}`, validade: `${ano + 1}-12-31` },
+    { produto: 'Standak Top', quantidade: '30', unidade: 'L', preco: '390', classificacao: 'TS (Tratamento de Sementes)', principioAtivo: 'Fipronil + piraclostrobina + tiofanato-metílico', lote: `ST${ano}`, validade: `${ano + 2}-03-31` },
   ]);
   await compra(`${ano}-09-10`, safra, 'Sementes', 'Sementes Boa Safra', [{ produto: 'NS 5445', quantidade: '1200', unidade: 'sc', sementesEmb: '60000', pms: '175', preco: '290' }], 'Soja');
   await compra(`${ano}-09-10`, safra, 'Sementes', 'Sementes Boa Safra', [{ produto: 'P3016', quantidade: '70', unidade: 'sc', sementesEmb: '60000', pms: '330', preco: '1450' }], 'Milho');
@@ -65,7 +65,7 @@ for (const [safra, ano, sc] of [['2024/25', 2024, 58], ['2025/26', 2025, 66]]) {
     const pl = await add('plantios', {
       data: `${ano}-10-${milho ? '05' : '22'}`, safra, talhao: t.id, cultura: cult, area, espacamento: milho ? '50' : '45', incremento: '3',
       cultivares: JSON.stringify([{ cultivar: milho ? 'P3016' : 'NS 5445', sementesMetro: milho ? '3.2' : '13', pms: milho ? '330' : '175' }]),
-      tratamentos: milho ? '' : JSON.stringify([{ produto: 'Standak Top', dose: '200', unidade: 'mL/100 kg' }]),
+      tratamentos: milho ? '' : JSON.stringify([{ produto: 'Standak Top', precoKg: '0.95' }]),
       fertilizantes: JSON.stringify([{ produto: milho ? '08-20-20' : '02-20-20', dose: milho ? '8' : '6', unidade: 'sc/ha' }]),
     });
     if (!pl.id) throw new Error('plantio: ' + JSON.stringify(pl));
@@ -77,9 +77,6 @@ for (const [safra, ano, sc] of [['2024/25', 2024, 58], ['2025/26', 2025, 66]]) {
       await add('colheitas', { data: `${ano + 1}-0${milho ? 2 : 3}-${10 + i}`, safra, talhao: t.id, cultura: cult, area, nota: `${safra.slice(2, 4)}${t.nome.slice(0, 2)}${i}`, bruto: String(Math.round(kg * 1.06)), umidade: String(14 + i), umidadeKg: String(Math.round(kg * 0.03)), impureza: '1', impurezaKg: String(Math.round(kg * 0.01)), kg: String(kg), destino: 'Cotrijal' });
     }
     const receita = (total / 60) * (milho ? 68 : 128);
-    await add('financeiro', { tipo: 'Receita', status: 'Realizado', data: `${ano + 1}-04-15`, atividade: 'Agricultura', categoria: 'Venda de grãos', descricao: `Venda ${cult} ${t.nome}`, valor: String(Math.round(receita)), safra, talhao: t.id, cultura: cult });
-    await add('financeiro', { tipo: 'Despesa', status: 'Realizado', data: `${ano}-09-20`, atividade: 'Agricultura', categoria: 'Fertilizantes', descricao: `Adubo ${t.nome}`, valor: String(Math.round(Number(area) * 990)), safra, talhao: t.id, cultura: cult });
-    await add('financeiro', { tipo: 'Despesa', status: 'Realizado', data: `${ano}-12-12`, atividade: 'Agricultura', categoria: 'Defensivos', descricao: `Defensivos ${t.nome}`, valor: String(Math.round(Number(area) * 1450)), safra, talhao: t.id, cultura: cult });
   }
   await add('graos', { data: `${ano + 1}-04-20`, safra, cultura: 'Soja', comprador: 'Cotrijal', kg: '600000', preco: '128', status: ano === 2025 ? 'Contratado' : 'Entregue' });
   await add('graos', { data: `${ano + 1}-05-02`, safra, cultura: 'Soja', comprador: 'Bunge', kg: '400000', preco: '131', status: 'Armazenado' });
@@ -117,17 +114,24 @@ for (const a of animais) await add('manejos', { data: '2025-11-05', animal: a.id
 await add('manejos', { data: '2025-12-01', animal: animais[4].id, tipo: 'Vermifugação', produto: 'Ivermectina 1%', quantidade: '6', unidade: 'mL', preco: '0.45', proximo: '2026-12-12' });
 await add('forragens', { data: '2025-11-20', safra: '2025/26', produto: 'Silagem de milho', origem: 'Produção própria', area: '8', sementes: '9800', adubo: '7600', defensivos: '2100', maquinas: '6400', colheita: '5200', armazenagem: '3100', kg: '320000', ms: '33' });
 for (const a of animais.slice(4)) await add('alimentacao', { data: '2025-12-01', animal: a.id, produto: 'Silagem de milho', kg: '1500', preco: '0.11', dias: '60' });
-await add('financeiro', { tipo: 'Despesa', status: 'Pendente', vencimento: '2026-12-01', atividade: 'Geral', categoria: 'Arrendamento', descricao: 'Arrendamento Sanga Funda', valor: '96000' });
-await add('financeiro', { tipo: 'Despesa', status: 'Pendente', vencimento: '2026-12-20', atividade: 'Geral', categoria: 'Energia', descricao: 'Conta de energia', valor: '1840' });
-await add('financeiro', { tipo: 'Receita', status: 'Pendente', vencimento: '2027-01-15', atividade: 'Pecuária', categoria: 'Venda de animais', descricao: 'Venda novilhos (2ª parcela)', valor: '38000' });
+await add('financeiro', { tipo: 'Despesa', status: 'Pendente', vencimento: '2026-12-01', atividade: 'Geral', categoria: 'Arrendamentos', descricao: 'Arrendamento Sanga Funda', valor: '96000' });
+await add('financeiro', { tipo: 'Despesa', status: 'Pendente', vencimento: '2026-12-20', atividade: 'Geral', categoria: 'Outras receitas e despesas', descricao: 'Conta de energia', valor: '1840' });
+await add('financeiro', { tipo: 'Receita', status: 'Pendente', vencimento: '2027-01-15', atividade: 'Pecuária', categoria: 'Compra e venda de gado', descricao: 'Venda novilhos (2ª parcela)', valor: '38000' });
 await add('estoque', { produto: 'Glifosato 480', categoria: 'Defensivos', quantidade: '60', unidade: 'L', minimo: '100' });
 await add('estoque', { produto: 'Semente soja NS 5445', categoria: 'Sementes', quantidade: '180', unidade: 'sc', minimo: '40' });
 await add('estoque', { produto: 'Vacina aftosa', categoria: 'Medicamentos', quantidade: '2', unidade: 'dose', minimo: '10', validade: '2026-11-30' });
 await add('manutencoes', { data: '2026-06-10', maquina: trator.id, tipo: 'Revisão', horimetro: '5300', custo: '3800', proximo: '2026-12-14', obs: 'Revisão 5.000 h' });
 await add('contratos', { nome: 'Arrendamento Sanga Funda', tipo: 'Arrendamento', data: '2023-07-01', vencimento: '2028-06-30', valor: '480000', saldo: '240000' });
 await add('contratos', { nome: 'Pronaf — colheitadeira', tipo: 'Financiamento', data: '2021-03-01', vencimento: '2029-03-01', valor: '900000', saldo: '410000' });
-await add('patrimonio', { nome: 'Terra própria (310 ha)', tipo: 'Bem', categoria: 'Imóvel', valor: '18600000', data: '2025-12-01' });
-await add('patrimonio', { nome: 'Máquinas e implementos', tipo: 'Bem', categoria: 'Máquinas', valor: '2350000', data: '2025-12-01' });
+await add('patrimonio', { nome: 'Terra própria (310 ha)', tipo: 'Bem', categoria: 'Terras e propriedades rurais', areaBem: '310', localizacao: 'Matrícula 12.345 — Passo Fundo', dataCompra: '2012-05-10', valorAquisicao: '9300000', lancarCompra: 'Não', valorizacao: '5', valor: '18600000', data: '2025-12-01' });
+await add('patrimonio', { nome: 'Trator JD 6110J', tipo: 'Bem', categoria: 'Tratores, colheitadeiras e pulverizadores', marca: 'John Deere', modelo: '6110J', ano: '2019', potencia: '110', horimetro: '5320', dataCompra: '2019-08-01', valorAquisicao: '480000', lancarCompra: 'Não', valor: '390000', data: '2025-12-01', conservacao: 'Bom' });
+await add('patrimonio', { nome: 'Galpão de máquinas', tipo: 'Bem', categoria: 'Galpões e benfeitorias', areaConstruida: '600', localizacao: 'Sede', ano: '2015', dataCompra: '2015-03-01', valorAquisicao: '320000', lancarCompra: 'Não', valor: '350000', data: '2025-12-01', conservacao: 'Bom' });
+await add('patrimonio', { nome: 'Hilux 2022', tipo: 'Bem', categoria: 'Carros, caminhonetes e caminhões', marca: 'Toyota', modelo: 'Hilux SRV', ano: '2022', quilometragem: '68000', placa: 'IXY-2A22', dataCompra: '2022-02-15', valorAquisicao: '260000', lancarCompra: 'Não', valor: '215000', data: '2025-12-01', conservacao: 'Ótimo' });
+await add('receitas', { fonte: 'Arrendamento de terras', descricao: 'Área norte (40 ha) — vizinho', valor: '24000', periodicidade: 'Semestral', inicio: '2025-01-10', situacao: 'Ativa' });
+await add('receitas', { fonte: 'Aluguel de imóveis', descricao: 'Casa da vila', valor: '1800', periodicidade: 'Mensal', inicio: '2025-06-05', situacao: 'Ativa' });
+await add('receitas', { fonte: 'Receitas de barragens', descricao: 'Irrigação — Barragem do arroio', valor: '9000', periodicidade: 'Anual', inicio: '2024-11-20', situacao: 'Ativa' });
 await add('tarefas', { data: '2026-12-02', atividade: 'Máquinas', descricao: 'Calibrar pulverizador', status: 'Pendente' });
 await add('tarefas', { data: '2026-12-18', atividade: 'Pecuária', descricao: 'Pesagem dos novilhos', status: 'Pendente' });
+// compras e vendas cadastradas antes também entram no financeiro
+await call('POST', `/api/farms/${farm.id}/financeiro/importar`);
 console.log(`Dados de demonstração criados. Entre com ${email} / ${senha}`);

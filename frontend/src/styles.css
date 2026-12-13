@@ -1493,3 +1493,56 @@ fieldset.micros legend { padding: 0; margin-bottom: 6px; font-size: var(--t-sm);
   .linha-campos { grid-template-columns: 1fr 1fr; }
   .linha-campos .mini.largo { grid-column: 1 / -1; }
 }
+
+/* ---------- V3 ---------- */
+.aviso-rascunho {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-left: 4px solid var(--grao);
+  border-radius: var(--r-campo);
+  background: var(--grao-claro);
+  font-size: var(--t-sm);
+}
+.btn.texto.perigo { color: var(--alerta); background: none; border-color: transparent; }
+.btn.perigo-solido { background: var(--alerta); border-color: var(--alerta); color: #fff; }
+.btn.perigo-solido:disabled { opacity: 0.5; }
+
+/* fotos e documentos do patrimônio */
+.galeria { display: flex; flex-wrap: wrap; gap: 10px; }
+.galeria figure { margin: 0; display: grid; gap: 4px; justify-items: start; }
+.galeria img { width: 160px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; border: 1px solid var(--linha); }
+ul.documentos { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; }
+ul.documentos li { display: flex; align-items: center; gap: 8px; }
+
+/* estoque */
+.campo.filtro-classe { max-width: 320px; margin: 0 0 12px; }
+ul.alertas-estoque { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; font-size: var(--t-sm); }
+ul.alertas-estoque li { padding: 6px 10px; border-radius: var(--r-campo); border-left: 4px solid var(--grao); background: var(--grao-claro); }
+ul.alertas-estoque li.negativo, ul.alertas-estoque li.vencido { border-color: var(--alerta); background: var(--alerta-claro); }
+.tabela-saldo input.minimo { width: 76px; text-align: right; }
+.tabela-saldo td:first-child { min-width: 180px; }
+.tabela-saldo tr.com-alerta td:first-child { box-shadow: inset 3px 0 0 var(--grao); }
+.tabela-saldo tr.detalhe > td { background: var(--nevoa); padding: 12px; }
+.detalhe-insumo { display: grid; gap: 14px; margin-top: 14px; padding: 12px; border-radius: var(--r-campo); background: var(--nevoa); }
+.detalhe-insumo table { font-size: var(--t-sm); background: var(--papel); }
+.detalhe-insumo tr.vencido td { color: var(--alerta); }
+td.mov-entrada { color: var(--ok); }
+td.mov-saida { color: var(--alerta); }
+.tabela-saldo td.n, .tabela-saldo th { white-space: normal; }
+.tabela-saldo td.n small { display: block; color: var(--tinta-2); white-space: nowrap; }
+td.negativo, tr.negativo td { color: var(--alerta); }
+tr.atrasado td { background: var(--alerta-claro); }
+
+/* safras: importar talhões e confirmação de exclusão */
+.importar-talhoes { display: grid; gap: 8px; margin-top: 12px; }
+fieldset.lista-talhoes { border: 1px solid var(--linha); border-radius: var(--r-campo); padding: 8px 12px; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; max-height: 220px; overflow: auto; }
+fieldset.lista-talhoes legend { font-size: var(--t-sm); padding: 0 4px; }
+fieldset.lista-talhoes label { display: flex; align-items: center; gap: 6px; }
+.dialogo-fundo { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(10, 30, 20, 0.45); }
+.dialogo { width: min(480px, 100%); max-height: 90vh; overflow: auto; padding: 20px; border-radius: var(--r-painel); background: var(--papel); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25); }
+.dialogo h2 { margin: 0 0 10px; font-size: var(--t-lg); }
+.dialogo input { width: 100%; }

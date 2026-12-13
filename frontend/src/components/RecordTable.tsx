@@ -23,6 +23,11 @@ export function useFormat() {
       const nomes = itens.slice(0, 3).map((i) => i.produto);
       return nomes.join(', ') + (itens.length > 3 ? ` +${itens.length - 3}` : '');
     }
+    if (f.type === 'insumo') return r.produto ? `${r.produto} (${r.unidade})` : v;
+    if (f.type === 'fotos' || f.type === 'documentos') {
+      const q = listaJSON(v).length || (() => { try { return JSON.parse(v).length; } catch { return 0; } })();
+      return q ? `${q} ${f.type === 'fotos' ? 'foto(s)' : 'documento(s)'}` : '';
+    }
     if (f.type === 'cultivares') {
       const xs = listaJSON(v);
       return xs.map((c) => (xs.length > 1 ? `${c.cultivar} (${fmt(n(c.area))} ha)` : c.cultivar)).join(', ');
@@ -60,7 +65,7 @@ export function RecordTable(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, q, status, db]);
 
-  const showInd = ['plantios', 'aplicacoes', 'custos', 'colheitas', 'graos', 'precos', 'rebanho', 'forragens', 'alimentacao', 'diesel', 'estoque'].includes(section);
+  const showInd = ['plantios', 'aplicacoes', 'custos', 'colheitas', 'graos', 'precos', 'rebanho', 'forragens', 'alimentacao', 'diesel', 'estoque', 'patrimonio', 'receitas'].includes(section);
 
   async function remove(r: Rec) {
     if (!confirm(`Excluir este registro de ${s.title.toLowerCase()}? Esta ação não pode ser desfeita.`)) return;

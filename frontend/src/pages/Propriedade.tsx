@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { fmt, n, sum } from '@agro/shared';
+import { fmt, n, sum, culturaPadrao } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { PageHeader, Panel } from '../components/ui.tsx';
@@ -24,7 +24,7 @@ async function cropSquare(file: File, size = 256) {
 }
 
 export function Propriedade() {
-  const { farm, farms, setFarms, selectFarm, db, toast } = useApp();
+  const { farm, farms, setFarms, selectFarm, db, rows, toast } = useApp();
   const [nome, setNome] = useState(farm.nome);
   const [prop, setProp] = useState<Record<string, any>>(farm.propriedade);
   const [logo, setLogo] = useState(farm.logo);
@@ -42,8 +42,8 @@ export function Propriedade() {
   async function save(e: FormEvent) {
     e.preventDefault();
     setErro('');
-    const nomes = culturas.map((c) => c.cultura.trim().toLowerCase()).filter(Boolean);
-    if (new Set(nomes).size !== nomes.length) return setErro('Há culturas repetidas na lista.');
+    const nomes = culturas.map((c) => culturaPadrao(c.cultura)).filter(Boolean);
+    if (new Set(nomes).size !== nomes.length) return setErro('Há culturas repetidas na lista (maiúsculas e minúsculas contam como a mesma cultura).');
     try {
       replaceFarm(await api.updateFarm(farm.id, { nome, propriedade: { ...prop, culturas: culturas.filter((c) => c.cultura.trim()) }, logo }));
       toast('Propriedade salva.');
@@ -74,7 +74,7 @@ export function Propriedade() {
   const setCult = (i: number, k: 'cultura' | 'area', v: string) =>
     setProp((p) => ({ ...p, culturas: culturas.map((c, j) => (j === i ? { ...c, [k]: v } : c)) }));
 
-  const areaCad = sum(db.areas ?? [], 'area');
+  const areaCad = sum(rows('areas'), 'area');
   return (
     <>
       <PageHeader

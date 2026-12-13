@@ -21,6 +21,7 @@ import { useApp } from '../state.tsx';
 import { BarChart, Donut, LineChart, PALETA } from './charts.tsx';
 import { Metrics, Panel, Select } from './ui.tsx';
 import { SaldoInsumos } from './SaldoInsumos.tsx';
+import { FinanceiroPainel, PatrimonioResumo, ReceitasPainel } from './Administracao.tsx';
 
 const groupSum = (rows: Rec[], key: string, value: (r: Rec) => number) => {
   const m = new Map<string, number>();
@@ -87,34 +88,12 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
         </Panel>
       );
     }
-    case 'financeiro': {
-      const t = financeTotals(rows);
-      const desp = groupSum(rows.filter((r) => r.tipo === 'Despesa' && r.status === 'Realizado'), 'categoria', (r) => n(r.valor));
-      const rec = groupSum(rows.filter((r) => r.tipo === 'Receita' && r.status === 'Realizado'), 'categoria', (r) => n(r.valor));
-      return (
-        <>
-          <Panel title="Resumo financeiro">
-            <Metrics
-              items={[
-                { label: 'Receitas realizadas', value: money(t.receitas) },
-                { label: 'Despesas realizadas', value: money(t.despesas) },
-                { label: 'Saldo de caixa', value: money(t.saldo), tone: t.saldo >= 0 ? 'positivo' : 'negativo' },
-                { label: 'A receber', value: money(t.aReceber) },
-                { label: 'A pagar', value: money(t.aPagar) },
-              ]}
-            />
-          </Panel>
-          <div className="grade">
-            <Panel title="Despesas por categoria">
-              <Donut title="Despesas por categoria" data={desp} format={money} />
-            </Panel>
-            <Panel title="Receitas por categoria">
-              <Donut title="Receitas por categoria" data={rec} format={money} />
-            </Panel>
-          </div>
-        </>
-      );
-    }
+    case 'financeiro':
+      return <FinanceiroPainel rows={rows} />;
+    case 'patrimonio':
+      return <PatrimonioResumo rows={rows} />;
+    case 'receitas':
+      return <ReceitasPainel rows={rows} />;
     case 'diesel':
     case 'abastecimentos': {
       const d = dieselSummary(db);

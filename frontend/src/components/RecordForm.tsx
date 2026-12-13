@@ -15,6 +15,13 @@ import {
   planejarPlantio,
   plantioNovo,
   fmt,
+  culturasUnicas,
+  talhaoNaSafra,
+  estoqueInsumos,
+  textoSaldo,
+  CATEGORIAS_FINANCEIRO,
+  CLASSIFICACOES_PRODUTO,
+  origemTravada,
   indicadores,
   normalizeRecord,
   validateRecord,
@@ -31,6 +38,7 @@ import {
 } from '@agro/shared';
 import { CultivaresEditor, FertilizantesEditor, TratamentosEditor, ResumoPlantio } from './PlantioEditors.tsx';
 import { api, ApiError } from '../api.ts';
+import { chaveRascunho, chaveEdicao, lerRascunho, gravarRascunho, apagarRascunho, gravar } from '../rascunho.ts';
 import { useApp } from '../state.tsx';
 
 function blank(section: string, safra: string): Rec {
@@ -92,18 +100,50 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
   const s = SECTIONS[section];
   const { farm, db, safraFiltro, reload, toast } = useApp();
   const safraPadrao = safraFiltro !== '*' && safraFiltro !== '-' ? safraFiltro : farm.safra_ativa;
-  const [rec, setRec] = useState<Rec>(() => (editing ? paraEdicao(section, editing) : { ...blank(section, safraPadrao), ...props.defaults }));
+  // rascunho automático: o que foi digitado volta ao trocar de aba, atualizar ou fechar a página
+  const chave = chaveRascunho(farm.id, section, editing?.id, editing ? undefined : props.defaults);
+  const limpo = () => (editing ? paraEdicao(section, editing) : { ...blank(section, safraPadrao), ...props.defaults });
+  const base = useRef<Rec>(limpo());
+  const [rec, setRec] = useState<Rec>(() => lerRascunho(chave)?.rec ?? base.current);
+  const [restaurado, setRestaurado] = useState(() => !!lerRascunho(chave));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [geral, setGeral] = useState('');
   const first = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
-    setRec(editing ? paraEdicao(section, editing) : { ...blank(section, safraPadrao), ...props.defaults });
+    base.current = limpo();
+    const r = lerRascunho(chave);
+    setRec(r?.rec ?? base.current);
+    setRestaurado(!!r);
     setErrors({});
     setGeral('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing, section]);
+
+  const alterado = JSON.stringify(rec) !== JSON.stringify(base.current);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      if (alterado) {
+        gravarRascunho(chave, rec);
+        if (editing?.id) gravar(chaveEdicao(farm.id, section), editing.id);
+      } else apagarRascunho(chave);
+    }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rec, chave]);
+  const esquecerRascunho = () => {
+    apagarRascunho(chave);
+    if (editing?.id) apagarRascunho(chaveEdicao(farm.id, section));
+    setRestaurado(false);
+  };
+  const descartar = () => {
+    esquecerRascunho();
+    setRec(base.current);
+    setErrors({});
+    setGeral('');
+    if (editing) props.onDone();
+  };
 
   const areaDe = (id?: string) => (db.areas ?? []).find((a) => a.id === id)?.area ?? '';
   const set = (name: string, v: string) => {
@@ -135,6 +175,7 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
       const body = { ...rec, ...preview };
       if (rec.id) await api.update(farm.id, section, rec.id, body);
       else await api.create(farm.id, section, body);
+      esquecerRascunho();
       await reload();
       toast(rec.id ? 'Alterações salvas.' : 'Registro salvo.');
       if (rec.id) props.onDone();
@@ -143,7 +184,8 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
         const keep: Rec = blank(section, safraPadrao);
         for (const k of ['data', 'safra', 'talhao', 'cultura', 'animal', 'maquina', 'categoria', 'fornecedor']) if (rec[k] && s.fields.some((f) => f.name === k)) keep[k] = rec[k];
         if (section === 'plantios' && keep.talhao) keep.area = areaDe(keep.talhao);
-        setRec({ ...keep, ...props.defaults });
+        base.current = { ...keep, ...props.defaults };
+        setRec(base.current);
         props.onDone();
       }
     } catch (err) {
@@ -168,6 +210,16 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
 
   return (
     <form ref={first} onSubmit={submit} noValidate>
+      {restaurado && alterado && (
+        <p className="aviso-rascunho" role="status">
+          Rascunho restaurado: os dados que você tinha preenchido voltaram. Nada foi salvo ainda.
+        </p>
+      )}
+      {section === 'financeiro' && origemTravada(rec.origem) && (
+        <p className="aviso-rascunho" role="status">
+          Lançamento automático ({rec.descricao}, {money(n(rec.valor))}). Valor e categoria vêm do registro de origem; aqui você marca o pagamento ou recebimento.
+        </p>
+      )}
       {section === 'custos' && <PrecoPicker onPick={(p) => setRec((r) => ({ ...r, ...p }))} />}
       {etapas.map((et, i) => {
         const campos = (
@@ -210,10 +262,16 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
           {busy ? 'Salvando…' : rec.id ? 'Salvar alterações' : 'Salvar registro'}
         </button>
         {rec.id && (
-          <button type="button" className="btn" onClick={props.onDone}>
+          <button type="button" className="btn" onClick={() => (alterado ? descartar() : props.onDone())}>
             Cancelar edição
           </button>
         )}
+        {alterado && !rec.id && (
+          <button type="button" className="btn texto" onClick={descartar}>
+            Descartar rascunho
+          </button>
+        )}
+        {alterado && <small className="muted">Rascunho guardado neste navegador</small>}
         {geral && (
           <span className="form-erro" role="alert">
             {geral}
@@ -235,7 +293,7 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
       const daPropriedade = Array.isArray(farm.propriedade?.culturas)
         ? (farm.propriedade.culturas as { cultura?: string }[]).map((c) => c.cultura?.trim() ?? '')
         : [];
-      const opcoes = [...new Set([...CULTURAS, ...daPropriedade, value].filter(Boolean))];
+      const opcoes = culturasUnicas([...CULTURAS, ...daPropriedade, value]);
       input = (
         <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
           <option value="">Selecione</option>
@@ -248,6 +306,24 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
     }
     case 'itens':
       return <ItensEditor field={f} value={value} error={error} onChange={onChange} categoria={categoriaCompra(ctx.rec)} />;
+    case 'insumo': {
+      const lista = estoqueInsumos(db, ctx.rec.id).filter((e) => e.saldo > 1e-6 || e.chave === value);
+      input = (
+        <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Selecione</option>
+          {lista.map((e) => (
+            <option key={e.chave} value={e.chave}>
+              {e.produto} ({e.categoria}) — saldo {textoSaldo(e, e.saldo)}
+            </option>
+          ))}
+        </select>
+      );
+      break;
+    }
+    case 'fotos':
+      return <FotosEditor field={f} value={value} onChange={onChange} />;
+    case 'documentos':
+      return <DocumentosEditor field={f} value={value} error={error} onChange={onChange} />;
     case 'cultivares':
       return <CultivaresEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} plano={ctx.plano} />;
     case 'tratamentos':
@@ -282,6 +358,7 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
       const target = REF_TARGET[f.type]!;
       let opts = db[target] ?? [];
       if (f.type === 'animal') opts = opts.filter((a) => a.situacao === 'Ativo' || a.id === value);
+      if (f.type === 'area' && ctx.rec.safra) opts = opts.filter((a) => a.id === value || talhaoNaSafra(a, ctx.rec.safra, db.areas ?? []));
       input = (
         <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
           <option value="">Selecione</option>
@@ -347,6 +424,13 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
       input = (
         <>
           <input id={id} type="text" value={value} list={f.sugestoes ? id + '-sug' : undefined} onChange={(e) => onChange(e.target.value)} />
+          {f.sugestoes === 'categoriasFinanceiro' && (
+            <datalist id={id + '-sug'}>
+              {[...new Set([...CATEGORIAS_FINANCEIRO, ...(db.financeiro ?? []).map((r) => r.categoria?.trim() ?? '')].filter(Boolean))].map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+          )}
           {f.sugestoes === 'insumos' && (
             <datalist id={id + '-sug'}>
               {[...new Set(linhasCompra(db).map((l) => l.produto.trim()).filter(Boolean))].map((p) => (
@@ -488,6 +572,26 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
               {semente && num(i, 'sementesEmb', `Sementes por ${un}`, x, { placeholder: String(sementesPorEmbalagemPadrao(x.unidade, x.pms) || '') })}
               {adubo && (x.unidade === 'sc' || x.unidade === 'big bag') && num(i, 'kgEmb', `kg por ${un}`, x, { placeholder: String(kgPorEmbalagemPadrao(x.unidade)) })}
               {num(i, 'preco', `Preço por ${un} (R$)`, x)}
+              {!semente && (
+                <label className="mini">
+                  <span>Classificação</span>
+                  <input aria-label={`Classificação do produto ${i + 1}`} list="itens-classificacoes" value={x.classificacao ?? ''} onChange={(e) => mudar(i, { classificacao: e.target.value })} />
+                </label>
+              )}
+              {cat === 'Defensivos agrícolas' && (
+                <label className="mini">
+                  <span>Princípio ativo</span>
+                  <input aria-label={`Princípio ativo do produto ${i + 1}`} value={x.principioAtivo ?? ''} onChange={(e) => mudar(i, { principioAtivo: e.target.value })} />
+                </label>
+              )}
+              <label className="mini">
+                <span>Lote</span>
+                <input aria-label={`Lote do produto ${i + 1}`} value={x.lote ?? ''} onChange={(e) => mudar(i, { lote: e.target.value })} />
+              </label>
+              <label className="mini">
+                <span>Validade</span>
+                <input aria-label={`Validade do produto ${i + 1}`} type="date" value={x.validade ?? ''} onChange={(e) => mudar(i, { validade: e.target.value })} />
+              </label>
               <div className="mini">
                 <span>Total</span>
                 <output className="num">{money(total(x))}</output>
@@ -525,6 +629,11 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
           </div>
         );
       })}
+      <datalist id="itens-classificacoes">
+        {[...new Set([...CLASSIFICACOES_PRODUTO, ...linhasCompra(db).map((l) => l.classificacao?.trim() ?? '')].filter(Boolean))].map((p) => (
+          <option key={p} value={p} />
+        ))}
+      </datalist>
       <datalist id="itens-produtos">
         {produtos.map((p) => (
           <option key={p} value={p} />
@@ -587,3 +696,104 @@ function MicrosEditor(props: { field: Field; value: string; error?: string; onCh
   );
 }
 
+
+const lerLista = <T,>(v: string): T[] => {
+  try {
+    const x = JSON.parse(v || '[]');
+    return Array.isArray(x) ? x : [];
+  } catch {
+    return [];
+  }
+};
+
+/** Várias fotos do bem, padronizadas no mesmo tamanho. */
+function FotosEditor(props: { field: Field; value: string; onChange: (v: string) => void }) {
+  const fotos = lerLista<string>(props.value).filter((x) => typeof x === 'string');
+  const { largura = 800, altura = 600 } = props.field.foto ?? {};
+  return (
+    <div className="campo largo">
+      <span>{props.field.label}</span>
+      <div className="galeria">
+        {fotos.map((src, i) => (
+          <figure key={i}>
+            <img src={src} alt={`Foto ${i + 1}`} />
+            <button type="button" className="btn texto" onClick={() => props.onChange(JSON.stringify(fotos.filter((_, j) => j !== i)))}>
+              Remover
+            </button>
+          </figure>
+        ))}
+      </div>
+      {fotos.length < 6 && (
+        <input
+          type="file"
+          accept="image/*"
+          multiple
+          onChange={async (e) => {
+            const novas: string[] = [];
+            for (const file of [...(e.target.files ?? [])].slice(0, 6 - fotos.length)) novas.push(await padronizarFoto(file, largura, altura));
+            e.target.value = '';
+            props.onChange(JSON.stringify([...fotos, ...novas]));
+          }}
+        />
+      )}
+      <small className="dica">Até 6 fotos, ajustadas para {largura}×{altura} px.</small>
+    </div>
+  );
+}
+
+interface Documento {
+  nome: string;
+  tipo: string;
+  url: string;
+}
+const lerArquivo = (f: File) =>
+  new Promise<string>((ok, erro) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result));
+    r.onerror = () => erro(r.error);
+    r.readAsDataURL(f);
+  });
+
+/** Documentos anexados (PDF ou imagem), guardados com o registro. */
+function DocumentosEditor(props: { field: Field; value: string; error?: string; onChange: (v: string) => void }) {
+  const docs = lerLista<Documento>(props.value).filter((d) => d && d.url);
+  const [msg, setMsg] = useState('');
+  return (
+    <div className={'campo largo' + (props.error ? ' erro' : '')}>
+      <span>{props.field.label}</span>
+      {docs.length > 0 && (
+        <ul className="documentos">
+          {docs.map((d, i) => (
+            <li key={i}>
+              <a href={d.url} download={d.nome}>
+                {d.nome}
+              </a>
+              <button type="button" className="btn texto" onClick={() => props.onChange(JSON.stringify(docs.filter((_, j) => j !== i)))}>
+                Remover
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <input
+        type="file"
+        accept="application/pdf,image/*"
+        multiple
+        onChange={async (e) => {
+          setMsg('');
+          const novos: Documento[] = [];
+          for (const file of [...(e.target.files ?? [])]) {
+            if (file.size > 1_200_000) {
+              setMsg(`${file.name} passa de 1,2 MB. Envie uma versão menor (ex.: PDF comprimido ou foto).`);
+              continue;
+            }
+            novos.push({ nome: file.name, tipo: file.type, url: await lerArquivo(file) });
+          }
+          e.target.value = '';
+          if (novos.length) props.onChange(JSON.stringify([...docs, ...novos]));
+        }}
+      />
+      {props.error || msg ? <small className="msg">{props.error || msg}</small> : <small className="dica">PDF ou imagem, até 1,2 MB cada.</small>}
+    </div>
+  );
+}

@@ -20,7 +20,10 @@ export type FieldType =
   | 'micros' // micronutrientes do fertilizante com % (JSON)
   | 'cultivares' // cultivares do plantio, com área, sementes por metro e PMS (JSON)
   | 'fertilizantes' // fertilizantes de base do plantio, com dose e área (JSON)
-  | 'tratamentos'; // produtos do tratamento de sementes (JSON)
+  | 'tratamentos' // tratamento de sementes cobrado por kg de semente tratada (JSON)
+  | 'insumo' // produto do estoque (chave do saldo)
+  | 'fotos' // várias fotos padronizadas (JSON)
+  | 'documentos'; // documentos anexados (JSON)
 
 export interface Field {
   name: string;
@@ -36,7 +39,7 @@ export interface Field {
   /** Foto padronizada: recortada e redimensionada para este tamanho (px). */
   foto?: { largura: number; altura: number };
   /** Sugestões de preenchimento (ex.: produtos já comprados). */
-  sugestoes?: 'insumos';
+  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente';
   /** Etapa do formulário em que o campo aparece (ex.: Identificação, Sementes). */
   grupo?: string;
 }
@@ -99,23 +102,82 @@ export const CATEGORIAS_INSUMO = [
 ];
 
 export const CATEGORIAS_FINANCEIRO = [
-  'Venda de grãos',
-  'Venda de animais',
-  'Venda de leite',
-  'Sementes',
-  'Fertilizantes',
-  'Defensivos',
-  'Alimentação animal',
-  'Medicamentos',
-  'Combustível',
-  'Máquinas / manutenção',
+  'Compra e venda de gado',
+  'Compra e venda de imóveis e terras',
+  'Compra e venda de maquinários e implementos',
+  'Compra de diesel e lubrificantes',
+  'Compra de sementes, fertilizantes e defensivos',
+  'Venda de soja, milho, trigo e outras culturas',
+  'Manutenção de maquinários',
+  'Arrendamentos',
   'Mão de obra',
-  'Arrendamento',
-  'Financiamento',
-  'Energia',
-  'Impostos',
+  'Prestação e contratação de serviços',
+  'Receitas passivas',
+  'Outras receitas e despesas',
+];
+/** Categorias que definem sozinhas se o lançamento é receita ou despesa. */
+export const TIPO_DA_CATEGORIA: Record<string, 'Receita' | 'Despesa'> = {
+  'Compra de diesel e lubrificantes': 'Despesa',
+  'Compra de sementes, fertilizantes e defensivos': 'Despesa',
+  'Venda de soja, milho, trigo e outras culturas': 'Receita',
+  'Manutenção de maquinários': 'Despesa',
+  'Mão de obra': 'Despesa',
+  'Receitas passivas': 'Receita',
+};
+/** Investimentos em bens ficam separados dos custos de produção. */
+export const CATEGORIAS_INVESTIMENTO = ['Compra e venda de imóveis e terras', 'Compra e venda de maquinários e implementos'];
+
+/** Classificação dos produtos comprados (defensivos, foliares, biológicos…). Novas classificações digitadas ficam disponíveis. */
+export const CLASSIFICACOES_PRODUTO = [
+  'Herbicidas',
+  'Inseticidas',
+  'Fungicidas',
+  'TS (Tratamento de Sementes)',
+  'Acaricidas',
+  'Nematicidas',
+  'Adjuvantes',
+  'Inoculantes',
+  'Bioestimulantes',
+  'Fertilizantes foliares',
+  'Produtos biológicos',
   'Outros',
 ];
+export const TIPOS_AJUSTE_ESTOQUE = ['Perda', 'Avaria', 'Vencimento', 'Devolução'];
+
+export const CATEGORIAS_PATRIMONIO = [
+  'Terras e propriedades rurais',
+  'Casas e imóveis',
+  'Galpões e benfeitorias',
+  'Silos e armazéns',
+  'Carros, caminhonetes e caminhões',
+  'Tratores, colheitadeiras e pulverizadores',
+  'Implementos agrícolas',
+  'Equipamentos e ferramentas',
+  'Rebanhos',
+  'Outros bens',
+];
+/** Depreciação linear padrão (% ao ano) por categoria; terras e imóveis usam valorização. */
+export const DEPRECIACAO_PADRAO: Record<string, number> = {
+  'Galpões e benfeitorias': 4,
+  'Silos e armazéns': 4,
+  'Carros, caminhonetes e caminhões': 20,
+  'Tratores, colheitadeiras e pulverizadores': 10,
+  'Implementos agrícolas': 10,
+  'Equipamentos e ferramentas': 10,
+  Rebanhos: 0,
+  'Outros bens': 10,
+};
+export const VALORIZA = ['Terras e propriedades rurais', 'Casas e imóveis'];
+
+export const FONTES_RECEITA_PASSIVA = [
+  'Receitas de barragens',
+  'Arrendamento de terras',
+  'Aluguel de imóveis',
+  'Aluguel de máquinas e equipamentos',
+  'Rendimentos de investimentos',
+  'Outras receitas recorrentes',
+];
+export const PERIODICIDADES = ['Mensal', 'Trimestral', 'Semestral', 'Anual'];
 
 export const FASES_CUSTO = [
   'Cobertura pré-plantio',
@@ -179,6 +241,10 @@ export const LEGADO_PLANTIO: [string, string][] = [
   ['adubo', 'Adubo kg/ha (antigo)'],
 ];
 
+/** Lançamento financeiro gerado por outro módulo: valor e categoria vêm da origem. */
+export const ORIGENS_FINANCEIRO = ['precos', 'graos', 'diesel', 'manutencoes', 'rebanho-compra', 'rebanho-venda', 'patrimonio-compra', 'patrimonio-venda'];
+export const origemTravada = (origem?: string) => !!origem && ORIGENS_FINANCEIRO.includes(origem.split(':')[0]);
+
 const isTrigo = (r: Rec) => /trigo/i.test(r.cultura ?? '');
 
 const list: Section[] = [
@@ -186,19 +252,21 @@ const list: Section[] = [
   {
     key: 'areas',
     title: 'Talhões',
-    desc: 'Os talhões são cadastrados importando o mapa do Google Earth (KML). A área é sempre a medida no mapa de satélite.',
+    desc: 'Os talhões pertencem a uma safra e são cadastrados importando o mapa do Google Earth (KML). Ao iniciar uma safra, importe os talhões da anterior. A área é sempre a medida no mapa.',
     group: 'agricultura',
     sector: 'agricultura',
     labelField: 'nome',
     fields: [
       f('nome', 'Nome do talhão', 'text', true),
+      f('safra', 'Safra', 'safra', false, undefined, { hint: 'Talhões antigos, sem safra, aparecem em todas as safras' }),
       f('area', 'Área medida no mapa (ha)', 'positive', false, undefined, { computed: true }),
       f('posse', 'Tipo de posse', 'select', false, ['Própria', 'Arrendada', 'Outra']),
       f('uso', 'Uso atual', 'select', false, ['Lavoura', 'Pastagem', 'Reserva', 'Outro']),
       f('obs', 'Observações', 'textarea'),
       f('geo', 'Contorno (GeoJSON)', 'text', false, undefined, { computed: true }),
+      f('origem', 'Copiado do talhão', 'text', false, undefined, { computed: true }),
     ],
-    columns: ['nome', 'area', 'posse', 'uso'],
+    columns: ['nome', 'safra', 'area', 'posse', 'uso'],
   },
   {
     key: 'plantios',
@@ -217,7 +285,7 @@ const list: Section[] = [
       f('espacamento', 'Espaçamento entre linhas (cm)', 'positive', true, undefined, { grupo: 'Sementes' }),
       f('incremento', 'Incremento de sementes (%)', 'number', false, undefined, { hint: 'Compensa perdas por transpasse, arremate e outras perdas operacionais' }),
       f('cultivares', 'Cultivares', 'cultivares', true),
-      f('tratamentos', 'Tratamento de sementes', 'tratamentos'),
+      f('tratamentos', 'Tratamento de sementes (R$ por kg de semente tratada)', 'tratamentos'),
       f('fertilizantes', 'Fertilizantes de base', 'fertilizantes', false, undefined, { grupo: 'Fertilização' }),
       f('custoSementes', 'Custo das sementes (R$)', 'number', false, undefined, { computed: true }),
       f('custoTratamento', 'Custo do tratamento de sementes (R$)', 'number', false, undefined, { computed: true }),
@@ -232,7 +300,7 @@ const list: Section[] = [
   {
     key: 'aplicacoes',
     title: 'Aplicações',
-    desc: 'Histórico de aplicações por safra e cultura. O preço vem de Compra X Preço e o custo é calculado por dose × área.',
+    desc: 'Histórico de aplicações por safra e cultura. O preço vem de Compra X Preço, o custo é dose × área e o produto é baixado do estoque.',
     group: 'agricultura',
     sector: 'agricultura',
     labelField: 'produto',
@@ -533,23 +601,25 @@ const list: Section[] = [
   {
     key: 'financeiro',
     title: 'Financeiro',
-    desc: 'Valores realizados e contas a pagar ou receber. Realizado exige data de pagamento; pendente exige vencimento.',
+    desc: 'Receitas e despesas da propriedade. Compras, vendas, diesel, manutenções e bens entram sozinhos; o consumo nos talhões não entra aqui, para não contar duas vezes.',
     group: 'administracao',
     sector: 'financeiro',
     labelField: 'descricao',
     fields: [
-      f('tipo', 'Tipo', 'select', true, ['Receita', 'Despesa']),
+      f('categoria', 'Categoria', 'text', true, undefined, { sugestoes: 'categoriasFinanceiro', hint: 'Escolha da lista ou digite uma nova', showIf: (r) => !origemTravada(r.origem) }),
+      f('tipo', 'Tipo', 'select', true, ['Receita', 'Despesa'], { showIf: (r) => !origemTravada(r.origem) }),
       f('status', 'Situação', 'select', true, ['Realizado', 'Pendente']),
       f('data', 'Data de pagamento / recebimento', 'date'),
       f('vencimento', 'Vencimento', 'date'),
-      f('atividade', 'Atividade', 'select', true, ['Agricultura', 'Pecuária', 'Geral']),
-      f('categoria', 'Categoria', 'select', true, CATEGORIAS_FINANCEIRO),
-      f('descricao', 'Descrição', 'text', true),
-      f('valor', 'Valor (R$)', 'positive', true),
-      f('safra', 'Safra (opcional)', 'safra'),
-      f('talhao', 'Talhão (opcional)', 'area'),
-      f('cultura', 'Cultura (opcional)'),
+      f('atividade', 'Atividade', 'select', true, ['Agricultura', 'Pecuária', 'Geral'], { showIf: (r) => !origemTravada(r.origem) }),
+      f('descricao', 'Descrição', 'text', true, undefined, { showIf: (r) => !origemTravada(r.origem) }),
+      f('valor', 'Valor (R$)', 'positive', true, undefined, { showIf: (r) => !origemTravada(r.origem) }),
+      f('safra', 'Safra (opcional)', 'safra', false, undefined, { showIf: (r) => !origemTravada(r.origem) }),
+      f('talhao', 'Talhão (opcional)', 'area', false, undefined, { showIf: (r) => !origemTravada(r.origem) }),
+      f('cultura', 'Cultura (opcional)', 'cultura', false, undefined, { showIf: (r) => !origemTravada(r.origem) }),
       f('obs', 'Observações', 'textarea'),
+      f('natureza', 'Natureza', 'text', false, undefined, { computed: true }),
+      f('origem', 'Origem', 'text', false, undefined, { computed: true }),
     ],
     columns: ['data', 'vencimento', 'tipo', 'categoria', 'descricao', 'valor', 'status'],
   },
@@ -687,18 +757,84 @@ const list: Section[] = [
   {
     key: 'patrimonio',
     title: 'Patrimônio',
-    desc: 'Inventário de bens e dívidas pelo valor atual informado.',
+    desc: 'Todos os bens e dívidas da propriedade, independentes da safra. Compra e venda de bens vão para o financeiro; cada nova avaliação fica no histórico.',
     group: 'administracao',
     sector: 'financeiro',
     labelField: 'nome',
     fields: [
-      f('nome', 'Identificação', 'text', true),
+      f('nome', 'Identificação do bem', 'text', true),
       f('tipo', 'Tipo', 'select', true, ['Bem', 'Dívida']),
-      f('categoria', 'Categoria'),
-      f('valor', 'Valor atual (R$)', 'number', true),
+      f('categoria', 'Categoria', 'select', true, CATEGORIAS_PATRIMONIO, { showIf: (r) => r.tipo !== 'Dívida' }),
+      f('situacao', 'Situação', 'select', false, ['Ativo', 'Vendido', 'Baixado'], { showIf: (r) => r.tipo !== 'Dívida' }),
+      f('marca', 'Marca', 'text', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' && ['Carros, caminhonetes e caminhões', 'Tratores, colheitadeiras e pulverizadores', 'Implementos agrícolas', 'Equipamentos e ferramentas'].includes(r.categoria ?? '') }),
+      f('modelo', 'Modelo', 'text', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' && ['Carros, caminhonetes e caminhões', 'Tratores, colheitadeiras e pulverizadores', 'Implementos agrícolas', 'Equipamentos e ferramentas'].includes(r.categoria ?? '') }),
+      f('ano', 'Ano de fabricação / construção', 'year', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' && ['Casas e imóveis', 'Galpões e benfeitorias', 'Silos e armazéns', 'Carros, caminhonetes e caminhões', 'Tratores, colheitadeiras e pulverizadores', 'Implementos agrícolas', 'Equipamentos e ferramentas'].includes(r.categoria ?? '') }),
+      f('areaBem', 'Área (ha)', 'number', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' && ['Terras e propriedades rurais'].includes(r.categoria ?? '') }),
+      f('areaConstruida', 'Área construída (m²)', 'number', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' && ['Casas e imóveis', 'Galpões e benfeitorias'].includes(r.categoria ?? '') }),
+      f('localizacao', 'Localização / matrícula', 'text', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' && ['Terras e propriedades rurais', 'Casas e imóveis', 'Galpões e benfeitorias', 'Silos e armazéns'].includes(r.categoria ?? '') }),
+      f('capacidade', 'Capacidade (t)', 'number', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' && ['Silos e armazéns'].includes(r.categoria ?? '') }),
+      f('potencia', 'Potência (cv)', 'number', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' && ['Carros, caminhonetes e caminhões', 'Tratores, colheitadeiras e pulverizadores'].includes(r.categoria ?? '') }),
+      f('horimetro', 'Horímetro (h)', 'number', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' && ['Tratores, colheitadeiras e pulverizadores', 'Equipamentos e ferramentas'].includes(r.categoria ?? '') }),
+      f('quilometragem', 'Quilometragem (km)', 'number', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' && ['Carros, caminhonetes e caminhões'].includes(r.categoria ?? '') }),
+      f('placa', 'Placa / chassi', 'text', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' && ['Carros, caminhonetes e caminhões', 'Tratores, colheitadeiras e pulverizadores'].includes(r.categoria ?? '') }),
+      f('cabecas', 'Cabeças', 'integer', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' && ['Rebanhos'].includes(r.categoria ?? '') }),
+      f('dataCompra', 'Data de compra', 'date', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' }),
+      f('valorAquisicao', 'Valor de aquisição (R$)', 'number', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' }),
+      f('lancarCompra', 'Lançar a compra no financeiro', 'select', false, ['Sim', 'Não'], { showIf: (r) => r.tipo !== 'Dívida' && !!r.valorAquisicao }),
+      f('valor', 'Valor atual de mercado (R$)', 'number', true, undefined, { hint: 'Na dívida: saldo devedor' }),
       f('data', 'Data da avaliação', 'date'),
+      f('conservacao', 'Estado de conservação', 'select', false, ['Novo', 'Ótimo', 'Bom', 'Regular', 'Ruim'], { showIf: (r) => r.tipo !== 'Dívida' && !['Terras e propriedades rurais', 'Rebanhos'].includes(r.categoria ?? '') }),
+      f('valorizacao', 'Valorização (% ao ano)', 'number', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' && ['Terras e propriedades rurais', 'Casas e imóveis'].includes(r.categoria ?? ''), hint: 'Usada para estimar o valor atual a partir da compra' }),
+      f('depreciacao', 'Depreciação (% ao ano)', 'number', false, undefined, { showIf: (r) => r.tipo !== 'Dívida' && ['Galpões e benfeitorias', 'Silos e armazéns', 'Carros, caminhonetes e caminhões', 'Tratores, colheitadeiras e pulverizadores', 'Implementos agrícolas', 'Equipamentos e ferramentas', 'Rebanhos', 'Outros bens'].includes(r.categoria ?? ''), hint: 'Vazio = padrão da categoria' }),
+      f('dataVenda', 'Data da venda', 'date', false, undefined, { showIf: (r) => r.situacao === 'Vendido' }),
+      f('valorVenda', 'Valor da venda (R$)', 'number', false, undefined, { showIf: (r) => r.situacao === 'Vendido' }),
+      f('fotos', 'Fotos', 'fotos', false, undefined, { foto: { largura: 800, altura: 600 } }),
+      f('documentos', 'Documentos (escritura, nota, CRLV…)', 'documentos'),
       f('obs', 'Observações', 'textarea'),
+      f('avaliacoes', 'Histórico de avaliações', 'text', false, undefined, { computed: true }),
     ],
+    columns: ['nome', 'tipo', 'categoria', 'situacao', 'valorAquisicao', 'valor'],
+  },
+  {
+    key: 'ajustes',
+    title: 'Ajustes de estoque',
+    desc: 'Saídas do estoque por perda, avaria, vencimento ou devolução. A justificativa é obrigatória e o estoque não pode ficar negativo.',
+    group: 'administracao',
+    sector: 'estoque',
+    labelField: 'produto',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('safra', 'Safra', 'safra'),
+      f('insumo', 'Produto do estoque', 'insumo', true),
+      f('lote', 'Lote (opcional)'),
+      f('tipo', 'Motivo', 'select', true, TIPOS_AJUSTE_ESTOQUE),
+      f('quantidade', 'Quantidade retirada (na unidade do estoque)', 'positive', true),
+      f('justificativa', 'Justificativa', 'textarea', true),
+      f('produto', 'Produto', 'text', false, undefined, { computed: true }),
+      f('unidade', 'Unidade', 'text', false, undefined, { computed: true }),
+    ],
+    columns: ['data', 'produto', 'tipo', 'quantidade', 'unidade', 'justificativa'],
+  },
+  {
+    key: 'receitas',
+    title: 'Receitas passivas',
+    desc: 'Rendas recorrentes (barragens, arrendamentos, aluguéis, investimentos). Continuam ativas na troca de safra; confirme cada recebimento para lançar no financeiro.',
+    group: 'administracao',
+    sector: 'financeiro',
+    labelField: 'descricao',
+    fields: [
+      f('fonte', 'Fonte', 'select', true, FONTES_RECEITA_PASSIVA),
+      f('descricao', 'Origem da receita', 'text', true, undefined, { hint: 'Ex.: arrendamento área norte, aluguel da casa da vila' }),
+      f('valor', 'Valor por recebimento (R$)', 'positive', true),
+      f('reajusteDesde', 'Novo valor vale a partir de', 'date', false, undefined, { hint: 'Ao reajustar, informe desde quando vale o novo valor' }),
+      f('periodicidade', 'Periodicidade', 'select', true, PERIODICIDADES),
+      f('inicio', 'Primeiro recebimento', 'date', true),
+      f('situacao', 'Situação', 'select', true, ['Ativa', 'Suspensa', 'Encerrada']),
+      f('fim', 'Encerrada em', 'date', false, undefined, { showIf: (r) => r.situacao === 'Encerrada' }),
+      f('obs', 'Observações', 'textarea'),
+      f('historico', 'Histórico de valores', 'text', false, undefined, { computed: true }),
+    ],
+    columns: ['fonte', 'descricao', 'valor', 'periodicidade', 'inicio', 'situacao'],
   },
   {
     key: 'tarefas',

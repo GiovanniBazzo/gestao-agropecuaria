@@ -14,6 +14,7 @@ import {
   n,
   sum,
   type Rec,
+  bemAtivo,
 } from '@agro/shared';
 import { useApp } from '../state.tsx';
 import { api } from '../api.ts';
@@ -158,7 +159,7 @@ export function Resultados() {
 
 function PatrimonioPainel() {
   const { db } = useApp();
-  const bens = sum((db.patrimonio ?? []).filter((p) => p.tipo === 'Bem'), 'valor');
+  const bens = sum((db.patrimonio ?? []).filter(bemAtivo), 'valor');
   const dividas = sum((db.patrimonio ?? []).filter((p) => p.tipo === 'Dívida'), 'valor') + sum(db.contratos ?? [], 'saldo');
   return (
     <Panel title="Patrimônio">

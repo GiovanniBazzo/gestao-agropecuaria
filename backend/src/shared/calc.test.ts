@@ -29,6 +29,20 @@ import {
   estoqueInsumos,
   custoTotal,
   n,
+  culturaPadrao,
+  culturasUnicas,
+  talhaoNaSafra,
+  estoqueNaSafra,
+  alertasEstoque,
+  lancamentosPendentes,
+  lancamentosDe,
+  registroFinanceiro,
+  naturezaFinanceira,
+  fluxoDeCaixa,
+  valorEstimado,
+  ocorrenciasReceita,
+  receitaPassivaMensal,
+  chaveRecebimento,
 } from './calc.ts';
 import { normalizeRecord, validateRecord, referencesTo, conferirEstoqueCompra } from './validate.ts';
 import type { Rec } from './sections.ts';
@@ -418,16 +432,20 @@ describe('plantio V2: sementes, estoque, fertilizantes e tratamento', () => {
     expect(validateRecord('plantios', muito, db, ['2025/26']).fertilizantes).toMatch(/Faltam 1\.480 kg \(29,6 sc\)\. Necessário adquirir mais 30 sacas inteiras/);
   });
 
-  it('tratamento de sementes por 100 kg e custos vão para os resultados', () => {
+  it('tratamento de sementes em R$/kg de semente tratada e custos vão para os resultados', () => {
     const db = base('80');
-    const r = normalizeRecord('plantios', plantio({ tratamentos: JSON.stringify([{ produto: 'Standak', dose: '200', unidade: 'mL/100 kg' }]) }), db);
+    const r = normalizeRecord('plantios', plantio({ tratamentos: JSON.stringify([{ produto: 'Standak', precoKg: '1.2' }]) }), db);
     const t = planejarPlantio(r, db).tratamentos[0];
-    expect(t.quantidade).toBeCloseTo((844.6 / 100) * 0.2); // L
-    expect(t.custo).toBeCloseTo(t.quantidade * 400);
+    expect(t.kg).toBeCloseTo(844.6);
+    expect(t.custo).toBeCloseTo(844.6 * 1.2);
+    expect(t.custoHa).toBeCloseTo((844.6 * 1.2) / 16.4);
+    expect(validateRecord('plantios', r, db, ['2025/26']).tratamentos).toBeUndefined();
     db.plantios = [{ ...r, id: 'p1' }];
     const autos = automaticCosts(db);
     expect(autos.map((c) => c.categoria).sort()).toEqual(['Defensivos agrícolas', 'Sementes']);
     expect(autos.reduce((a, c) => a + custoTotal(c), 0)).toBeCloseTo(n(r.custo), 1);
+    // o tratamento não baixa o estoque do produto
+    expect(estoqueInsumos(db).find((e) => e.produto === 'Standak')!.usado).toBe(0);
   });
 
   it('compra não pode ficar menor que o já usado', () => {
@@ -436,5 +454,110 @@ describe('plantio V2: sementes, estoque, fertilizantes e tratamento', () => {
     expect(conferirEstoqueCompra(db, 'c1', null)).toMatch(/BMX Zeus: já foram usados/);
     expect(conferirEstoqueCompra(db, 'c1', compraSemente('71'))).toBeNull();
     expect(conferirEstoqueCompra(db, 'c1', compraSemente('70'))).toMatch(/negativo/);
+  });
+});
+
+describe('V3', () => {
+  it('culturas sem duplicidade por maiúsculas/minúsculas', () => {
+    expect(culturaPadrao('SOJA')).toBe('Soja');
+    expect(culturaPadrao(' milho ')).toBe('Milho');
+    expect(culturaPadrao('feijao')).toBe('Feijão');
+    expect(culturaPadrao('MILHO SAFRINHA')).toBe('Milho safrinha');
+    expect(culturasUnicas(['Soja', 'SOJA', 'soja', 'Milho', 'MILHO'])).toEqual(['Soja', 'Milho']);
+    expect(normalizeRecord('colheitas', { cultura: 'SOJA', kg: '1' }, {}).cultura).toBe('Soja');
+  });
+
+  it('talhão por safra: antigos aparecem em todas até serem copiados', () => {
+    const areas: Rec[] = [{ id: 'a', nome: 'T1' }, { id: 'b', nome: 'T1', safra: '2026/27', origem: 'a' }, { id: 'c', nome: 'T2', safra: '2025/26' }];
+    expect(areas.filter((t) => talhaoNaSafra(t, '2025/26', areas)).map((t) => t.id)).toEqual(['a', 'c']);
+    expect(areas.filter((t) => talhaoNaSafra(t, '2026/27', areas)).map((t) => t.id)).toEqual(['b']);
+    // a cópia pode ter o mesmo nome; outro talhão com o mesmo nome na mesma safra não
+    expect(validateRecord('areas', { nome: 'T1', safra: '2026/27', origem: 'a', area: '10' }, { areas: areas.filter((x) => x.id !== 'b') }).nome).toBeUndefined();
+    expect(validateRecord('areas', { nome: 't1', safra: '2026/27', origem: 'a', area: '10' }, { areas }).nome).toBeTruthy();
+    // registro de uma safra não usa talhão de outra
+    expect(validateRecord('colheitas', { data: '2025-03-01', safra: '2025/26', talhao: 'b', cultura: 'Soja', kg: '1' }, { areas }).talhao).toMatch(/safra 2026\/27/);
+  });
+
+  const compraDef = (extra: Record<string, string> = {}) => ({
+    id: 'd1', data: '2025-08-01', safra: '2025/26', tipo: 'Compra', categoria: 'Defensivos agrícolas', fornecedor: 'Agro',
+    itens: JSON.stringify([
+      { produto: 'Glifo', quantidade: '100', unidade: 'L', preco: '20', total: '2000', classificacao: 'Herbicidas', principioAtivo: 'Glifosato', lote: 'A', validade: '2026-12-31' },
+      { produto: 'Glifo', quantidade: '50', unidade: 'L', preco: '22', total: '1100', classificacao: 'Herbicidas', lote: 'B', validade: '2026-03-31' },
+    ]),
+    ...extra,
+  });
+  it('estoque: lotes que vencem antes saem primeiro, histórico, ajustes e alertas', () => {
+    const db: Record<string, Rec[]> = {
+      areas: [{ id: 't', nome: 'T1', area: '100' }],
+      precos: [compraDef()],
+      aplicacoes: [{ id: 'a1', data: '2025-10-01', safra: '2025/26', talhao: 't', cultura: 'Soja', tipo: 'Dessecação', produto: 'glifo', doseNum: '3', unidade: 'L', area: '20' }],
+      ajustes: [{ id: 'j1', data: '2025-11-01', insumo: 'I|glifo|L', tipo: 'Avaria', quantidade: '5', justificativa: 'galão furado' }],
+    };
+    const e = estoqueInsumos(db)[0];
+    expect(e.comprado).toBe(150);
+    expect(e.usado).toBe(65);
+    expect(e.saldo).toBe(85);
+    expect(e.lotes.find((l) => l.lote === 'B')!.saldo).toBe(0); // vence antes: consumido primeiro
+    expect(e.lotes.find((l) => l.lote === 'A')!.saldo).toBe(85);
+    expect(e.movimentos.map((m) => m.tipo)).toEqual(['Entrada', 'Entrada', 'Saída', 'Ajuste']);
+    expect(e.movimentos[2]).toMatchObject({ talhao: 'T1', cultura: 'Soja', descricao: 'Aplicação · Dessecação' });
+    expect(e.classificacoes).toEqual(['Herbicidas']);
+    expect(estoqueNaSafra(e, '2026/27')).toMatchObject({ anterior: 85, entradas: 0, saidas: 0, final: 85 });
+    const al = alertasEstoque([e], { [e.chave]: 100 }, '2026-12-15');
+    expect(al.map((a) => a.nivel)).toEqual(['baixo', 'vencendo']);
+    // ajuste maior que o saldo é recusado; justificativa obrigatória
+    const aj = validateRecord('ajustes', { data: '2025-12-01', insumo: 'I|glifo|L', tipo: 'Perda', quantidade: '90' }, db);
+    expect(aj.quantidade).toMatch(/Maior que o estoque/);
+    expect(aj.justificativa).toBeTruthy();
+  });
+
+  it('aplicação baixa o estoque e não pode deixá-lo negativo', () => {
+    const db: Record<string, Rec[]> = { areas: [{ id: 't', nome: 'T1', area: '100' }], precos: [compraDef()] };
+    const r = normalizeRecord('aplicacoes', { data: '2025-10-01', safra: '2025/26', talhao: 't', cultura: 'Soja', tipo: 'Dessecação', produto: 'Glifo', abrangencia: 'Área total', doseNum: '2', unidade: 'L' }, db);
+    expect(validateRecord('aplicacoes', r, db, ['2025/26']).produto).toMatch(/Estoque insuficiente: disponível 150 L, a aplicação usa 200 L/);
+    const ok = normalizeRecord('aplicacoes', { ...r, doseNum: '1' }, db);
+    expect(validateRecord('aplicacoes', ok, db, ['2025/26'])).toEqual({});
+    expect(validateRecord('aplicacoes', { ...ok, unidade: 'kg' }, db, ['2025/26']).unidade).toMatch(/comprado em L/);
+  });
+
+  it('financeiro: compras e vendas geram lançamentos classificados, sem duplicar', () => {
+    const db: Record<string, Rec[]> = { precos: [compraDef()], graos: [{ id: 'g1', data: '2026-04-01', safra: '2025/26', cultura: 'SOJA', comprador: 'Coop', kg: '60000', preco: '120', status: 'Contratado' }], financeiro: [] };
+    const l = lancamentosPendentes(db);
+    expect(l.map((x) => [x.origem, x.tipo, x.categoria, x.valor, x.status])).toEqual([
+      ['precos:d1', 'Despesa', 'Compra de sementes, fertilizantes e defensivos', 3100, 'Realizado'],
+      ['graos:g1', 'Receita', 'Venda de soja, milho, trigo e outras culturas', 120000, 'Pendente'],
+    ]);
+    db.financeiro = [registroFinanceiro(l[0])];
+    expect(lancamentosPendentes(db).map((x) => x.origem)).toEqual(['graos:g1']);
+    expect(lancamentosDe('precos', { ...compraDef(), tipo: 'Cotação' }, db)).toEqual([]);
+    // categoria define o tipo; investimentos separados
+    const f = normalizeRecord('financeiro', { categoria: 'venda de soja, milho, trigo e outras culturas', tipo: 'Despesa', valor: '10', descricao: 'x', status: 'Realizado', data: '2026-01-01', atividade: 'Geral' }, {});
+    expect([f.categoria, f.tipo, f.natureza]).toEqual(['Venda de soja, milho, trigo e outras culturas', 'Receita', 'Operacional']);
+    expect(naturezaFinanceira({ categoria: 'Compra e venda de maquinários e implementos' })).toBe('Investimento');
+    const fluxo = fluxoDeCaixa([{ tipo: 'Receita', status: 'Realizado', data: '2026-01-05', valor: '100' }, { tipo: 'Despesa', status: 'Realizado', data: '2026-02-01', valor: '30' }, { tipo: 'Despesa', status: 'Pendente', vencimento: '2026-03-01', valor: '50' }]);
+    expect(fluxo.map((m) => [m.mes, m.acumulado, m.aPagar])).toEqual([['2026-01', 100, 0], ['2026-02', 70, 0], ['2026-03', 70, 50]]);
+  });
+
+  it('patrimônio: depreciação, valorização e histórico de avaliações', () => {
+    expect(valorEstimado({ categoria: 'Tratores, colheitadeiras e pulverizadores', valorAquisicao: '500000', dataCompra: '2021-01-01' }, '2026-01-01')).toBeCloseTo(500000 * (1 - 0.1 * (1826 / 365.25)), 0);
+    expect(valorEstimado({ categoria: 'Carros, caminhonetes e caminhões', valorAquisicao: '100000', dataCompra: '2010-01-01' }, '2026-01-01')).toBe(10000);
+    expect(valorEstimado({ categoria: 'Terras e propriedades rurais', valorAquisicao: '1000000', valorizacao: '10', dataCompra: '2024-01-01' }, '2026-01-01')).toBeCloseTo(1000000 * 1.1 ** (731 / 365.25), 0);
+    const p1 = normalizeRecord('patrimonio', { id: 'p', nome: 'Trator', tipo: 'Bem', categoria: 'Implementos agrícolas', valor: '100', data: '2026-01-01' }, {});
+    const p2 = normalizeRecord('patrimonio', { ...p1, valor: '90', data: '2026-06-01' }, { patrimonio: [p1] });
+    expect(JSON.parse(p2.avaliacoes)).toEqual([{ data: '2026-01-01', valor: '100' }, { data: '2026-06-01', valor: '90' }]);
+    const venda = lancamentosDe('patrimonio', { ...p2, situacao: 'Vendido', valorVenda: '95', dataVenda: '2026-07-01', lancarCompra: 'Sim', valorAquisicao: '120', dataCompra: '2020-01-01' }, {});
+    expect(venda.map((v) => [v.tipo, v.categoria, v.valor])).toEqual([['Despesa', 'Compra e venda de maquinários e implementos', 120], ['Receita', 'Compra e venda de maquinários e implementos', 95]]);
+  });
+
+  it('receitas passivas: parcelas, reajuste, suspensão e encerramento', () => {
+    let r = normalizeRecord('receitas', { id: 'r', fonte: 'Aluguel de imóveis', descricao: 'Casa', valor: '1000', periodicidade: 'Trimestral', inicio: '2026-01-10', situacao: 'Ativa' }, {});
+    expect(ocorrenciasReceita(r, '2026-12-31').map((o) => o.data)).toEqual(['2026-01-10', '2026-04-10', '2026-07-10', '2026-10-10']);
+    r = normalizeRecord('receitas', { ...r, valor: '1200', reajusteDesde: '2026-07-01' }, { receitas: [r] });
+    expect(ocorrenciasReceita(r, '2026-12-31').map((o) => o.valor)).toEqual([1000, 1000, 1200, 1200]);
+    expect(receitaPassivaMensal([r])).toBe(400);
+    const enc = { ...r, situacao: 'Encerrada', fim: '2026-05-01' };
+    expect(ocorrenciasReceita(enc, '2026-12-31').length).toBe(2);
+    expect(validateRecord('receitas', { ...r, situacao: 'Encerrada' }, {}).fim).toBeTruthy();
+    expect(chaveRecebimento(r, '2026-01-10')).toBe('receitas:r:2026-01-10');
   });
 });

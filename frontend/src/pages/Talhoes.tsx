@@ -9,6 +9,8 @@ import { useTela } from '../tela.ts';
 import { ModulePage } from './ModulePage.tsx';
 import { geoStats, lerMapa, parseGeo, type Poly } from '../geo.ts';
 import { Empty, Metrics, PageHeader, Panel } from '../components/ui.tsx';
+import { relatorioTalhao } from '../relatorioTalhao.ts';
+import { baixar, gerarXlsx, imprimirRelatorio } from '../exportar.ts';
 
 const rad = (d: number) => (d * Math.PI) / 180;
 
@@ -81,7 +83,8 @@ const ACEITA = '.kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.g
 
 /** Importa um KML/KMZ do Google Earth: cria os talhões e desenha os contornos automaticamente. */
 function ImportarMapa() {
-  const { db, farm, reload, toast } = useApp();
+  const { rows, farm, reload, toast, safraFiltro } = useApp();
+  const safra = safraFiltro !== '*' && safraFiltro !== '-' ? safraFiltro : farm.safra_ativa;
   const [busy, setBusy] = useState(false);
   const [resultado, setResultado] = useState<{ arquivo: string; criados: string[]; ignorados: string[]; falhas: string[] } | null>(null);
 
@@ -90,7 +93,8 @@ function ImportarMapa() {
     setBusy(true);
     try {
       const lidas = await lerMapa(file);
-      const existentes = new Map((db.areas ?? []).map((a) => [a.nome.trim().toLowerCase(), a]));
+      const doSafra = rows('areas').filter((a) => !a.safra || a.safra === safra || safraFiltro === '*');
+      const existentes = new Map(doSafra.map((a) => [a.nome.trim().toLowerCase(), a]));
       const usados = new Set(existentes.keys());
       const r = { arquivo: file.name, criados: [] as string[], ignorados: [] as string[], falhas: [] as string[] };
       for (const a of lidas) {
@@ -104,7 +108,7 @@ function ImportarMapa() {
             let nome = a.nome.trim();
             for (let i = 2; usados.has(nome.toLowerCase()); i++) nome = `${a.nome.trim()} (${i})`;
             usados.add(nome.toLowerCase());
-            const salvo = await api.create(farm.id, 'areas', { nome, uso: 'Lavoura', geo });
+            const salvo = await api.create(farm.id, 'areas', { nome, uso: 'Lavoura', geo, safra });
             r.criados.push(`${nome} (${fmt(n(salvo.area))} ha)`);
           }
         } catch (e) {
@@ -145,8 +149,8 @@ function ImportarMapa() {
       }
     >
       <p className="muted small" style={{ margin: 0 }}>
-        No Google Earth, desenhe cada talhão como polígono e salve como KML. Ao importar, cada polígono vira um talhão com a área
-        medida no mapa de satélite. Talhões já cadastrados nunca são alterados pela importação.
+        No Google Earth, desenhe cada talhão como polígono e salve como KML. Ao importar, cada polígono vira um talhão da safra{' '}
+        <strong>{safra}</strong>, com a área medida no mapa de satélite. Talhões já cadastrados nunca são alterados pela importação.
       </p>
       {resultado && (
         <div className="import-resultado" role="status">
@@ -163,10 +167,11 @@ function ImportarMapa() {
 }
 
 export function Talhoes() {
-  const { db } = useApp();
+  const { rows } = useApp();
   const nav = useNavigate();
-  const areas = [...(db.areas ?? [])].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
-  const comGeo = useMemo(() => (db.areas ?? []).filter((a) => parseGeo(a).length), [db.areas]);
+  const daSafra = rows('areas');
+  const areas = [...daSafra].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
+  const comGeo = useMemo(() => daSafra.filter((a) => parseGeo(a).length), [daSafra]);
   const abrir = useMemo(() => (a: Rec) => nav(`/talhoes/${a.id}`), [nav]);
   const usos = ['Lavoura', 'Pastagem', 'Reserva', 'Outro'];
   return (
@@ -220,7 +225,7 @@ export function Talhoes() {
 
 export function FichaTalhao() {
   const { id } = useParams();
-  const { db } = useApp();
+  const { db, farm, toast } = useApp();
   const t = (db.areas ?? []).find((a) => a.id === id);
   if (!t) return <Empty title="Talhão não encontrado." />;
   const polys = parseGeo(t);
@@ -233,10 +238,25 @@ export function FichaTalhao() {
     <>
       <PageHeader
         title={t.nome}
-        desc={`${t.uso || 'Uso não informado'}${t.posse ? ' · ' + t.posse : ''}${t.obs ? ' · ' + t.obs : ''}`}
+        desc={`${t.safra ? 'Safra ' + t.safra + ' · ' : ''}${t.uso || 'Uso não informado'}${t.posse ? ' · ' + t.posse : ''}${t.obs ? ' · ' + t.obs : ''}`}
         sector="agricultura"
         actions={
           <>
+            <button
+              className="btn"
+              onClick={() => {
+                const ok = imprimirRelatorio(`Talhão ${t.nome} — ${farm.nome}`, `Relatório completo do talhão · emitido em ${new Date().toLocaleDateString('pt-BR')}`, relatorioTalhao(db, t, farm.propriedade?.precoSaca ?? {}));
+                if (!ok) toast('Libere as janelas pop-up deste site para gerar o PDF.', 'erro');
+              }}
+            >
+              Exportar PDF
+            </button>
+            <button
+              className="btn"
+              onClick={() => baixar(gerarXlsx(relatorioTalhao(db, t, farm.propriedade?.precoSaca ?? {})), `talhao-${t.nome.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}.xlsx`)}
+            >
+              Exportar Excel
+            </button>
             <Link className="btn" to="/talhoes">
               Voltar aos talhões
             </Link>

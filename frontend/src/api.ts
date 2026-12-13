@@ -55,6 +55,9 @@ export const api = {
     request<Rec>('PUT', `/farms/${farmId}/records/${section}/${id}`, data),
   remove: (farmId: string, section: string, id: string) => request('DELETE', `/farms/${farmId}/records/${section}/${id}`),
 
+  importarFinanceiro: (farmId: string) => request<{ criados: number }>('POST', `/farms/${farmId}/financeiro/importar`),
+  excluirSafra: (farmId: string, safra: string) => request<{ removidos: number; farm: Farm }>('POST', `/farms/${farmId}/safras/excluir`, { safra }),
+
   backup: (farmId: string) => request<unknown>('GET', `/farms/${farmId}/backup`),
   restore: (farmId: string, data: unknown) => request<{ count: number }>('POST', `/farms/${farmId}/restore`, data),
 };

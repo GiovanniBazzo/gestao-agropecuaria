@@ -6,6 +6,7 @@ import { PageHeader, Panel, printPage } from '../components/ui.tsx';
 import { RecordForm } from '../components/RecordForm.tsx';
 import { RecordTable } from '../components/RecordTable.tsx';
 import { SectionExtras } from '../components/SectionExtras.tsx';
+import { chaveEdicao, chaveRascunho, lerRascunho, ler, apagarRascunho } from '../rascunho.ts';
 
 export function ModuleRoute() {
   const { section = '' } = useParams();
@@ -35,7 +36,17 @@ export function ModulePage(props: {
   const list = props.filtro ? rows(section).filter(props.filtro) : rows(section);
   const nav = useNavigate();
   // Com registros já lançados, o formulário começa recolhido para a tabela aparecer primeiro.
-  const [aberto, setAberto] = useState<boolean | null>(null);
+  // um rascunho de registro novo reabre o formulário; uma edição em andamento volta a ser editada
+  const [aberto, setAberto] = useState<boolean | null>(() => (lerRascunho(chaveRascunho(farm.id, section, undefined, props.defaults)) ? true : null));
+  useEffect(() => {
+    if (loading || editing) return;
+    const id = ler(chaveEdicao(farm.id, section));
+    if (!id) return;
+    const r = (rows(section) ?? []).find((x) => x.id === id) ?? null;
+    if (r && lerRascunho(chaveRascunho(farm.id, section, id))) setEditing(r);
+    else apagarRascunho(chaveEdicao(farm.id, section));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]);
   const showForm = !!editing || (!props.semCadastro && (aberto ?? (!loading && list.length === 0)));
 
   useEffect(() => {
@@ -87,7 +98,15 @@ export function ModulePage(props: {
               )
             }
           >
-            <RecordForm section={section} editing={editing} onDone={() => setEditing(null)} defaults={props.defaults} />
+            <RecordForm
+              section={section}
+              editing={editing}
+              onDone={() => {
+                apagarRascunho(chaveEdicao(farm.id, section));
+                setEditing(null);
+              }}
+              defaults={props.defaults}
+            />
           </Panel>
         ) : props.semCadastro ? null : (
           <div className="no-print" style={{ marginBottom: 16 }}>

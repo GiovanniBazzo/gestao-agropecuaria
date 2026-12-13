@@ -1,6 +1,6 @@
 // Validação e normalização de registros — roda no navegador (feedback imediato)
 // e na API (fonte de verdade).
-import { SECTIONS, REF_TARGET, MICRONUTRIENTES, LEGADO_PLANTIO, UNIDADES_DOSE_FERTILIZANTE, UNIDADES_TRATAMENTO, unidadesDaCategoria, type Rec } from './sections.ts';
+import { SECTIONS, REF_TARGET, MICRONUTRIENTES, LEGADO_PLANTIO, UNIDADES_DOSE_FERTILIZANTE, TIPO_DA_CATEGORIA, unidadesDaCategoria, origemTravada, type Rec } from './sections.ts';
 import {
   type Db,
   n,
@@ -29,7 +29,15 @@ import {
   chaveInsumo,
   textoSaldo,
   fmt,
+  culturaPadrao,
+  categoriaFinanceiraPadrao,
+  naturezaFinanceira,
+  talhaoNaSafra,
+  baseInsumo,
+  unidadeAplicacao,
+  today,
   type ItemCompra,
+  type MarcoReceita,
 } from './calc.ts';
 
 export type Errors = Record<string, string>;
@@ -52,6 +60,12 @@ function limparItem(i: ItemCompra, categoria: string): ItemCompra {
     const emb = dec(i.sementesEmb) || String(sementesPorEmbalagemPadrao(out.unidade, out.pms) || '');
     if (emb) out.sementesEmb = emb;
   }
+  if (categoria !== 'Sementes') {
+    if (has(i.classificacao)) out.classificacao = String(i.classificacao).trim().replace(/\s+/g, ' ');
+    if (has(i.principioAtivo)) out.principioAtivo = String(i.principioAtivo).trim();
+  }
+  if (has(i.lote)) out.lote = String(i.lote).trim();
+  if (has(i.validade)) out.validade = String(i.validade).trim();
   if (categoria === 'Fertilizantes') {
     if (out.unidade === 'sc' || out.unidade === 'big bag') out.kgEmb = dec(i.kgEmb) || String(kgPorEmbalagemPadrao(out.unidade));
     for (const k of ['n', 'p', 'k', 's'] as const) if (has(i[k])) out[k] = dec(i[k]);
@@ -71,7 +85,7 @@ function gravarPlano(r: Rec, db: Db) {
   );
   if (pl.tratamentos.length)
     r.tratamentos = JSON.stringify(
-      pl.tratamentos.map((t) => opc({ produto: t.produto, dose: s(t.dose, 4), unidade: t.unidade, quantidade: s(t.quantidade, 4), unidadeBase: t.unidadeBase, preco: s(t.preco, 4), custo: s(t.custo, 2) })),
+      pl.tratamentos.map((t) => opc({ produto: t.produto, precoKg: s(t.precoKg, 4), kg: s(t.kg, 3), kgInformado: t.kgInformado ? '1' : '', custo: s(t.custo, 2) })),
     );
   else delete r.tratamentos;
   if (pl.fertilizantes.length)
@@ -102,6 +116,47 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
   if (input.id) r.id = input.id;
 
   const areaTalhao = () => (db.areas ?? []).find((a) => a.id === r.talhao)?.area;
+  const anterior = r.id ? (db[section] ?? []).find((x) => x.id === r.id) : undefined;
+  // a mesma cultura escrita de jeitos diferentes ("SOJA", "soja") vira um nome só
+  if (has(r.cultura)) r.cultura = culturaPadrao(r.cultura);
+
+  if (section === 'financeiro') {
+    r.categoria = categoriaFinanceiraPadrao(r.categoria);
+    const tipo = TIPO_DA_CATEGORIA[r.categoria];
+    if (tipo && !origemTravada(r.origem)) r.tipo = tipo;
+    r.natureza = naturezaFinanceira(r);
+  }
+  if (section === 'ajustes') {
+    const e = estoqueInsumos(db).find((x) => x.chave === r.insumo);
+    if (e) {
+      r.produto = e.produto;
+      r.unidade = e.unidade;
+    }
+  }
+  if (section === 'patrimonio') {
+    if (r.tipo === 'Dívida') for (const k of ['categoria', 'situacao', 'dataCompra', 'valorAquisicao', 'lancarCompra']) delete r[k];
+    else r.situacao ||= 'Ativo';
+    // cada novo valor de mercado entra no histórico de avaliações
+    const hist = listaJSON(anterior?.avaliacoes);
+    const ult = hist.at(-1);
+    if (has(r.valor) && (!ult || n(ult.valor) !== n(r.valor))) hist.push({ data: r.data || today(), valor: r.valor });
+    if (hist.length) r.avaliacoes = JSON.stringify(hist);
+  }
+  if (section === 'receitas') {
+    // reajuste, suspensão e reativação ficam no histórico; o cálculo das parcelas usa o valor de cada data
+    const hist = listaJSON(anterior?.historico) as unknown as MarcoReceita[];
+    const hoje = today();
+    if (!hist.length) hist.push({ desde: r.inicio || hoje, valor: r.valor ?? '' });
+    else {
+      const vigente = [...hist].reverse().find((h) => h.evento !== 'Suspensa');
+      if (vigente && n(vigente.valor) !== n(r.valor)) hist.push({ desde: r.reajusteDesde || hoje, valor: r.valor ?? '', evento: 'Reajuste' });
+      if (anterior?.situacao !== 'Suspensa' && r.situacao === 'Suspensa') hist.push({ desde: hoje, valor: '0', evento: 'Suspensa' });
+      if (anterior?.situacao === 'Suspensa' && r.situacao === 'Ativa') hist.push({ desde: hoje, valor: r.valor ?? '', evento: 'Reativada' });
+    }
+    r.historico = JSON.stringify(hist);
+    delete r.reajusteDesde;
+    if (r.situacao !== 'Encerrada') delete r.fim;
+  }
 
   if (section === 'plantios' && plantioNovo(r)) {
     for (const [k] of LEGADO_PLANTIO) delete r[k];
@@ -243,6 +298,11 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
     if (has(r[field]) && others.some((x) => lower(x[field]) === lower(r[field]))) e[field] = msg;
   };
 
+  // Talhão do registro precisa ser da mesma safra.
+  if (r.talhao && r.safra && section !== 'areas') {
+    const t = (db.areas ?? []).find((a) => a.id === r.talhao);
+    if (t && t.safra && t.safra !== r.safra && !e.talhao) e.talhao = `Este talhão é da safra ${t.safra}. Importe-o para a safra ${r.safra} em Safras.`;
+  }
   // Área do registro não pode passar a área do talhão.
   if (r.talhao && has(r.area) && section !== 'areas') {
     const t = (db.areas ?? []).find((a) => a.id === r.talhao);
@@ -250,11 +310,35 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
   }
 
   switch (section) {
-    case 'areas':
-      unique('nome', 'Já existe um talhão com esse nome.');
-      // Talhão novo só entra pelo arquivo KML, com o contorno desenhado.
-      if (!r.id && !parseGeoField(r.geo).length) e.geo = 'Cadastre o talhão importando o arquivo KML do Google Earth.';
+    case 'areas': {
+      // nome único entre os talhões que aparecem juntos numa mesma safra
+      const todas = db.areas ?? [];
+      const juntos = (x: Rec) =>
+        x.safra && r.safra ? x.safra === r.safra
+          : !x.safra && !r.safra ? true
+            : x.safra ? x.origem !== r.id && talhaoNaSafra(r, x.safra, todas) : r.origem !== x.id && talhaoNaSafra(x, r.safra!, todas);
+      if (has(r.nome) && others.some((x) => lower(x.nome) === lower(r.nome) && juntos(x))) e.nome = 'Já existe um talhão com esse nome nesta safra.';
+      // Talhão novo só entra pelo arquivo KML (ou copiado de outra safra).
+      if (!r.id && !r.origem && !parseGeoField(r.geo).length) e.geo = 'Cadastre o talhão importando o arquivo KML do Google Earth.';
       break;
+    }
+    case 'ajustes': {
+      const est = estoqueInsumos(db, r.id).find((x) => x.chave === r.insumo);
+      if (!est) e.insumo = 'Escolha um produto do estoque.';
+      else if (n(r.quantidade) > est.saldo + 1e-6) e.quantidade = `Maior que o estoque disponível (${textoSaldo(est, Math.max(0, est.saldo))}).`;
+      if (has(r.justificativa) && String(r.justificativa).trim().length < 5) e.justificativa = 'Descreva o motivo do ajuste.';
+      break;
+    }
+    case 'receitas':
+      if (r.situacao === 'Encerrada' && !r.fim) e.fim = 'Informe quando a receita foi encerrada.';
+      if (r.fim && r.inicio && r.fim < r.inicio) e.fim = 'Antes do primeiro recebimento.';
+      break;
+    case 'patrimonio': {
+      const tam = (r.fotos ?? '').length + (r.documentos ?? '').length;
+      if (tam > 3_300_000) e.documentos = 'Fotos e documentos passam de 2,5 MB. Remova algum arquivo ou envie versões menores.';
+      if (r.situacao === 'Vendido' && !r.dataVenda) e.dataVenda = 'Informe a data da venda.';
+      break;
+    }
     case 'maquinas':
       unique('nome', 'Já existe uma máquina com essa identificação.');
       break;
@@ -271,6 +355,7 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
         else if (!(n(i.quantidade) > 0)) e.itens = `${i.produto}: informe a quantidade.`;
         else if (!unidadesDaCategoria(cat).includes(i.unidade)) e.itens = `${i.produto}: escolha a unidade.`;
         else if (!(n(i.preco) > 0)) e.itens = `${i.produto}: informe o preço unitário.`;
+        else if (has(i.validade) && !DATE.test(i.validade!)) e.itens = `${i.produto}: validade inválida.`;
         else if (cat === 'Sementes' && !(n(i.sementesEmb) > 0)) e.itens = `${i.produto}: informe as sementes por embalagem ou o PMS.`;
         else if (cat === 'Sementes' && has(i.pms) && !(n(i.pms) > 0)) e.itens = `${i.produto}: PMS inválido.`;
         else if (cat === 'Fertilizantes' && has(i.kgEmb) && !(n(i.kgEmb) > 0)) e.itens = `${i.produto}: informe os kg por embalagem.`;
@@ -300,12 +385,10 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       if (!e.cultivares && somaAreas > n(r.area) + 1e-6) e.cultivares = `A soma das áreas das cultivares (${fmt(somaAreas)} ha) passa a área semeada (${fmt(n(r.area))} ha).`;
       for (const t of pl.tratamentos) {
         if (e.tratamentos) break;
-        if (!t.produto) e.tratamentos = 'Escolha o produto do tratamento.';
-        else if (!(t.dose > 0)) e.tratamentos = `${t.produto}: informe a dose.`;
-        else if (!UNIDADES_TRATAMENTO.includes(t.unidade)) e.tratamentos = `${t.produto}: escolha a unidade da dose.`;
+        if (!t.produto) e.tratamentos = 'Informe o produto ou serviço do tratamento.';
+        else if (!(t.precoKg > 0)) e.tratamentos = `${t.produto}: informe o preço por kg de semente tratada.`;
         else if (t.aviso) e.tratamentos = `${t.produto}: ${t.aviso}`;
-        else if (!t.item) e.tratamentos = `${t.produto}: produto sem compra em Compra X Preço.`;
-        else if (t.falta) e.tratamentos = `${t.produto}: estoque insuficiente. Faltam ${textoSaldo(t.item, t.falta)}. ${t.comprar}`;
+        else if (t.kg > pl.kgSementes + 0.01 && pl.kgSementes > 0) e.tratamentos = `${t.produto}: mais kg tratados (${fmt(t.kg, 1)}) do que sementes no plantio (${fmt(pl.kgSementes, 1)} kg).`;
       }
       for (const f of pl.fertilizantes) {
         if (e.fertilizantes) break;
@@ -319,7 +402,17 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       }
       break;
     }
-    case 'aplicacoes':
+    case 'aplicacoes': {
+      // produto comprado: confere unidade e saldo (a aplicação baixa o estoque)
+      const doProduto = estoqueInsumos(db, r.id).filter((x) => x.unidade !== 'sementes' && lower(x.produto) === lower(r.produto));
+      if (doProduto.length && has(r.doseNum)) {
+        const b = baseInsumo(unidadeAplicacao(r));
+        const est = doProduto.find((x) => x.unidade === b.unidade);
+        const precisa = doseAplicacao(r) * n(r.area) * b.fator;
+        if (!est) e.unidade = `O produto foi comprado em ${doProduto[0].unidade}: use uma dose em ${doProduto[0].unidade === 'L' ? 'L ou mL' : doProduto[0].unidade === 'kg' ? 'kg ou g' : doProduto[0].unidade}.`;
+        else if (precisa > est.saldo + 1e-6) e.produto = `Estoque insuficiente: disponível ${textoSaldo(est, Math.max(0, est.saldo))}, a aplicação usa ${textoSaldo(est, precisa)}.`;
+      }
+    }
       if (r.abrangencia === 'Área parcial' && !(n(r.area) > 0)) e.area = 'Informe quantos hectares foram aplicados.';
       if (!n(r.preco) && has(r.doseNum)) e.preco = 'Produto sem compra cadastrada: informe o preço ou cadastre a compra.';
       break;

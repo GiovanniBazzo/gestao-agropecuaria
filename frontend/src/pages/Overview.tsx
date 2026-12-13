@@ -23,7 +23,7 @@ import { BarChart, Donut, PALETA } from '../components/charts.tsx';
 
 export function Overview() {
   const { db, rows, farm, nameOf, safraFiltro } = useApp();
-  const areas = db.areas ?? [];
+  const areas = rows('areas');
   const areaCad = sum(areas, 'area');
   const areaTotal = n(farm.propriedade.area) || areaCad;
   const fin = financeTotals(rows('financeiro'));

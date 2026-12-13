@@ -49,7 +49,9 @@ export const MENU: { title: string; items: Item[] }[] = [
     title: 'Administração',
     items: [
       m('financeiro'),
+      m('receitas'),
       m('estoque'),
+      m('ajustes'),
       m('maquinas'),
       m('diesel'),
       m('abastecimentos'),
@@ -64,8 +66,8 @@ export const MENU: { title: string; items: Item[] }[] = [
 ];
 
 export function Layout() {
-  const { farm, farms, selectFarm, safraFiltro, setSafraFiltro, user, logout, db } = useApp();
-  const areaTotal = Number(farm.propriedade.area) || sum(db.areas ?? [], 'area');
+  const { farm, farms, selectFarm, safraFiltro, setSafraFiltro, user, logout, rows } = useApp();
+  const areaTotal = Number(farm.propriedade.area) || sum(rows('areas'), 'area');
   const [menuAberto, setMenuAberto] = useState(false);
   const loc = useLocation();
   const tela = useTela();

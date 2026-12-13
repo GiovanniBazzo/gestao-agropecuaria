@@ -11,6 +11,14 @@ import {
   referencesTo,
   isValidSafra,
   areaDoMapa,
+  culturaPadrao,
+  lancamentosDe,
+  lancamentosPendentes,
+  registroFinanceiro,
+  naturezaFinanceira,
+  estoqueInsumos,
+  origemTravada,
+  ORIGENS_DO_MODULO,
   type Db,
   type Rec,
 } from './shared/index.ts';
@@ -113,6 +121,30 @@ app.get(
 );
 
 // ---------------- Propriedades ----------------
+/** Culturas da propriedade e preços da saca sem repetição por maiúsculas/minúsculas (mantém a área e o preço informados). */
+function unificarCulturasDaPropriedade(p: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...p };
+  if (Array.isArray(p.culturas)) {
+    const m = new Map<string, { cultura: string; area: string }>();
+    for (const c of p.culturas as { cultura?: string; area?: string }[]) {
+      const nome = culturaPadrao(c?.cultura);
+      if (!nome) continue;
+      const atual = m.get(nome);
+      if (!atual) m.set(nome, { ...c, cultura: nome, area: String(c?.area ?? '') });
+      else if (!atual.area && c?.area) atual.area = String(c.area);
+    }
+    out.culturas = [...m.values()];
+  }
+  if (p.precoSaca && typeof p.precoSaca === 'object') {
+    const m: Record<string, string> = {};
+    for (const [k, v] of Object.entries(p.precoSaca as Record<string, string>)) {
+      const nome = culturaPadrao(k);
+      if (nome && (!m[nome] || !Number(m[nome]))) m[nome] = String(v ?? '');
+    }
+    out.precoSaca = m;
+  }
+  return out;
+}
 function farmInput(body: Record<string, unknown>): Partial<Farm> {
   const out: Partial<Farm> = {};
   if (body.nome !== undefined) {
@@ -120,7 +152,7 @@ function farmInput(body: Record<string, unknown>): Partial<Farm> {
     if (!nome) throw new HttpError(400, 'Informe o nome da propriedade.', { nome: 'Preencha este campo.' });
     out.nome = nome;
   }
-  if (body.propriedade && typeof body.propriedade === 'object') out.propriedade = body.propriedade as Record<string, unknown>;
+  if (body.propriedade && typeof body.propriedade === 'object') out.propriedade = unificarCulturasDaPropriedade(body.propriedade as Record<string, unknown>);
   if (Array.isArray(body.safras)) {
     const safras = [...new Set(body.safras.map(String))];
     const bad = safras.find((s) => !isValidSafra(s));
@@ -169,15 +201,55 @@ app.get(
   '/api/farms/:farmId/records',
   wrap(async (req, res) => {
     const farm = await getFarm(req);
+    let lista = await store.records(farm.id);
+    // culturas antigas escritas de jeitos diferentes ("SOJA", "soja") passam a ter um nome só, sem perder registros
+    const corrigir = lista.filter((r) => typeof r.data.cultura === 'string' && r.data.cultura && culturaPadrao(r.data.cultura) !== r.data.cultura);
+    const prop = farm.propriedade ?? {};
+    const propNova = unificarCulturasDaPropriedade(prop);
+    if (corrigir.length || JSON.stringify(propNova) !== JSON.stringify(prop)) {
+      await store.transaction(async () => {
+        for (const r of corrigir) await store.updateRecord(farm.id, r.id, { ...r.data, cultura: culturaPadrao(r.data.cultura) }, r.version);
+        if (JSON.stringify(propNova) !== JSON.stringify(prop)) await store.updateFarm(req.userId!, farm.id, { propriedade: propNova });
+      });
+      lista = await store.records(farm.id);
+    }
     const out: Record<string, Rec[]> = Object.fromEntries(SECTION_KEYS.map((k) => [k, []]));
-    for (const r of await store.records(farm.id)) (out[r.section] ??= []).push(toClient(r));
+    for (const r of lista) (out[r.section] ??= []).push(toClient(r));
     res.json(out);
   }),
 );
 
+/**
+ * Mantém o financeiro em dia com compras e vendas: cria, atualiza ou remove os lançamentos vinculados.
+ * Valor, categoria e descrição seguem a origem; situação, datas de pagamento e vencimento ficam como o produtor marcou.
+ */
+async function sincronizarFinanceiro(farmId: string, section: string, rec: Rec | null, id: string, db: Db, byId: Map<string, StoredRecord>) {
+  const prefixos = ORIGENS_DO_MODULO[section];
+  if (!prefixos) return;
+  const desejados = rec ? lancamentosDe(section, { ...rec, id }, db) : [];
+  const existentes = (db.financeiro ?? []).filter((f) => prefixos.some((p) => f.origem === `${p}:${id}`));
+  for (const l of desejados) {
+    const atual = existentes.find((f) => f.origem === l.origem);
+    if (!atual) {
+      const novo = registroFinanceiro(l);
+      await store.insertRecord(farmId, 'financeiro', { ...novo, natureza: naturezaFinanceira(novo) });
+      continue;
+    }
+    const st = byId.get(atual.id!);
+    if (!st) continue;
+    const dados: Rec = { ...st.data, tipo: l.tipo, categoria: l.categoria, descricao: l.descricao, valor: String(l.valor), atividade: l.atividade, safra: l.safra, cultura: l.cultura };
+    if (dados.status === 'Realizado') dados.data ||= l.data;
+    else dados.vencimento ||= l.data;
+    dados.natureza = naturezaFinanceira(dados);
+    if (JSON.stringify(dados) !== JSON.stringify(st.data)) await store.updateRecord(farmId, atual.id!, dados, st.version);
+  }
+  for (const f of existentes) if (!desejados.some((l) => l.origem === f.origem)) await store.deleteRecord(farmId, f.id!);
+}
+
 /** Efeitos colaterais de negócio após salvar um registro. */
 async function afterSave(farmId: string, section: string, rec: Rec, isNew: boolean) {
   const { db, byId } = await loadDb(farmId);
+  await sincronizarFinanceiro(farmId, section, rec, rec.id!, db, byId);
   if (section === 'crias' && isNew && rec.condicao === 'Viva') {
     const mae = db.rebanho.find((a) => a.id === rec.mae);
     await store.insertRecord(farmId, 'rebanho', {
@@ -240,9 +312,15 @@ app.put(
     const cur = await store.record(farm.id, id);
     if (!cur || cur.section !== section) throw new HttpError(404, 'Registro não encontrado.');
     const version = Number(req.body?._v ?? cur.version);
+    let body: Rec = req.body ?? {};
+    if (section === 'financeiro' && origemTravada(cur.data.origem)) {
+      // lançamento gerado por compra/venda: só situação, datas e observações mudam aqui
+      const { status, data, vencimento, obs } = body;
+      body = { ...cur.data, status, data, vencimento, obs };
+    }
     const out = await store.transaction(async () => {
       const prevAnimal = cur.data.animal;
-      const rec = await prepare(farm, section, req.body ?? {}, id);
+      const rec = await prepare(farm, section, body, id);
       const saved = await store.updateRecord(farm.id, id, rec, version);
       if (saved === 'conflict')
         throw new HttpError(409, 'Este registro foi alterado em outra janela. Recarregue a página e tente de novo.');
@@ -279,14 +357,69 @@ app.delete(
       const erro = conferirEstoqueCompra(db, id, null);
       if (erro) throw new HttpError(409, erro);
     }
+    if (section === 'financeiro' && origemTravada(cur.data.origem))
+      throw new HttpError(409, 'Este lançamento vem de uma compra ou venda. Exclua ou altere o registro de origem.');
     await store.transaction(async () => {
       await store.deleteRecord(farm.id, id);
+      const fresh = await loadDb(farm.id);
+      await sincronizarFinanceiro(farm.id, section, null, id, fresh.db, fresh.byId);
       if (section === 'pesagens' && cur.data.animal) {
         const fresh = await loadDb(farm.id);
         await syncAnimalWeight(farm.id, cur.data.animal, fresh.db, fresh.byId);
       }
     });
     res.json({ ok: true });
+  }),
+);
+
+// ---------------- Financeiro: compras e vendas anteriores à integração ----------------
+app.post(
+  '/api/farms/:farmId/financeiro/importar',
+  wrap(async (req, res) => {
+    const farm = await getFarm(req);
+    const criados = await store.transaction(async () => {
+      const { db } = await loadDb(farm.id);
+      const pend = lancamentosPendentes(db);
+      for (const l of pend) {
+        const novo = registroFinanceiro(l);
+        await store.insertRecord(farm.id, 'financeiro', { ...novo, natureza: naturezaFinanceira(novo) });
+      }
+      return pend.length;
+    });
+    res.json({ ok: true, criados });
+  }),
+);
+
+// ---------------- Excluir safra ----------------
+app.post(
+  '/api/farms/:farmId/safras/excluir',
+  wrap(async (req, res) => {
+    const farm = await getFarm(req);
+    const safra = String(req.body?.safra ?? '');
+    if (!farm.safras.includes(safra)) throw new HttpError(404, 'Safra não encontrada.');
+    if (farm.safras.length <= 1) throw new HttpError(400, 'Mantenha pelo menos uma safra.');
+    const removidos = await store.transaction(async () => {
+      const { db } = await loadDb(farm.id);
+      const daSafra = new Set<string>();
+      for (const [sec, lista] of Object.entries(db)) if (SECTIONS[sec]?.fields.some((f) => f.name === 'safra')) for (const r of lista) if (r.safra === safra) daSafra.add(r.id!);
+      // lançamentos financeiros gerados por registros que serão excluídos vão junto
+      for (const f of db.financeiro ?? []) if (f.origem && daSafra.has(f.origem.split(':')[1])) daSafra.add(f.id!);
+      const resto: Db = Object.fromEntries(Object.entries(db).map(([k, v]) => [k, v.filter((r) => !daSafra.has(r.id!))]));
+      // registros de outras safras não podem ficar apontando para o que sai
+      for (const [sec, lista] of Object.entries(resto))
+        for (const r of lista)
+          for (const f of SECTIONS[sec]?.fields ?? [])
+            if (REF_TARGET[f.type] && r[f.name] && daSafra.has(r[f.name]))
+              throw new HttpError(409, `Não é possível excluir: ${SECTIONS[sec].title} de outra safra usa um registro desta safra.`);
+      const antes = new Map(estoqueInsumos(db).map((e) => [e.chave, e.saldo]));
+      const neg = estoqueInsumos(resto).find((e) => e.saldo < -1e-6 && e.saldo < (antes.get(e.chave) ?? 0) - 1e-6);
+      if (neg) throw new HttpError(409, `Não é possível excluir: o estoque de ${neg.produto} ficaria negativo (foi usado em outra safra).`);
+      for (const id of daSafra) await store.deleteRecord(farm.id, id);
+      const safras = farm.safras.filter((x) => x !== safra);
+      await store.updateFarm(req.userId!, farm.id, { safras, safra_ativa: farm.safra_ativa === safra ? safras.at(-1)! : farm.safra_ativa });
+      return daSafra.size;
+    });
+    res.json({ ok: true, removidos, farm: await store.farm(req.userId!, farm.id) });
   }),
 );
 
@@ -381,6 +514,12 @@ app.post(
             const v = r[f.name];
             if (v === undefined || v === null || v === '') continue;
             data[f.name] = REF_TARGET[f.type] ? (idMap.get(String(v)) ?? '') : typeof v === 'object' ? JSON.stringify(v) : String(v);
+          }
+          // vínculos por id dentro de textos: "precos:<id>" no financeiro e o talhão de origem da cópia
+          if (data.origem) {
+            const [pref, oldId, ...resto] = data.origem.split(':');
+            if (s.key === 'areas') data.origem = idMap.get(data.origem) ?? '';
+            else if (oldId && idMap.has(oldId)) data.origem = [pref, idMap.get(oldId), ...resto].join(':');
           }
           // talhão com mapa: a área é sempre a medida no contorno
           if (s.key === 'areas' && areaDoMapa(data.geo) > 0) data.area = String(areaDoMapa(data.geo));
