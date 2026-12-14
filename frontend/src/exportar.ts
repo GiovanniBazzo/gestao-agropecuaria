@@ -30,7 +30,10 @@ function planilha(sec: Secao) {
   // células coloridas: estilos 5–9 (texto) e 10–14 (número) com o preenchimento do nível
   const comCor = (s0: number, k: number, i: number) => {
     const nv = sec.cores?.[k]?.[i];
-    return nv ? (s0 === 2 ? 9 + nv : 4 + nv) : s0;
+    if (nv) return s0 === 2 ? 9 + nv : 4 + nv;
+    // colunas centralizadas (ex.: valores da análise de solo)
+    if (sec.colunas[i]?.centro) return s0 === 2 ? 16 : s0 === 0 ? 15 : s0;
+    return s0;
   };
   const linhas = [
     `<row r="1">${sec.colunas.map((c, i) => `<c r="${letra(i)}1" t="inlineStr" s="1"><is><t>${esc(c.titulo)}</t></is></c>`).join('')}</row>`,
@@ -80,7 +83,7 @@ export function gerarXlsx(secoes: Secao[]): Blob {
     ),
     // estilos: 0 padrão, 1 cabeçalho em negrito, 2 número, 3 moeda, 4 data
     'xl/styles.xml': strToU8(
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${[1, 2, 3, 4, 5].map((nv) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${CORES_NIVEL[nv][0].slice(1)}"/></patternFill></fill>`).join('')}</fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="15"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="4" applyNumberFormat="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/>${[1, 2, 3, 4, 5].map((nv) => `<xf fillId="${nv + 1}" applyFill="1"/>`).join('')}${[1, 2, 3, 4, 5].map((nv) => `<xf numFmtId="4" fillId="${nv + 1}" applyFill="1" applyNumberFormat="1"/>`).join('')}</cellXfs></styleSheet>`,
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${[1, 2, 3, 4, 5].map((nv) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${CORES_NIVEL[nv][0].slice(1)}"/></patternFill></fill>`).join('')}</fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="17"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="4" applyNumberFormat="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/>${[1, 2, 3, 4, 5].map((nv) => `<xf fillId="${nv + 1}" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>`).join('')}${[1, 2, 3, 4, 5].map((nv) => `<xf numFmtId="4" fillId="${nv + 1}" applyFill="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>`).join('')}<xf applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="4" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs></styleSheet>`,
     ),
   };
   secoes.forEach((s, i) => (arquivos[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(planilha(s))));
