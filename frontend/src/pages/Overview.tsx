@@ -15,6 +15,8 @@ import {
   n,
   sum,
   today,
+  fmtDate,
+  agendaLeite,
   type SectorKey,
 } from '@agro/shared';
 import { useApp } from '../state.tsx';
@@ -29,7 +31,11 @@ export function Overview() {
   const areaTotal = n(farm.propriedade.area) || areaCad;
   const fin = financeTotals(rows('financeiro'));
   const colh = harvestGroups(rows('colheitas'));
-  const alerts = alertas(db, nameOf);
+  const alerts = [
+    ...alertas(db, nameOf),
+    // gado de leite: partos, secagens, diagnósticos e carências dos próximos 7 dias
+    ...agendaLeite(db, today(), 7).map((a) => ({ tipo: (a.tipo === 'Carência' ? 'manejo' : 'agenda') as 'manejo' | 'agenda', texto: `Leite · ${nameOf('vacas', a.vaca)}: ${a.texto} (${fmtDate(a.data)})`, section: 'vacas', id: a.vaca })),
+  ];
   const tela = useTela();
   const [todosAvisos, setTodosAvisos] = useState(false);
   // celular mostra menos avisos para os indicadores e setores não ficarem lá embaixo

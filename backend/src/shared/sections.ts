@@ -14,6 +14,7 @@ export type FieldType =
   | 'safra'
   | 'area' // referência a um talhão (id)
   | 'animal' // referência a um animal/lote do rebanho (id)
+  | 'vaca' // referência a um animal do gado de leite (id)
   | 'machine' // referência a uma máquina (id)
   | 'cultura' // cultura (lista padrão + culturas da propriedade)
   | 'itens' // lista de produtos de uma compra (JSON)
@@ -40,7 +41,7 @@ export interface Field {
   /** Foto padronizada: recortada e redimensionada para este tamanho (px). */
   foto?: { largura: number; altura: number };
   /** Sugestões de preenchimento (ex.: produtos já comprados). */
-  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente' | 'pluviometros' | 'entradas' | 'tiposAplicacao' | 'lotes' | 'alimentos';
+  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente' | 'pluviometros' | 'entradas' | 'tiposAplicacao' | 'lotes' | 'alimentos' | 'lotesLeite';
   /** Etapa do formulário em que o campo aparece (ex.: Identificação, Sementes). */
   grupo?: string;
 }
@@ -114,6 +115,7 @@ export const CATEGORIAS_FINANCEIRO = [
   'Mão de obra',
   'Prestação e contratação de serviços',
   'Receitas passivas',
+  'Venda de leite',
   'Outras receitas e despesas',
 ];
 /** Categorias que definem sozinhas se o lançamento é receita ou despesa. */
@@ -124,6 +126,7 @@ export const TIPO_DA_CATEGORIA: Record<string, 'Receita' | 'Despesa'> = {
   'Manutenção de maquinários': 'Despesa',
   'Mão de obra': 'Despesa',
   'Receitas passivas': 'Receita',
+  'Venda de leite': 'Receita',
 };
 /** Investimentos em bens ficam separados dos custos de produção. */
 export const CATEGORIAS_INVESTIMENTO = ['Compra e venda de imóveis e terras', 'Compra e venda de maquinários e implementos'];
@@ -269,12 +272,16 @@ export const LEGADO_PLANTIO: [string, string][] = [
 ];
 
 /** Lançamento financeiro gerado por outro módulo: valor e categoria vêm da origem. */
-export const ORIGENS_FINANCEIRO = ['precos', 'graos', 'diesel', 'manutencoes', 'rebanho-compra', 'rebanho-venda', 'patrimonio-compra', 'patrimonio-venda'];
+export const ORIGENS_FINANCEIRO = ['vendasLeite', 'precos', 'graos', 'diesel', 'manutencoes', 'rebanho-compra', 'rebanho-venda', 'patrimonio-compra', 'patrimonio-venda'];
 export const origemTravada = (origem?: string) => !!origem && ORIGENS_FINANCEIRO.includes(origem.split(':')[0]);
 
 export const PROFUNDIDADES_SOLO = ['0–10 cm', '10–20 cm', '0–20 cm', '20–40 cm', 'Outra'];
 export const SISTEMAS_SOLO = ['Convencional', 'Plantio direto — implantação', 'Plantio direto consolidado'];
 export const CULTURAS_RECOMENDACAO_SOLO = ['Soja', 'Milho', 'Milho para silagem', 'Trigo', 'Feijão', 'Aveia branca', 'Aveia preta', 'Aveia (forragem)'];
+
+export const CATEGORIAS_LEITE = ['Terneira', 'Terneiro', 'Novilha', 'Vaca em lactação', 'Vaca seca', 'Reprodutor'];
+export const EVENTOS_REPRODUTIVOS = ['Cio', 'Inseminação artificial', 'Monta natural', 'Diagnóstico de gestação', 'Parto', 'Aborto', 'Secagem'];
+export const MANEJOS_LEITE = ['Vacinação', 'Vermifugação', 'Tratamento', 'Mastite clínica', 'Mastite subclínica', 'Outro'];
 
 const isTrigo = (r: Rec) => /trigo/i.test(r.cultura ?? '');
 
@@ -697,6 +704,153 @@ const list: Section[] = [
       f('obs', 'Causa / observações', 'textarea'),
     ],
   },
+  // ---------------- Gado de leite ----------------
+  {
+    key: 'vacas',
+    title: 'Gado de leite — animais',
+    desc: 'Cadastro individual do gado de leite, separado do gado de corte. O histórico fica com o animal, independente da safra.',
+    group: 'pecuaria',
+    sector: 'pecuaria',
+    labelField: 'brinco',
+    fields: [
+      f('brinco', 'Brinco', 'text', true),
+      f('nome', 'Nome'),
+      f('raca', 'Raça'),
+      f('nascimento', 'Nascimento', 'date'),
+      f('origem', 'Origem', 'select', false, ['Nascida na propriedade', 'Comprada']),
+      f('categoria', 'Categoria', 'select', true, CATEGORIAS_LEITE),
+      f('lote', 'Lote', 'text', false, undefined, { sugestoes: 'lotesLeite' }),
+      f('situacao', 'Situação', 'select', true, ['Ativa', 'Vendida', 'Morta', 'Descartada']),
+      f('mae', 'Mãe', 'vaca'),
+      f('obs', 'Observações', 'textarea'),
+    ],
+    columns: ['brinco', 'nome', 'raca', 'categoria', 'lote', 'situacao'],
+  },
+  {
+    key: 'ordenhas',
+    title: 'Produção de leite',
+    desc: 'Produção individual por ordenha. O leite descartado (tratamento, carência, colostro) não conta como vendável.',
+    group: 'pecuaria',
+    sector: 'pecuaria',
+    labelField: 'vaca',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('vaca', 'Vaca', 'vaca', true),
+      f('manha', 'Manhã (L)', 'number'),
+      f('tarde', 'Tarde (L)', 'number'),
+      f('noite', 'Noite (L)', 'number'),
+      f('descarte', 'Leite descartado (L)', 'number'),
+      f('motivoDescarte', 'Motivo do descarte', 'select', false, ['Carência de medicamento', 'Mastite', 'Colostro', 'Outro'], { showIf: (r) => !!r.descarte && Number(r.descarte) > 0 }),
+      f('litros', 'Total do dia (L)', 'number', false, undefined, { computed: true }),
+    ],
+    columns: ['data', 'vaca', 'manha', 'tarde', 'noite', 'litros', 'descarte'],
+  },
+  {
+    key: 'eventosLeite',
+    title: 'Reprodução (leite)',
+    desc: 'Cio, inseminação, monta, diagnóstico, parto, aborto e secagem. A previsão de parto e de secagem é calculada a partir da cobertura.',
+    group: 'pecuaria',
+    sector: 'pecuaria',
+    labelField: 'tipo',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('vaca', 'Vaca', 'vaca', true),
+      f('tipo', 'Evento', 'select', true, EVENTOS_REPRODUTIVOS),
+      f('semen', 'Sêmen / touro', 'text', false, undefined, { showIf: (r) => r.tipo === 'Inseminação artificial' || r.tipo === 'Monta natural' }),
+      f('resultado', 'Resultado', 'select', false, ['Prenhe', 'Vazia'], { showIf: (r) => r.tipo === 'Diagnóstico de gestação' }),
+      f('cria', 'Identificação da cria', 'text', false, undefined, { showIf: (r) => r.tipo === 'Parto', hint: 'A cria é cadastrada nos animais, vinculada à mãe' }),
+      f('sexoCria', 'Sexo da cria', 'select', false, ['Fêmea', 'Macho'], { showIf: (r) => r.tipo === 'Parto' }),
+      f('custo', 'Custo (R$)', 'number'),
+      f('obs', 'Observações', 'textarea'),
+      f('partoPrevisto', 'Parto previsto', 'date', false, undefined, { computed: true }),
+      f('secagemPrevista', 'Secagem prevista', 'date', false, undefined, { computed: true }),
+    ],
+    columns: ['data', 'vaca', 'tipo', 'semen', 'resultado', 'partoPrevisto'],
+  },
+  {
+    key: 'sanidadeLeite',
+    title: 'Sanidade (leite)',
+    desc: 'Vacinas, vermífugos, tratamentos e mastite, com carência do leite e da carne. Leite em carência não pode ser vendido.',
+    group: 'pecuaria',
+    sector: 'pecuaria',
+    labelField: 'tipo',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('vaca', 'Vaca', 'vaca', true),
+      f('tipo', 'Manejo', 'select', true, MANEJOS_LEITE),
+      f('quarto', 'Quarto mamário', 'select', false, ['AD', 'AE', 'PD', 'PE', 'Vários'], { showIf: (r) => /mastite/i.test(r.tipo ?? '') }),
+      f('produto', 'Medicamento / vacina'),
+      f('dose', 'Dose'),
+      f('custo', 'Custo (R$)', 'number'),
+      f('carenciaLeite', 'Carência do leite (dias)', 'integer'),
+      f('carenciaCarne', 'Carência da carne (dias)', 'integer'),
+      f('proximo', 'Próxima dose / retorno', 'date'),
+      f('obs', 'Observações', 'textarea'),
+      f('leiteLiberado', 'Leite liberado em', 'date', false, undefined, { computed: true }),
+      f('carneLiberada', 'Carne liberada em', 'date', false, undefined, { computed: true }),
+    ],
+    columns: ['data', 'vaca', 'tipo', 'produto', 'leiteLiberado', 'custo'],
+  },
+  {
+    key: 'qualidadeLeite',
+    title: 'Qualidade do leite',
+    desc: 'Resultados do laticínio: CCS, CPP e composição, com bonificações e penalizações.',
+    group: 'pecuaria',
+    sector: 'pecuaria',
+    labelField: 'data',
+    fields: [
+      f('data', 'Data da análise', 'date', true),
+      f('ccs', 'CCS (mil células/mL)', 'number'),
+      f('cpp', 'CPP (mil UFC/mL)', 'number'),
+      f('gordura', 'Gordura (%)', 'number'),
+      f('proteina', 'Proteína (%)', 'number'),
+      f('lactose', 'Lactose (%)', 'number'),
+      f('solidos', 'Sólidos totais (%)', 'number'),
+      f('bonificacao', 'Bonificação (R$)', 'number'),
+      f('penalizacao', 'Penalização (R$)', 'number'),
+      f('obs', 'Observações', 'textarea'),
+    ],
+    columns: ['data', 'ccs', 'cpp', 'gordura', 'proteina', 'bonificacao', 'penalizacao'],
+  },
+  {
+    key: 'tratoLeite',
+    title: 'Alimentação (leite)',
+    desc: 'Silagem, feno, pré-secado, pastagem, concentrado e suplementos por lote ou animal. Alimentos do estoque são baixados automaticamente.',
+    group: 'pecuaria',
+    sector: 'forragens',
+    labelField: 'produto',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('lote', 'Lote', 'text', false, undefined, { sugestoes: 'lotesLeite' }),
+      f('vaca', 'Animal', 'vaca'),
+      f('tipo', 'Tipo de alimento', 'select', true, ['Silagem', 'Feno', 'Pré-secado', 'Pastagem', 'Concentrado', 'Suplemento']),
+      f('produto', 'Alimento', 'text', true, undefined, { sugestoes: 'alimentos' }),
+      f('kg', 'Quantidade total (kg)', 'positive', true),
+      f('dias', 'Dias de fornecimento', 'positive'),
+      f('preco', 'Custo por kg (R$)', 'number', false, undefined, { hint: 'Vazio = custo médio do estoque' }),
+    ],
+    columns: ['data', 'lote', 'vaca', 'tipo', 'produto', 'kg'],
+  },
+  {
+    key: 'vendasLeite',
+    title: 'Venda de leite',
+    desc: 'Leite entregue ao laticínio e preço por litro. Cada venda entra sozinha no financeiro como receita.',
+    group: 'pecuaria',
+    sector: 'pecuaria',
+    labelField: 'laticinio',
+    fields: [
+      f('data', 'Data do pagamento', 'date', true),
+      f('referencia', 'Mês de referência', 'text', true, undefined, { hint: 'Ex.: 2026-11' }),
+      f('laticinio', 'Laticínio', 'text', true),
+      f('litros', 'Litros vendidos', 'positive', true),
+      f('preco', 'Preço por litro (R$)', 'positive', true),
+      f('bonificacao', 'Bonificação (R$)', 'number'),
+      f('penalizacao', 'Desconto / penalização (R$)', 'number'),
+      f('status', 'Situação', 'select', true, ['Recebido', 'A receber']),
+      f('valor', 'Valor líquido (R$)', 'number', false, undefined, { computed: true }),
+    ],
+    columns: ['data', 'referencia', 'laticinio', 'litros', 'preco', 'valor', 'status'],
+  },
   {
     key: 'financeiro',
     title: 'Financeiro',
@@ -710,7 +864,7 @@ const list: Section[] = [
       f('status', 'Situação', 'select', true, ['Realizado', 'Pendente']),
       f('data', 'Data de pagamento / recebimento', 'date'),
       f('vencimento', 'Vencimento', 'date'),
-      f('atividade', 'Atividade', 'select', true, ['Agricultura', 'Pecuária', 'Geral'], { showIf: (r) => !origemTravada(r.origem) }),
+      f('atividade', 'Atividade', 'select', true, ['Agricultura', 'Pecuária', 'Leite', 'Geral'], { showIf: (r) => !origemTravada(r.origem) }),
       f('descricao', 'Descrição', 'text', true, undefined, { showIf: (r) => !origemTravada(r.origem) }),
       f('valor', 'Valor (R$)', 'positive', true, undefined, { showIf: (r) => !origemTravada(r.origem) }),
       f('safra', 'Safra (opcional)', 'safra', false, undefined, { showIf: (r) => !origemTravada(r.origem) }),
@@ -970,6 +1124,7 @@ export const REF_TARGET: Partial<Record<FieldType, string>> = {
   area: 'areas',
   animal: 'rebanho',
   machine: 'maquinas',
+  vaca: 'vacas',
 };
 
 export function hasField(section: string, name: string) {

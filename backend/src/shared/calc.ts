@@ -1197,7 +1197,7 @@ export function estoqueAlimentos(db: Db, ignorar?: string): SaldoAlimento[] {
   };
   for (const f of db.forragens ?? []) if (has(f.produto) && n(f.kg) > 0) { const e = item(f.produto); e.entrada += n(f.kg); e.valor += custoForragem(f); }
   for (const s of silagens(db)) { const e = item(PRODUTO_SILAGEM); e.entrada += s.kgMV; e.valor += s.custo; }
-  for (const c of db.alimentacao ?? []) if (c.id !== ignorar && has(c.produto) && m.has(norm(c.produto))) item(c.produto).consumo += n(c.kg);
+  for (const c of [...(db.alimentacao ?? []), ...(db.tratoLeite ?? [])]) if (c.id !== ignorar && has(c.produto) && m.has(norm(c.produto))) item(c.produto).consumo += n(c.kg);
   for (const p of db.perdasAlimento ?? []) if (p.id !== ignorar && has(p.produto) && m.has(norm(p.produto))) { const e = item(p.produto); e.perdas += n(p.kg); e.perdasPorEtapa[p.etapa ?? 'Outras'] = (e.perdasPorEtapa[p.etapa ?? 'Outras'] ?? 0) + n(p.kg); }
   return [...m.values()].map(({ valor, ...e }) => ({ ...e, saldo: e.entrada - e.consumo - e.perdas, custoKg: e.entrada ? valor / e.entrada : 0 })).sort((a, b) => a.produto.localeCompare(b.produto, 'pt-BR'));
 }
@@ -1352,6 +1352,7 @@ export interface LancamentoOrigem {
 /** Prefixos de origem que cada módulo gera no financeiro. */
 export const ORIGENS_DO_MODULO: Record<string, string[]> = {
   precos: ['precos'],
+  vendasLeite: ['vendasLeite'],
   graos: ['graos'],
   diesel: ['diesel'],
   manutencoes: ['manutencoes'],
@@ -1373,6 +1374,10 @@ export function lancamentosDe(section: string, r: Rec, db: Db): LancamentoOrigem
       return [{ ...base, origem: `precos:${id}`, tipo: 'Despesa', categoria: 'Compra de sementes, fertilizantes e defensivos', valor, data: r.data, atividade: 'Agricultura', cultura: culturaPadrao(r.cultura),
         descricao: [`Compra de ${(categoriaCompra(r) || 'insumos').toLowerCase()}`, r.fornecedor, r.nota ? 'NF ' + r.nota : ''].filter(Boolean).join(' · ') }];
     }
+    case 'vendasLeite':
+      if (!(n(r.valor) > 0)) return [];
+      return [{ ...base, safra: safraDaData(r.data), origem: `vendasLeite:${id}`, tipo: 'Receita', categoria: 'Venda de leite', valor: n(r.valor), data: r.data, atividade: 'Leite',
+        descricao: [`Leite ${r.referencia ?? ''}`.trim(), r.laticinio, `${fmt(n(r.litros), 0)} L`].filter(Boolean).join(' · '), status: r.status === 'A receber' ? 'Pendente' : 'Realizado' }];
     case 'graos': {
       if (!(n(r.preco) > 0) || !['Contratado', 'Entregue'].includes(r.status ?? '')) return [];
       return [{ ...base, origem: `graos:${id}`, tipo: 'Receita', categoria: 'Venda de soja, milho, trigo e outras culturas', valor: round(sacas(n(r.kg)) * n(r.preco), 2), data: r.data, atividade: 'Agricultura',

@@ -148,6 +148,31 @@ await analise('2025-07-12', '2025/26', t1.id, 'C1', '0–10 cm', { argila: '48',
 await analise('2025-07-12', '2025/26', t1.id, 'C1', '10–20 cm', { argila: '52', mo: '2.4', phAgua: '5.0', smp: '5.5', al: '1.1', p: '3.8', k: '55', ca: '2.6', mg: '0.9', s: '6', cu: '0.7', zn: '0.3', b: '0.2', mn: '7' });
 await analise('2025-07-12', '2025/26', t2.id, 'S1', '0–20 cm', { sistema: 'Convencional', culturaRec: 'Milho', expectativa: '9', argila: '35', mo: '2.2', phAgua: '5.0', smp: '5.4', al: '0.9', p: '9', k: '60', ca: '2.4', mg: '0.8', s: '4', cu: '0.3', zn: '0.4', b: '0.1', mn: '4' });
 
+// gado de leite
+const dia = (d) => { const x = new Date(); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); };
+const vacas = [];
+for (const [brinco, nome, cat] of [['L-01', 'Estrela', 'Vaca em lactação'], ['L-02', 'Mimosa', 'Vaca em lactação'], ['L-03', 'Pintada', 'Vaca em lactação'], ['L-04', 'Bonita', 'Vaca seca'], ['L-05', 'Faceira', 'Novilha']])
+  vacas.push(await add('vacas', { brinco, nome, raca: 'Holandesa', nascimento: '2021-03-10', origem: 'Nascida na propriedade', categoria: cat, lote: cat === 'Novilha' ? 'Recria' : 'Lactação', situacao: 'Ativa' }));
+for (const [i, v] of vacas.slice(0, 3).entries()) {
+  await add('eventosLeite', { data: dia(-120 - i * 30), vaca: v.id, tipo: 'Parto' });
+  await add('eventosLeite', { data: dia(-60 - i * 10), vaca: v.id, tipo: 'Inseminação artificial', semen: 'Touro Alfa', custo: '85' });
+  if (i < 2) await add('eventosLeite', { data: dia(-25 - i * 10), vaca: v.id, tipo: 'Diagnóstico de gestação', resultado: 'Prenhe' });
+  for (let d = -30; d <= -1; d++) {
+    const base = 28 - i * 4 - (i === 2 && d > -7 ? 6 : 0);
+    await add('ordenhas', { data: dia(d), vaca: v.id, manha: String(base * 0.55), tarde: String(base * 0.45) });
+  }
+}
+await add('eventosLeite', { data: dia(-200), vaca: vacas[3].id, tipo: 'Inseminação artificial', semen: 'Touro Beta' });
+await add('eventosLeite', { data: dia(-150), vaca: vacas[3].id, tipo: 'Diagnóstico de gestação', resultado: 'Prenhe' });
+await add('sanidadeLeite', { data: dia(-2), vaca: vacas[2].id, tipo: 'Mastite clínica', quarto: 'AD', produto: 'Antibiótico intramamário', custo: '95', carenciaLeite: '4' });
+await add('sanidadeLeite', { data: dia(-40), vaca: vacas[0].id, tipo: 'Vacinação', produto: 'Brucelose / clostridioses', custo: '18', proximo: dia(5) });
+for (const [m, ccs, cpp] of [[-60, 380, 45], [-30, 310, 38], [-1, 290, 30]]) await add('qualidadeLeite', { data: dia(m), ccs: String(ccs), cpp: String(cpp), gordura: '3.6', proteina: '3.2', lactose: '4.5', solidos: '12.1', bonificacao: '120' });
+await add('tratoLeite', { data: dia(-15), lote: 'Lactação', tipo: 'Silagem', produto: 'Silagem de milho', kg: '9000', dias: '30' });
+await add('tratoLeite', { data: dia(-15), lote: 'Lactação', tipo: 'Concentrado', produto: 'Ração 22% PB', kg: '1800', preco: '2.1', dias: '30' });
+await add('vendasLeite', { data: dia(-1), referencia: dia(-31).slice(0, 7), laticinio: 'Laticínio Serrano', litros: '1950', preco: '2.45', bonificacao: '120', status: 'Recebido' });
+await add('financeiro', { tipo: 'Despesa', status: 'Realizado', data: dia(-10), atividade: 'Leite', categoria: 'Mão de obra', descricao: 'Ordenhador', valor: '2400' });
+await add('financeiro', { tipo: 'Despesa', status: 'Realizado', data: dia(-8), atividade: 'Leite', categoria: 'Outras receitas e despesas', descricao: 'Energia da ordenha', valor: '640' });
+
 // compras e vendas cadastradas antes também entram no financeiro
 await call('POST', `/api/farms/${farm.id}/financeiro/importar`);
 console.log(`Dados de demonstração criados. Entre com ${email} / ${senha}`);

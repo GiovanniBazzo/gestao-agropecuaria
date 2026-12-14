@@ -114,8 +114,8 @@ export function LineChart(props: { data: Ponto[]; format?: (v: number) => string
   return (
     <div ref={ref}>
     <svg className="grafico" viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" aria-label={props.title}>
-      {[min, (min + max) / 2, max].map((v) => (
-        <g key={v}>
+      {[min, (min + max) / 2, max].map((v, gi) => (
+        <g key={gi}>
           <line x1={pad.l} x2={w - pad.r} y1={y(v)} y2={y(v)} stroke="#D3DDD5" />
           <text x={pad.l - 6} y={y(v) + 4} textAnchor="end">
             {f(v)}

@@ -55,6 +55,7 @@ import {
 import { normalizeRecord, validateRecord, referencesTo, conferirEstoqueCompra } from './validate.ts';
 import type { Rec } from './sections.ts';
 import * as solo from './solo/fertilidade.ts';
+import { situacaoVaca, producaoPorDia, quedasProducao, carenciasAtivas, resultadoLeite, criaDoParto } from './leite.ts';
 
 describe('safras', () => {
   it('aceita anos consecutivos', () => {
@@ -726,4 +727,47 @@ describe('fertilidade do solo (Manual RS/SC 2016)', () => {
     expect(pl.custoHa).toBeCloseTo(500 * 3 + ((80 - 25) / 0.45) * 3.5);
     expect(solo.lerFormula('02-20-20')).toEqual({ n: 2, p: 20, k: 20 });
   });
+});
+
+describe('gado de leite', () => {
+  const db: Record<string, Rec[]> = {
+    vacas: [{ id: 'v1', brinco: '10', categoria: 'Vaca em lactação', situacao: 'Ativa' }, { id: 'v2', brinco: '11', categoria: 'Novilha', situacao: 'Ativa' }],
+    eventosLeite: [
+      { id: 'e1', vaca: 'v1', data: '2025-01-10', tipo: 'Parto' },
+      { id: 'e2', vaca: 'v1', data: '2026-01-15', tipo: 'Parto' },
+      { id: 'e3', vaca: 'v1', data: '2026-04-01', tipo: 'Inseminação artificial' },
+      { id: 'e4', vaca: 'v1', data: '2026-05-10', tipo: 'Diagnóstico de gestação', resultado: 'Prenhe' },
+      { id: 'e5', vaca: 'v2', data: '2026-10-01', tipo: 'Inseminação artificial' },
+    ],
+    ordenhas: [
+      ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map((d) => ({ id: 'o' + d, vaca: 'v1', data: `2026-11-${String(d).padStart(2, '0')}`, manha: '12', tarde: '10', noite: '0' })),
+      ...[21, 22, 23, 24, 25, 26, 27].map((d) => ({ id: 'q' + d, vaca: 'v1', data: `2026-11-${d}`, manha: '8', tarde: '8' })),
+    ],
+    sanidadeLeite: [{ id: 's1', vaca: 'v1', data: '2026-11-25', tipo: 'Mastite clínica', custo: '120', leiteLiberado: '2026-11-30' }],
+    vendasLeite: [{ id: 'l1', data: '2026-11-28', referencia: '2026-11', laticinio: 'X', litros: '500', preco: '2.5', valor: '1250', status: 'Recebido' }],
+  };
+  it('situação, DEL, previsão de parto e secagem e intervalo entre partos', () => {
+    const s = solo2(db);
+    expect(s.emLactacao).toBe(true);
+    expect(s.del).toBe(daysBetweenT('2026-01-15', '2026-11-27'));
+    expect(s.partoPrevisto).toBe('2027-01-09');
+    expect(s.secagemPrevista).toBe('2026-11-10');
+    expect(s.intervaloPartos).toBe(370);
+    expect(situacaoVaca(db, db.vacas[1], '2026-11-27').diagnosticoPendente).toBe(true);
+  });
+  it('produção, queda, carência e resultado', () => {
+    expect(producaoPorDia(db, '2026-11-01', '2026-11-01')[0]).toMatchObject({ litros: 22, vacas: 1, media: 22 });
+    expect(quedasProducao(db, '2026-11-27')[0].vaca).toBe('v1');
+    expect(carenciasAtivas(db, '2026-11-27').length).toBe(1);
+    const r = resultadoLeite(db, '2026-11-01', '2026-11-30');
+    expect(r.litros).toBe(20 * 22 + 7 * 16);
+    expect(r.receita).toBe(1250);
+    expect(r.sanidade).toBe(120);
+    expect(lancamentosDe('vendasLeite', db.vendasLeite[0], db)[0]).toMatchObject({ tipo: 'Receita', categoria: 'Venda de leite', valor: 1250 });
+    expect(normalizeRecord('ordenhas', { data: '2026-11-28', vaca: 'v1', manha: '10', tarde: '9,5' }, db).litros).toBe('19.5');
+    expect(normalizeRecord('eventosLeite', { data: '2026-04-01', vaca: 'v1', tipo: 'Inseminação artificial' }, db).partoPrevisto).toBe('2027-01-09');
+    expect(criaDoParto({ tipo: 'Parto', cria: '12', sexoCria: 'Fêmea', vaca: 'v1', data: '2027-01-09' }, db.vacas[0])).toMatchObject({ categoria: 'Terneira', mae: 'v1' });
+  });
+  function solo2(d: Record<string, Rec[]>) { return situacaoVaca(d, d.vacas[0], '2026-11-27'); }
+  function daysBetweenT(a: string, b: string) { return Math.round((new Date(b + 'T12:00:00').getTime() - new Date(a + 'T12:00:00').getTime()) / 864e5); }
 });

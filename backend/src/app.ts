@@ -12,6 +12,7 @@ import {
   isValidSafra,
   areaDoMapa,
   culturaPadrao,
+  criaDoParto,
   lancamentosDe,
   lancamentosPendentes,
   registroFinanceiro,
@@ -272,6 +273,10 @@ async function afterSave(farmId: string, section: string, rec: Rec, isNew: boole
     });
   }
   if (section === 'pesagens' && rec.animal) await syncAnimalWeight(farmId, rec.animal, db, byId);
+  if (section === 'eventosLeite' && isNew) {
+    const cria = criaDoParto(rec, db.vacas.find((v) => v.id === rec.vaca));
+    if (cria) await store.insertRecord(farmId, 'vacas', cria);
+  }
 }
 async function syncAnimalWeight(farmId: string, animalId: string, db: Db, byId: Map<string, StoredRecord>) {
   const last = db.pesagens.filter((p) => p.animal === animalId).sort((a, b) => a.data.localeCompare(b.data)).at(-1);

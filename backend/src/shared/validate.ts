@@ -46,6 +46,7 @@ import {
   type ItemCompra,
   type MarcoReceita,
 } from './calc.ts';
+import { GESTACAO_DIAS, PERIODO_SECO_DIAS } from './leite.ts';
 
 export type Errors = Record<string, string>;
 
@@ -162,6 +163,30 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     else delete r.dataAprovacao;
     if (anterior?.plano && !has(input.plano)) r.plano = anterior.plano;
     else if (has(input.plano)) r.plano = String(input.plano);
+  }
+  if (section === 'ordenhas') {
+    const l = n(r.manha) + n(r.tarde) + n(r.noite);
+    r.litros = String(round(l, 2));
+    if (!(n(r.descarte) > 0)) delete r.motivoDescarte;
+  }
+  if (section === 'eventosLeite') {
+    if (r.tipo === 'Inseminação artificial' || r.tipo === 'Monta natural') {
+      r.partoPrevisto = addDays(r.data, GESTACAO_DIAS);
+      r.secagemPrevista = addDays(r.partoPrevisto, -PERIODO_SECO_DIAS);
+    } else { delete r.partoPrevisto; delete r.secagemPrevista; }
+    if (r.tipo !== 'Parto') { delete r.cria; delete r.sexoCria; }
+    if (r.tipo !== 'Diagnóstico de gestação') delete r.resultado;
+  }
+  if (section === 'sanidadeLeite') {
+    if (n(r.carenciaLeite) > 0) r.leiteLiberado = addDays(r.data, n(r.carenciaLeite)); else delete r.leiteLiberado;
+    if (n(r.carenciaCarne) > 0) r.carneLiberada = addDays(r.data, n(r.carenciaCarne)); else delete r.carneLiberada;
+  }
+  if (section === 'vendasLeite') r.valor = String(round(n(r.litros) * n(r.preco) + n(r.bonificacao) - n(r.penalizacao), 2));
+  if (section === 'tratoLeite') {
+    if (r.vaca) delete r.lote;
+    const est = estoqueAlimentos(db, r.id).find((e) => lower(e.produto) === lower(r.produto));
+    if (est) r.produto = est.produto;
+    if (!has(r.preco) && est?.custoKg) r.preco = String(round(est.custoKg, 4));
   }
   if (section === 'clima' && r.data && !r.safra) r.safra = safraDaData(r.data);
   if (section === 'ajustes') {
@@ -337,6 +362,7 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
         break;
       case 'area':
       case 'animal':
+      case 'vaca':
       case 'machine': {
         const target = REF_TARGET[f.type]!;
         if (!(db[target] ?? []).some((x) => x.id === v)) e[f.name] = 'Registro não encontrado.';
@@ -381,8 +407,29 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       if (has(r.justificativa) && String(r.justificativa).trim().length < 5) e.justificativa = 'Descreva o motivo do ajuste.';
       break;
     }
+    case 'vacas':
+      unique('brinco', 'Esse brinco já está cadastrado no gado de leite.');
+      if (r.mae && r.mae === r.id) e.mae = 'O animal não pode ser a própria mãe.';
+      break;
+    case 'ordenhas':
+      if (!(n(r.manha) + n(r.tarde) + n(r.noite) > 0)) e.manha = 'Informe os litros de pelo menos uma ordenha.';
+      if (others.some((x) => x.vaca === r.vaca && x.data === r.data)) e.data = 'Já existe produção dessa vaca nesta data.';
+      if (n(r.descarte) > n(r.manha) + n(r.tarde) + n(r.noite) + 1e-9) e.descarte = 'Maior que a produção do dia.';
+      break;
+    case 'eventosLeite':
+      if (r.tipo === 'Parto' && has(r.cria) && !r.id && (db.vacas ?? []).some((v) => lower(v.brinco) === lower(r.cria))) e.cria = 'Já existe animal com esse brinco.';
+      if (r.tipo === 'Diagnóstico de gestação' && !r.resultado) e.resultado = 'Informe o resultado.';
+      break;
+    case 'tratoLeite':
     case 'alimentacao':
     case 'perdasAlimento': {
+      if (section === 'tratoLeite') {
+        if (!r.vaca && !has(r.lote)) e.lote = 'Escolha o lote ou o animal.';
+        const est2 = estoqueAlimentos(db, r.id).find((x) => lower(x.produto) === lower(r.produto));
+        if (est2 && n(r.kg) > est2.saldo + 1e-6) e.kg = `Maior que o estoque de ${est2.produto} (${qtdExtenso(Math.max(0, est2.saldo), 'kg', 0)}).`;
+        if (!est2 && !(n(r.preco) > 0)) e.preco = 'Alimento fora do estoque: informe o custo por kg.';
+        break;
+      }
       if (section === 'alimentacao' && !r.animal && !has(r.lote)) e.lote = 'Escolha o lote ou o animal.';
       const est = estoqueAlimentos(db, r.id).find((x) => lower(x.produto) === lower(r.produto));
       if (est && n(r.kg) > est.saldo + 1e-6) e.kg = `Maior que o estoque de ${est.produto} (${qtdExtenso(Math.max(0, est.saldo), 'kg', 0)}).`;

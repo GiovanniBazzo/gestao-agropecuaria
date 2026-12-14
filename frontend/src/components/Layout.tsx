@@ -44,7 +44,7 @@ export const MENU: { title: string; items: Item[] }[] = [
   },
   {
     title: 'Pecuária',
-    items: [m('rebanho', 'Rebanho e lotes', '/rebanho'), m('pesagens'), m('crias'), m('manejos'), m('forragens'), m('alimentacao'), m('perdasAlimento')],
+    items: [m('rebanho', 'Rebanho e lotes', '/rebanho'), m('pesagens'), m('crias'), m('manejos'), m('forragens'), m('alimentacao'), m('perdasAlimento'), { to: '/leite', label: 'Gado de leite', sector: 'pecuaria' }],
   },
   {
     title: 'Administração',

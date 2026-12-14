@@ -119,6 +119,20 @@ ok(r.status === 422 && r.json.fields?.responsavel, 'aprovação exige responsáv
 r = await call('POST', `${F}/analisesSolo`, { data: '2026-07-01', safra, talhao, amostra: 'A1', profundidade: '0–20 cm', argila: '45', mo: '3.2', phAgua: '5.1', smp: '5.6', al: '0.6', p: '7.5', k: '85', ca: '4.2', mg: '1.6', culturaRec: 'Soja', situacao: 'Aprovada', responsavel: 'Eng. X' });
 ok(r.status === 201 && r.json.situacao === 'Aprovada' && !!r.json.dataAprovacao, 'análise de solo aprovada');
 
+// gado de leite
+r = await call('POST', `${F}/vacas`, { brinco: 'V1', categoria: 'Vaca em lactação', situacao: 'Ativa' });
+const vaca = r.json.id;
+ok(r.status === 201, 'cadastra vaca de leite');
+r = await call('POST', `${F}/ordenhas`, { data: '2026-11-01', vaca, manha: '12', tarde: '10,5' });
+ok(r.status === 201 && r.json.litros === '22.5', 'produção por ordenha');
+r = await call('POST', `${F}/eventosLeite`, { data: '2026-11-02', vaca, tipo: 'Parto', cria: 'V1-C', sexoCria: 'Fêmea' });
+r = await call('GET', F);
+ok(r.json.vacas.some((v) => v.brinco === 'V1-C' && v.mae === vaca && v.categoria === 'Terneira'), 'parto cadastra a cria ligada à mãe');
+r = await call('POST', `${F}/vendasLeite`, { data: '2026-11-30', referencia: '2026-11', laticinio: 'X', litros: '100', preco: '2.5', status: 'Recebido' });
+const venda = r.json.id;
+r = await call('GET', F);
+ok(r.json.financeiro.some((f) => f.origem === `vendasLeite:${venda}` && f.tipo === 'Receita' && f.valor === '250'), 'venda de leite entra no financeiro');
+
 // V3: financeiro integrado, estoque, culturas, safras
 r = await call('GET', F);
 const finCompras = r.json.financeiro.filter((f) => (f.origem ?? '').startsWith('precos:'));
@@ -151,7 +165,7 @@ ok(r.status === 200 && r.json.removidos === 1 && !r.json.farm.safras.includes('2
 r = await call('GET', `/api/farms/${farm.id}/backup`);
 const backup = r.json;
 r = await call('POST', `/api/farms/${farm.id}/restore`, backup);
-ok(r.status === 200 && r.json.count === 20, "backup e restauração (" + JSON.stringify(r.json) + ")");
+ok(r.status === 200 && r.json.count === 26, "backup e restauração (" + JSON.stringify(r.json) + ")");
 r = await call('GET', F);
 const filha = r.json.rebanho.find((a) => a.idAnimal === 'C1');
 ok(r.json.rebanho.some((a) => a.id === filha.mae), 'vínculos preservados na restauração');

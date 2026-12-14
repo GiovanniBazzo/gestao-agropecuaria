@@ -394,10 +394,12 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
       break;
     case 'area':
     case 'animal':
+    case 'vaca':
     case 'machine': {
       const target = REF_TARGET[f.type]!;
       let opts = db[target] ?? [];
       if (f.type === 'animal') opts = opts.filter((a) => a.situacao === 'Ativo' || a.id === value);
+      if (f.type === 'vaca') opts = opts.filter((a) => a.situacao === 'Ativa' || a.id === value);
       if (f.type === 'area' && ctx.rec.safra) opts = opts.filter((a) => a.id === value || talhaoNaSafra(a, ctx.rec.safra, db.areas ?? []));
       input = (
         <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
@@ -464,6 +466,13 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
       input = (
         <>
           <input id={id} type="text" value={value} list={f.sugestoes ? id + '-sug' : undefined} onChange={(e) => onChange(e.target.value)} />
+          {f.sugestoes === 'lotesLeite' && (
+            <datalist id={id + '-sug'}>
+              {[...new Set((db.vacas ?? []).map((v) => v.lote?.trim() ?? '').filter(Boolean))].map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+          )}
           {f.sugestoes === 'lotes' && (
             <datalist id={id + '-sug'}>
               {nomesLotes(db).filter((l) => l !== 'Sem lote').map((p) => (
