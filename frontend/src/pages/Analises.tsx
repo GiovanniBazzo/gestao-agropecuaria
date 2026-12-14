@@ -15,6 +15,10 @@ import {
   sum,
   type Rec,
   bemAtivo,
+  precoBaseLinha,
+  safraDaData,
+  unidadeExtenso,
+  type LinhaCompra,
 } from '@agro/shared';
 import { useApp } from '../state.tsx';
 import { api } from '../api.ts';
@@ -180,83 +184,104 @@ function PatrimonioPainel() {
 // ---------------- Comparação de preços ----------------
 export function Comparacao() {
   const { db } = useApp();
-  const rows = linhasCompra(db).filter((r) => n(r.quantidade) > 0 && r.produto && r.unidade) as unknown as Rec[];
-  const period = (r: Rec) => (r.safra && isValidSafra(r.safra) ? r.safra : (r.data ?? '').slice(0, 4));
-  const periods = uniq(rows.map(period).filter(Boolean)).sort();
-  const [antes, setAntes] = useState(periods.at(-2) ?? '');
-  const [agora, setAgora] = useState(periods.at(-1) ?? '');
+  // só registros válidos (existentes) com preço; o preço é convertido para a unidade de controle
+  // (quilograma, litro, mil sementes…) pelo peso ou quantidade real de cada embalagem
+  const linhas = linhasCompra(db)
+    .map((l) => ({ l, b: precoBaseLinha(l) }))
+    .filter((x): x is { l: LinhaCompra; b: NonNullable<ReturnType<typeof precoBaseLinha>> } => !!x.b && !!x.l.produto.trim());
+  const period = (l: LinhaCompra) => (l.safra && isValidSafra(l.safra) ? l.safra : safraDaData(l.data));
+  const periods = uniq(linhas.map((x) => period(x.l)).filter(Boolean)).sort();
+  const [antesSel, setAntes] = useState('');
+  const [agoraSel, setAgora] = useState('');
+  const antes = periods.includes(antesSel) ? antesSel : (periods.at(-2) ?? '');
+  const agora = periods.includes(agoraSel) ? agoraSel : (periods.at(-1) ?? '');
   const [cat, setCat] = useState('');
   const [tipo, setTipo] = useState('Compra');
   const [qtd, setQtd] = useState('');
-  const key = (r: Rec) => JSON.stringify([r.produto.trim().toLowerCase(), r.categoria, r.unidade]);
-  const avg = (rs: Rec[]) => (rs.length ? sum(rs, 'total') / sum(rs, 'quantidade') : null);
-  const filtered = rows.filter((r) => !cat || r.categoria === cat);
-  const keys = uniq(filtered.map(key));
+  const key = (x: (typeof linhas)[number]) => JSON.stringify([x.l.produto.trim().toLowerCase(), x.l.categoria, x.b.unidade]);
+  const media = (xs: typeof linhas) => {
+    const q = xs.reduce((a, x) => a + x.b.quantidade, 0);
+    return q > 0 ? xs.reduce((a, x) => a + n(x.l.total), 0) / q : null;
+  };
+  const filtradas = linhas.filter((x) => !cat || x.l.categoria === cat);
+  const comparativo = uniq(filtradas.map(key))
+    .map((k) => {
+      const xs = filtradas.filter((x) => key(x) === k);
+      const ant = xs.filter((x) => period(x.l) === antes && x.l.tipo === 'Compra');
+      const atu = xs.filter((x) => period(x.l) === agora && (x.l.tipo || 'Compra') === tipo);
+      return { k, x: xs[0], a: media(ant), b: media(atu), qAnt: ant.reduce((s, y) => s + y.b.quantidade, 0), qAtu: atu.reduce((s, y) => s + y.b.quantidade, 0) };
+    })
+    // produtos sem registro em nenhum dos dois períodos saem do comparativo
+    .filter((c) => c.a !== null || c.b !== null)
+    .sort((p, q) => p.x.l.produto.localeCompare(q.x.l.produto, 'pt-BR', { numeric: true }));
+  const unidadeTexto = (u: string) => (u === 'mil sementes' ? 'mil sementes' : unidadeExtenso(u, 1));
 
   return (
     <>
       <PageHeader
         title="Comparação de preços"
-        desc="Preço médio ponderado pela quantidade, do mesmo produto e unidade, entre dois períodos. O período anterior considera só compras. Valores nominais, sem inflação, frete ou prazo."
+        desc="Compara o preço médio do mesmo produto entre duas safras, ponderado pela quantidade. Embalagens diferentes são convertidas para a mesma unidade pelo peso real (quilograma, litro ou mil sementes). Valores nominais, sem inflação, frete ou prazo."
         sector="estoque"
         actions={
           <Link className="btn" to="/compras">
-            Cadastrar compra ou cotação
+            Ver compras e cotações
           </Link>
         }
       />
-      <Panel title="Filtros">
+      <Panel title="O que comparar">
         <div className="campos">
-          <Select label="Período anterior" value={antes} onChange={setAntes} options={periods} empty="Selecione" />
-          <Select label="Período atual" value={agora} onChange={setAgora} options={periods} empty="Selecione" />
+          <Select label="Safra anterior" value={antes} onChange={setAntes} options={periods} empty="Selecione" />
+          <Select label="Safra atual" value={agora} onChange={setAgora} options={periods} empty="Selecione" />
           <Select label="Categoria" value={cat} onChange={setCat} options={CATEGORIAS_COMPRA} empty="Todas" />
-          <Select label="Registro atual" value={tipo} onChange={setTipo} options={['Compra', 'Cotação']} />
-          <NumberInput label="Quantidade para simular" value={qtd} onChange={setQtd} hint="Na unidade base do produto" />
+          <Select label="Comparar a safra atual com" value={tipo} onChange={setTipo} options={[['Compra', 'Compras'], ['Cotação', 'Cotações']]} />
+          <NumberInput label="Quantidade para simular o impacto" value={qtd} onChange={setQtd} hint="Na unidade de cada produto (quilograma, litro ou mil sementes)" />
         </div>
+        <p className="muted small" style={{ margin: '8px 0 0' }}>A safra anterior usa só compras. Os números são atualizados sempre que uma compra ou cotação é cadastrada, alterada ou excluída.</p>
       </Panel>
-      <Panel title="Comparativo">
-        {keys.length ? (
+      <Panel title="Comparativo de preços">
+        {comparativo.length ? (
           <div className="tabela-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Produto / unidade</th>
-                  <th className="n">Anterior (compra)</th>
-                  <th className="n">Atual</th>
+                  <th>Produto</th>
+                  <th>Unidade de comparação</th>
+                  <th className="n">Preço médio em {antes || 'safra anterior'}</th>
+                  <th className="n">Preço médio em {agora || 'safra atual'}</th>
                   <th className="n">Variação</th>
-                  <th className="n">Diferença/unidade</th>
-                  <th className="n">Impacto na quantidade</th>
+                  <th className="n">Diferença por unidade</th>
+                  <th className="n">Impacto financeiro</th>
                 </tr>
               </thead>
               <tbody>
-                {keys.map((k) => {
-                  const rr = filtered.filter((r) => key(r) === k);
-                  const a = avg(rr.filter((r) => period(r) === antes && r.tipo === 'Compra'));
-                  const b = avg(rr.filter((r) => period(r) === agora && (r.tipo || 'Compra') === tipo));
+                {comparativo.map(({ k, x, a, b, qAnt, qAtu }) => {
                   const diff = a !== null && b !== null ? b - a : null;
                   const color = diff === null ? undefined : diff > 0 ? 'var(--alerta)' : diff < 0 ? 'var(--ok)' : undefined;
+                  const qSim = n(qtd) || qAtu;
                   return (
                     <tr key={k}>
                       <td>
-                        {rr[0].produto} / {rr[0].unidade}
+                        {x.l.produto} <span className="muted small">· {x.l.categoria}</span>
                       </td>
-                      <td className="n">{a === null ? '—' : money(a)}</td>
-                      <td className="n">{b === null ? '—' : money(b)}</td>
+                      <td>{unidadeTexto(x.b.unidade)}</td>
+                      <td className="n">{a === null ? '—' : money(a)}{a !== null && <small className="muted"> ({fmt(qAnt, 0)})</small>}</td>
+                      <td className="n">{b === null ? '—' : money(b)}{b !== null && <small className="muted"> ({fmt(qAtu, 0)})</small>}</td>
                       <td className="n" style={{ color }}>
                         {diff === null || !a ? '—' : `${diff > 0 ? '+' : ''}${fmt((diff / a) * 100, 1)}%`}
                       </td>
                       <td className="n" style={{ color }}>
                         {diff === null ? '—' : money(diff)}
                       </td>
-                      <td className="n">{diff === null || !n(qtd) ? '—' : money(diff * n(qtd))}</td>
+                      <td className="n" style={{ color }}>{diff === null || !qSim ? '—' : money(diff * qSim)}</td>
                     </tr>
                   );
                 })}
               </tbody>
             </table>
+            <p className="muted small">Entre parênteses: quantidade comprada na unidade de comparação. Sem quantidade para simular, o impacto usa a quantidade da safra atual.</p>
           </div>
         ) : (
-          <Empty title="Nenhum preço cadastrado.">Cadastre compras e cotações para comparar.</Empty>
+          <Empty title="Nada para comparar nessas safras.">Cadastre compras e cotações em Compra X Preço, ou escolha outras safras.</Empty>
         )}
       </Panel>
     </>

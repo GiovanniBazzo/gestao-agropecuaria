@@ -23,7 +23,8 @@ export type FieldType =
   | 'tratamentos' // tratamento de sementes cobrado por kg de semente tratada (JSON)
   | 'insumo' // produto do estoque (chave do saldo)
   | 'fotos' // várias fotos padronizadas (JSON)
-  | 'documentos'; // documentos anexados (JSON)
+  | 'documentos' // documentos anexados (JSON)
+  | 'produtosAplicacao'; // produtos de uma entrada de aplicação (JSON)
 
 export interface Field {
   name: string;
@@ -39,7 +40,7 @@ export interface Field {
   /** Foto padronizada: recortada e redimensionada para este tamanho (px). */
   foto?: { largura: number; altura: number };
   /** Sugestões de preenchimento (ex.: produtos já comprados). */
-  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente';
+  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente' | 'pluviometros' | 'entradas' | 'tiposAplicacao';
   /** Etapa do formulário em que o campo aparece (ex.: Identificação, Sementes). */
   grupo?: string;
 }
@@ -205,6 +206,32 @@ export const UNIDADES_DOSE_FERTILIZANTE = ['kg/ha', 'sc/ha'];
 /** Dose do tratamento de sementes: por 100 kg de sementes ou por hectare. */
 export const UNIDADES_TRATAMENTO = ['mL/100 kg', 'g/100 kg', 'L/ha', 'mL/ha', 'kg/ha', 'g/ha'];
 export const MICRONUTRIENTES = ['B', 'Zn', 'Cu', 'Mn', 'Fe', 'Mo', 'Co', 'Ni'];
+/** Entradas no talhão (o produtor pode digitar outras). */
+export const ENTRADAS_APLICACAO = [
+  'Primeira dessecação',
+  'Segunda dessecação',
+  'V0',
+  'V1',
+  'V2',
+  'V3',
+  'V4',
+  'V5',
+  'V6',
+  'R1',
+  'R3',
+  'R5',
+  'Primeiro tratamento',
+  'Segundo tratamento',
+  'Terceiro tratamento',
+  'Quarto tratamento',
+  'Demais tratamentos',
+  'Adubação de cobertura',
+  'Outras entradas',
+];
+export const TIPOS_APLICACAO = ['Fertilizantes sólidos', 'Fertilizantes líquidos', 'Defensivos agrícolas', 'Produtos biológicos', 'Corretivos de solo', 'Outros'];
+export const CLASSES_DEFENSIVO = ['Herbicida', 'Fungicida', 'Inseticida', 'Acaricida', 'Nematicida', 'Outros'];
+/** Unidades de dose por hectare na aplicação. */
+export const UNIDADES_DOSE_APLICACAO = ['L', 'mL', 'kg', 'g'];
 export const OPERACOES_APLICACAO = [
   'Dessecação',
   'V0',
@@ -300,7 +327,7 @@ const list: Section[] = [
   {
     key: 'aplicacoes',
     title: 'Aplicações',
-    desc: 'Histórico de aplicações por safra e cultura. O preço vem de Compra X Preço, o custo é dose × área e o produto é baixado do estoque.',
+    desc: 'Cada entrada no talhão com todos os produtos usados. O preço vem de Compra X Preço, o custo é dose × área, os produtos são baixados do estoque e a próxima aplicação aparece na Visão geral.',
     group: 'agricultura',
     sector: 'agricultura',
     labelField: 'produto',
@@ -309,29 +336,31 @@ const list: Section[] = [
       f('safra', 'Safra', 'safra', true),
       f('talhao', 'Talhão', 'area', true),
       f('cultura', 'Cultura', 'cultura', true),
-      f('tipo', 'Operação', 'select', true, OPERACOES_APLICACAO),
-      f('produto', 'Produto / insumo', 'text', true, undefined, { sugestoes: 'insumos', hint: 'Use o mesmo nome cadastrado em Compra X Preço' }),
+      f('tipo', 'Entrada', 'text', true, undefined, { sugestoes: 'entradas', hint: 'Escolha da lista ou digite uma entrada nova' }),
       f('estadio', 'Estádio da cultura'),
       f('abrangencia', 'Abrangência', 'select', true, ['Área total', 'Área parcial']),
       f('area', 'Hectares aplicados', 'positive', false, undefined, { showIf: (r) => r.abrangencia === 'Área parcial' }),
-      f('doseNum', 'Dose por ha', 'positive', true),
-      f('unidade', 'Unidade da dose', 'select', true, ['L', 'mL', 'kg', 'g']),
-      f('preco', 'Preço por unidade da dose (R$)', 'number', false, undefined, {
-        showIf: (r) => r.precoFonte !== 'compra',
-        hint: 'Produto sem compra cadastrada: informe o preço',
-      }),
+      f('produtos', 'Produtos aplicados', 'produtosAplicacao', true),
       f('calda', 'Calda (L/ha)', 'number'),
       f('tanque', 'Capacidade do tanque (L)', 'positive'),
-      f('operador', 'Operador'),
+      f('operador', 'Operador / aplicador'),
       f('maquina', 'Máquina', 'machine'),
       f('temperatura', 'Temperatura (°C)', 'number'),
       f('umidadeAr', 'Umidade relativa (%)', 'number'),
       f('vento', 'Vento (km/h)', 'number'),
-      f('precoFonte', 'Origem do preço', 'text', false, undefined, { computed: true }),
-      f('quantidadeTotal', 'Quantidade total utilizada', 'number', false, undefined, { computed: true }),
+      f('semProxima', 'Próxima aplicação', 'select', false, ['Com data prevista', 'Sem próxima aplicação prevista']),
+      f('proximaData', 'Data da próxima aplicação', 'date', false, undefined, { showIf: (r) => r.semProxima !== 'Sem próxima aplicação prevista', hint: 'Entrada planejada no talhão (não é o intervalo de reentrada nem a carência)' }),
+      f('obs', 'Observações', 'textarea'),
+      f('produto', 'Produtos', 'text', false, undefined, { computed: true }),
       f('custoHa', 'Custo por ha (R$)', 'number', false, undefined, { computed: true }),
       f('custo', 'Custo total (R$)', 'number', false, undefined, { computed: true }),
-      f('obs', 'Observações', 'textarea'),
+      f('agenda', 'Histórico da programação', 'text', false, undefined, { computed: true }),
+      // registros anteriores (um produto por aplicação)
+      f('doseNum', 'Dose (antigo)', 'text', false, undefined, { computed: true }),
+      f('unidade', 'Unidade (antigo)', 'text', false, undefined, { computed: true }),
+      f('preco', 'Preço (antigo)', 'text', false, undefined, { computed: true }),
+      f('precoFonte', 'Origem do preço (antigo)', 'text', false, undefined, { computed: true }),
+      f('quantidadeTotal', 'Quantidade total (antigo)', 'text', false, undefined, { computed: true }),
     ],
     columns: ['data', 'talhao', 'cultura', 'tipo', 'produto', 'area', 'custo'],
   },
@@ -428,14 +457,15 @@ const list: Section[] = [
   {
     key: 'clima',
     title: 'Chuvas',
-    desc: 'Registre a chuva medida no pluviômetro por data e local.',
+    desc: 'Chuva medida em cada pluviômetro da propriedade. O ponto já vem com a localidade da fazenda; cadastre outros pontos digitando um nome novo.',
     group: 'agricultura',
     sector: 'clima',
     labelField: 'local',
     fields: [
       f('data', 'Data', 'date', true),
-      f('local', 'Local / pluviômetro', 'text', true),
+      f('local', 'Ponto pluviométrico', 'text', true, undefined, { sugestoes: 'pluviometros', hint: 'Escolha um ponto ou digite um novo' }),
       f('mm', 'Precipitação (mm)', 'number', true),
+      f('safra', 'Safra', 'safra', false, undefined, { computed: true }),
       f('obs', 'Observações', 'textarea'),
     ],
   },
@@ -558,7 +588,7 @@ const list: Section[] = [
   {
     key: 'forragens',
     title: 'Forragens',
-    desc: 'Produção ou compra de alimentos. Informe custos totais, não por hectare.',
+    desc: 'Produção própria ou compra de alimentos. Na produção própria, escolha o talhão da safra: a área vem dele (total ou parcial). Informe os custos totais da área usada.',
     group: 'pecuaria',
     sector: 'forragens',
     labelField: 'produto',
@@ -567,7 +597,9 @@ const list: Section[] = [
       f('safra', 'Safra', 'safra'),
       f('produto', 'Alimento', 'text', true),
       f('origem', 'Origem', 'select', true, ['Produção própria', 'Compra']),
-      f('area', 'Área (ha)', 'number'),
+      f('talhao', 'Talhão', 'area', false, undefined, { showIf: (r) => r.origem !== 'Compra' }),
+      f('abrangencia', 'Área usada', 'select', false, ['Área total', 'Área parcial'], { showIf: (r) => r.origem !== 'Compra' && !!r.talhao }),
+      f('area', 'Área (ha)', 'number', false, undefined, { showIf: (r) => r.origem !== 'Compra' && (!r.talhao || r.abrangencia === 'Área parcial') }),
       f('sementes', 'Sementes (R$)', 'number'),
       f('adubo', 'Adubação (R$)', 'number'),
       f('defensivos', 'Defensivos (R$)', 'number'),
@@ -578,7 +610,7 @@ const list: Section[] = [
       f('kg', 'Quantidade produzida/comprada (kg)', 'positive', true),
       f('ms', 'Matéria seca (%)', 'number'),
     ],
-    columns: ['data', 'produto', 'origem', 'area', 'kg', 'ms'],
+    columns: ['data', 'produto', 'origem', 'talhao', 'area', 'kg', 'ms'],
   },
   {
     key: 'alimentacao',

@@ -17,6 +17,7 @@ import {
   microsDe,
   precoInsumo,
   doseAplicacao,
+  produtosAplicacao,
   round,
   categoriaCompra,
   sementesPorEmbalagemPadrao,
@@ -30,6 +31,8 @@ import {
   textoSaldo,
   fmt,
   culturaPadrao,
+  safraDaData,
+  unidadeExtenso,
   categoriaFinanceiraPadrao,
   naturezaFinanceira,
   talhaoNaSafra,
@@ -126,6 +129,14 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     if (tipo && !origemTravada(r.origem)) r.tipo = tipo;
     r.natureza = naturezaFinanceira(r);
   }
+  if (section === 'forragens') {
+    if (r.origem === 'Compra') for (const k of ['talhao', 'abrangencia']) delete r[k];
+    if (r.talhao) {
+      r.abrangencia ||= 'Área total';
+      if (r.abrangencia === 'Área total' && areaTalhao()) r.area = areaTalhao()!;
+    } else delete r.abrangencia;
+  }
+  if (section === 'clima' && r.data && !r.safra) r.safra = safraDaData(r.data);
   if (section === 'ajustes') {
     const e = estoqueInsumos(db).find((x) => x.chave === r.insumo);
     if (e) {
@@ -188,20 +199,26 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     if (r.abrangencia === 'Parcial') r.abrangencia = 'Área parcial';
     if (!r.abrangencia) r.abrangencia = 'Área total';
     if (r.abrangencia === 'Área total' && r.talhao && areaTalhao()) r.area = areaTalhao()!;
-    if (!has(r.doseNum) && has(input.sacasCob)) {
-      r.doseNum = String(n(input.sacasCob) * (n(input.pesoCob) || 50));
-      r.unidade = 'kg';
-    }
-    // preço buscado em Compra X Preço; sem compra, vale o preço informado
-    const p = precoInsumo(db, r.produto, r.unidade, r.safra);
-    if (p !== null) {
-      r.preco = String(round(p, 4));
-      r.precoFonte = 'compra';
-    } else delete r.precoFonte;
-    const dose = doseAplicacao(r);
-    if (dose && n(r.area)) r.quantidadeTotal = String(round(dose * n(r.area), 3));
-    else delete r.quantidadeTotal;
-    const c = custoAplicacao(r);
+    // todos os produtos da entrada: preço de Compra X Preço (ou o informado), quantidade e custo de cada um
+    const lista = produtosAplicacao({ ...r, sacasCob: input.sacasCob ?? '', pesoCob: input.pesoCob ?? '' })
+      .map((p) => {
+        const dose = dec(p.dose);
+        const pc = precoInsumo(db, p.produto, p.unidade, r.safra);
+        const preco = pc !== null ? String(round(pc, 4)) : dec(p.preco);
+        const qtd = n(dose) * n(r.area);
+        const item: Record<string, string> = {
+          tipoAplicacao: String(p.tipoAplicacao ?? '').trim(), classe: /defensiv/i.test(p.tipoAplicacao) ? String(p.classe ?? '') : '', produto: String(p.produto ?? '').trim(),
+          dose, unidade: String(p.unidade ?? ''), preco, precoFonte: pc !== null ? 'compra' : '', quantidade: qtd ? String(round(qtd, 3)) : '',
+          custo: qtd && n(preco) ? String(round(qtd * n(preco), 2)) : '', reentrada: dec(p.reentrada), carencia: dec(p.carencia),
+        };
+        return Object.fromEntries(Object.entries(item).filter(([, v]) => v !== ''));
+      })
+      .filter((p) => p.produto || p.dose);
+    if (lista.length) r.produtos = JSON.stringify(lista);
+    else delete r.produtos;
+    for (const k of ['doseNum', 'unidade', 'preco', 'precoFonte', 'quantidadeTotal']) delete r[k];
+    r.produto = lista.map((p) => p.produto).filter(Boolean).join(' + ');
+    const c = lista.reduce((a, p) => a + n(p.custo), 0);
     if (c > 0) {
       r.custo = String(round(c, 2));
       r.custoHa = String(round(c / n(r.area), 2));
@@ -209,6 +226,13 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
       delete r.custo;
       delete r.custoHa;
     }
+    // próxima aplicação: cada mudança fica no histórico (programada, reagendada, cancelada)
+    if (r.semProxima === 'Sem próxima aplicação prevista') delete r.proximaData;
+    const agenda = listaJSON(anterior?.agenda);
+    const antes = anterior?.semProxima === 'Sem próxima aplicação prevista' ? '' : (anterior?.proximaData ?? '');
+    const agora = r.proximaData ?? '';
+    if (agora !== antes) agenda.push({ em: today(), evento: !antes ? 'Programada' : !agora ? 'Cancelada' : 'Reagendada', data: agora, anterior: antes });
+    if (agenda.length) r.agenda = JSON.stringify(agenda);
   }
   if (section === 'colheitas') {
     // a área colhida é a do talhão
@@ -403,19 +427,32 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       break;
     }
     case 'aplicacoes': {
-      // produto comprado: confere unidade e saldo (a aplicação baixa o estoque)
-      const doProduto = estoqueInsumos(db, r.id).filter((x) => x.unidade !== 'sementes' && lower(x.produto) === lower(r.produto));
-      if (doProduto.length && has(r.doseNum)) {
-        const b = baseInsumo(unidadeAplicacao(r));
-        const est = doProduto.find((x) => x.unidade === b.unidade);
-        const precisa = doseAplicacao(r) * n(r.area) * b.fator;
-        if (!est) e.unidade = `O produto foi comprado em ${doProduto[0].unidade}: use uma dose em ${doProduto[0].unidade === 'L' ? 'L ou mL' : doProduto[0].unidade === 'kg' ? 'kg ou g' : doProduto[0].unidade}.`;
-        else if (precisa > est.saldo + 1e-6) e.produto = `Estoque insuficiente: disponível ${textoSaldo(est, Math.max(0, est.saldo))}, a aplicação usa ${textoSaldo(est, precisa)}.`;
-      }
-    }
       if (r.abrangencia === 'Área parcial' && !(n(r.area) > 0)) e.area = 'Informe quantos hectares foram aplicados.';
-      if (!n(r.preco) && has(r.doseNum)) e.preco = 'Produto sem compra cadastrada: informe o preço ou cadastre a compra.';
+      const estoque = estoqueInsumos(db, r.id);
+      const usado = new Map<string, number>(); // mesmo produto em duas linhas soma
+      const ps = produtosAplicacao(r);
+      if (!ps.length) e.produtos = 'Adicione pelo menos um produto.';
+      for (const p of ps) {
+        if (e.produtos) break;
+        if (!p.produto) e.produtos = 'Informe o nome de cada produto.';
+        else if (!(n(p.dose) > 0)) e.produtos = `${p.produto}: informe a dose por hectare.`;
+        else if (!p.unidade) e.produtos = `${p.produto}: escolha a unidade da dose.`;
+        else {
+          const doProduto = estoque.filter((x) => x.unidade !== 'sementes' && lower(x.produto) === lower(p.produto));
+          const b = baseInsumo(p.unidade);
+          const est = doProduto.find((x) => x.unidade === b.unidade);
+          if (doProduto.length && !est)
+            e.produtos = `${p.produto}: comprado em ${unidadeExtenso(doProduto[0].unidade)}; use a dose em ${doProduto[0].unidade === 'L' ? 'litros ou mililitros' : doProduto[0].unidade === 'kg' ? 'quilogramas ou gramas' : unidadeExtenso(doProduto[0].unidade)}.`;
+          else if (est) {
+            const precisa = (usado.get(est.chave) ?? 0) + n(p.dose) * n(r.area) * b.fator;
+            usado.set(est.chave, precisa);
+            if (precisa > est.saldo + 1e-6) e.produtos = `${p.produto}: estoque insuficiente. Disponível ${textoSaldo(est, Math.max(0, est.saldo))}, a entrada usa ${textoSaldo(est, precisa)}.`;
+          } else if (!(n(p.preco) > 0)) e.produtos = `${p.produto}: sem compra cadastrada; informe o preço ou cadastre a compra.`;
+        }
+      }
+      if (r.proximaData && r.data && r.proximaData < r.data) e.proximaData = 'A próxima aplicação não pode ser antes desta.';
       break;
+    }
     case 'rebanho':
       unique('idAnimal', 'Esse brinco já está cadastrado.');
       if (r.finalidade === 'Matriz' && r.sexo && r.sexo !== 'Fêmea') e.sexo = 'Matriz deve ser fêmea.';

@@ -44,6 +44,39 @@ export function nextSafra(s?: string) {
   return `${y}/${String((y + 1) % 100).padStart(2, '0')}`;
 }
 
+// ---------------- Unidades por extenso ----------------
+const NOMES_UNIDADE: Record<string, [string, string]> = {
+  kg: ['quilograma', 'quilogramas'],
+  g: ['grama', 'gramas'],
+  t: ['tonelada', 'toneladas'],
+  L: ['litro', 'litros'],
+  mL: ['mililitro', 'mililitros'],
+  sc: ['saca', 'sacas'],
+  'big bag': ['Big Bag', 'Big Bags'],
+  un: ['unidade', 'unidades'],
+  ha: ['hectare', 'hectares'],
+  dose: ['dose', 'doses'],
+  h: ['hora', 'horas'],
+  sementes: ['semente', 'sementes'],
+  'mil sementes': ['mil sementes', 'mil sementes'],
+  'kg semente': ['quilograma de semente', 'quilogramas de semente'],
+};
+/** "kg" → "quilograma"/"quilogramas" conforme a quantidade; "kg/ha" → "quilogramas por hectare". Sem quantidade, usa o plural. */
+export function unidadeExtenso(u?: string, q?: number): string {
+  const t = (u ?? '').trim();
+  if (!t) return '';
+  if (t.includes('/')) {
+    const [a, b] = t.split('/');
+    const den = b.trim() === '100 kg' ? '100 quilogramas' : unidadeExtenso(b.trim(), 1);
+    return `${unidadeExtenso(a.trim(), q)} por ${den}`;
+  }
+  const nome = NOMES_UNIDADE[t];
+  if (!nome) return t;
+  return q !== undefined && Math.abs(q) > 0 && Math.abs(q) < 2 && Math.abs(q) >= 1 ? nome[0] : nome[1];
+}
+/** Quantidade com a unidade por extenso: "1 saca", "2,5 sacas", "1.200 quilogramas". */
+export const qtdExtenso = (q: number, u?: string, casas = 2) => `${fmt(q, casas)} ${unidadeExtenso(u, q)}`;
+
 // ---------------- Culturas ----------------
 const semAcento = (s: string) =>
   s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim().replace(/\s+/g, ' ');
@@ -400,11 +433,13 @@ export function estoqueInsumos(db: Db, ignorar?: string): SaldoInsumo[] {
         saidas.push({ chave: c.chave, q: c.quantidade, mov: { data: p.data, safra: p.safra || safraDaData(p.data), tipo: 'Saída', descricao: 'Plantio', cultura: p.cultura ?? '', talhao: nomeTalhao.get(p.talhao) ?? '', lote: '', section: 'plantios', id: p.id ?? '' } });
   for (const a of db.aplicacoes ?? []) {
     if (ignorar && a.id === ignorar) continue;
-    const b = baseInsumo(unidadeAplicacao(a));
-    saidas.push({
-      chave: chaveInsumo(a.produto, b.unidade), q: doseAplicacao(a) * n(a.area) * b.fator,
-      mov: { data: a.data, safra: a.safra || safraDaData(a.data), tipo: 'Saída', descricao: 'Aplicação · ' + (a.tipo ?? ''), cultura: a.cultura ?? '', talhao: nomeTalhao.get(a.talhao) ?? '', lote: '', section: 'aplicacoes', id: a.id ?? '' },
-    });
+    for (const p of produtosAplicacao(a)) {
+      const b = baseInsumo(p.unidade);
+      saidas.push({
+        chave: chaveInsumo(p.produto, b.unidade), q: n(p.dose) * n(a.area) * b.fator,
+        mov: { data: a.data, safra: a.safra || safraDaData(a.data), tipo: 'Saída', descricao: 'Aplicação · ' + (a.tipo ?? ''), cultura: a.cultura ?? '', talhao: nomeTalhao.get(a.talhao) ?? '', lote: '', section: 'aplicacoes', id: a.id ?? '' },
+      });
+    }
   }
   for (const a of db.ajustes ?? []) {
     if (ignorar && a.id === ignorar) continue;
@@ -489,22 +524,22 @@ export function alertasEstoque(lista: SaldoInsumo[], minimos: Record<string, num
 }
 
 const plural = (q: number, um: string, varios: string) => (q === 1 ? um : varios);
-const NOME_EMB: Record<string, [string, string]> = { sc: ['saca', 'sacas'], 'big bag': ['big bag', 'big bags'] };
+const NOME_EMB: Record<string, [string, string]> = { sc: ['saca', 'sacas'], 'big bag': ['Big Bag', 'Big Bags'] };
 /** Quantidade na unidade de controle expressa também em embalagens ("4.200.000 sementes (70 sc)"). */
 export function textoSaldo(e: Pick<SaldoInsumo, 'unidade' | 'emb'>, q: number) {
-  const base = `${fmt(q, e.unidade === 'sementes' ? 0 : 2)} ${e.unidade}`;
+  const base = qtdExtenso(q, e.unidade, e.unidade === 'sementes' ? 0 : 2);
   const emb = e.emb.quantidade > 0 && e.emb.unidade !== e.unidade && e.emb.unidade !== 'kg' && e.emb.unidade !== 'L' ? q / e.emb.quantidade : 0;
-  return emb ? `${base} (${fmt(emb, 2)} ${e.emb.unidade === 'big bag' && Math.abs(emb) !== 1 ? 'big bags' : e.emb.unidade})` : base;
+  return emb ? `${base} (${qtdExtenso(emb, e.emb.unidade)})` : base;
 }
 /** "Necessário adquirir mais 1 saca inteira" — na embalagem da última compra. */
 export function textoCompraAdicional(e: Pick<SaldoInsumo, 'unidade' | 'emb' | 'pms'>, falta: number) {
   const nome = NOME_EMB[e.emb.unidade];
   if (nome && e.emb.quantidade > 0) {
     const q = Math.ceil(falta / e.emb.quantidade - 1e-9);
-    return `Necessário adquirir mais ${fmt(q, 0)} ${plural(q, nome[0] + ' inteira', nome[1] + ' inteiras').replace('big bag inteira', 'big bag inteiro').replace('big bags inteiras', 'big bags inteiros')}.`;
+    return `Necessário adquirir mais ${fmt(q, 0)} ${plural(q, nome[0] + ' inteira', nome[1] + ' inteiras').replace('Big Bag inteira', 'Big Bag inteiro').replace('Big Bags inteiras', 'Big Bags inteiros')}.`;
   }
-  if (e.unidade === 'sementes' && e.pms > 0) return `Necessário adquirir mais ${fmt((falta * e.pms) / 1e6, 1)} kg de sementes.`;
-  return `Necessário adquirir mais ${fmt(falta, 2)} ${e.unidade}.`;
+  if (e.unidade === 'sementes' && e.pms > 0) return `Necessário adquirir mais ${qtdExtenso((falta * e.pms) / 1e6, 'kg', 1)} de sementes.`;
+  return `Necessário adquirir mais ${qtdExtenso(falta, e.unidade)}.`;
 }
 
 // ---------------- Plantio (versão 2): sementes, tratamento e fertilização ----------------
@@ -705,7 +740,91 @@ export function planejarPlantio(r: Rec, db: Db): PlanoPlantio {
   };
 }
 
+/** Preço da linha de compra na unidade de controle (kg, L, mil sementes…), usando o peso/quantidade real da embalagem. */
+export function precoBaseLinha(l: LinhaCompra): { unidade: string; quantidade: number; preco: number } | null {
+  if (!(n(l.quantidade) > 0) || !(n(l.total) > 0)) return null;
+  if (l.categoria === 'Sementes') {
+    const porEmb = n(l.sementesEmb) || sementesPorEmbalagemPadrao(l.unidade, l.pms);
+    if (!(porEmb > 0)) return null;
+    const mil = (n(l.quantidade) * porEmb) / 1000;
+    return { unidade: 'mil sementes', quantidade: mil, preco: n(l.total) / mil };
+  }
+  const b = baseInsumo(l.unidade, l.kgEmb);
+  const q = n(l.quantidade) * b.fator;
+  return { unidade: b.unidade, quantidade: q, preco: n(l.total) / q };
+}
+
 // ---------------- Aplicações ----------------
+export interface ProdutoAplicacao {
+  tipoAplicacao: string;
+  classe: string;
+  produto: string;
+  dose: string; // por hectare
+  unidade: string;
+  preco: string; // R$ por unidade da dose
+  precoFonte: string; // 'compra' quando veio de Compra X Preço
+  quantidade: string; // total na área
+  custo: string;
+  reentrada: string; // horas (intervalo de reentrada do produto)
+  carencia: string; // dias (intervalo de segurança)
+}
+/** Produtos de uma aplicação. Registros antigos (um produto) viram uma lista de um item. */
+export function produtosAplicacao(r: Rec): ProdutoAplicacao[] {
+  const vazio = { tipoAplicacao: '', classe: '', produto: '', dose: '', unidade: '', preco: '', precoFonte: '', quantidade: '', custo: '', reentrada: '', carencia: '' };
+  if (has(r.produtos)) return listaJSON(r.produtos).map((x) => ({ ...vazio, ...x }));
+  if (!has(r.produto) && !has(r.doseNum) && !has(r.sacasCob)) return [];
+  const dose = !has(r.doseNum) && has(r.sacasCob) ? String(n(r.sacasCob) * (n(r.pesoCob) || 50)) : (r.doseNum ?? '');
+  const unidade = !has(r.doseNum) && has(r.sacasCob) ? 'kg' : r.unidade || 'L';
+  return [{ ...vazio, produto: r.produto ?? '', dose, unidade, preco: r.preco ?? '', precoFonte: r.precoFonte ?? '', tipoAplicacao: /aduba/i.test(r.tipo ?? '') ? 'Fertilizantes sólidos' : 'Defensivos agrícolas' }];
+}
+/** Categoria de custo do produto aplicado (separa os custos por tipo de produto). */
+export function categoriaCustoAplicacao(p: Pick<ProdutoAplicacao, 'tipoAplicacao' | 'classe'>): string {
+  if (/fertiliz/i.test(p.tipoAplicacao)) return 'Fertilizantes';
+  if (/biol/i.test(p.tipoAplicacao)) return 'Biológicos';
+  if (/corretiv/i.test(p.tipoAplicacao)) return 'Corretivos';
+  if (/defensiv/i.test(p.tipoAplicacao)) return ({ Herbicida: 'Herbicidas', Fungicida: 'Fungicidas', Inseticida: 'Inseticidas' } as Record<string, string>)[p.classe] ?? 'Defensivos agrícolas';
+  return 'Outros';
+}
+/** Situação da próxima aplicação prevista: programada, próxima (até 3 dias), hoje ou atrasada. */
+export function situacaoProxima(data: string, hoje = today()): { situacao: 'programada' | 'proxima' | 'hoje' | 'atrasada'; dias: number } {
+  const dias = daysBetween(hoje, data);
+  return { situacao: dias < 0 ? 'atrasada' : dias === 0 ? 'hoje' : dias <= 3 ? 'proxima' : 'programada', dias };
+}
+export interface ProximaAplicacao {
+  id: string;
+  talhao: string;
+  cultura: string;
+  safra: string;
+  ultima: Rec;
+  data: string;
+  situacao: 'programada' | 'proxima' | 'hoje' | 'atrasada';
+  dias: number;
+}
+/**
+ * Próximas aplicações: a última entrada de cada talhão e cultura com data prevista.
+ * Uma aplicação nova no mesmo talhão e cultura substitui a programação anterior (que passa a "realizada").
+ */
+export function proximasAplicacoes(db: Db, safra?: string, hoje = today()): ProximaAplicacao[] {
+  const ult = new Map<string, Rec>();
+  for (const a of db.aplicacoes ?? []) {
+    if (safra && a.safra !== safra) continue;
+    const k = [a.safra, a.talhao, norm(a.cultura)].join('|');
+    const atual = ult.get(k);
+    if (!atual || (a.data ?? '') > (atual.data ?? '') || (a.data === atual.data && (a.id ?? '') > (atual.id ?? ''))) ult.set(k, a);
+  }
+  return [...ult.values()]
+    .filter((a) => a.proximaData && a.semProxima !== 'Sem próxima aplicação prevista')
+    .map((a) => ({ id: a.id ?? '', talhao: a.talhao, cultura: a.cultura, safra: a.safra, ultima: a, data: a.proximaData!, ...situacaoProxima(a.proximaData!, hoje) }))
+    .sort((x, y) => x.data.localeCompare(y.data));
+}
+/** Intervalos de segurança da aplicação: reentrada (horas) e carência (dias), o maior entre os produtos. */
+export function intervalosAplicacao(r: Rec) {
+  const ps = produtosAplicacao(r);
+  const reentrada = Math.max(0, ...ps.map((p) => n(p.reentrada)));
+  const carencia = Math.max(0, ...ps.map((p) => n(p.carencia)));
+  return { reentrada, carencia, colheitaLiberada: carencia && r.data ? addDays(r.data, carencia) : '' };
+}
+
 const toBase: Record<string, number> = { mL: 0.001, L: 1, g: 0.001, kg: 1 };
 export function doseAplicacao(r: Rec) {
   // registros antigos de adubação de cobertura: sacas × peso da saca
@@ -797,21 +916,25 @@ export function automaticCosts(db: Db): Rec[] {
     'Correção do solo': 'Corretivos',
   };
   for (const a of db.aplicacoes ?? []) {
-    if (!(n(a.preco) > 0) || !(doseAplicacao(a) > 0) || !a.safra || !a.cultura) continue;
-    out.push({
-      id: 'auto-apl-' + a.id,
-      auto: '1',
-      data: a.data,
-      safra: a.safra,
-      talhao: a.talhao,
-      cultura: a.cultura,
-      fase: a.tipo === 'Correção do solo' ? 'Correção do solo' : a.tipo === 'Dessecação' ? 'Dessecação pré-plantio' : a.tipo === 'V0' ? 'Plantio' : 'Vegetativo',
-      categoria: catCompra.get(norm(a.produto)) ?? catAplic[a.tipo] ?? 'Defensivos agrícolas',
-      produto: a.produto,
-      unidade: unidadeAplicacao(a),
-      dose: String(doseAplicacao(a)),
-      area: a.area,
-      preco: a.preco,
+    if (!a.safra || !a.cultura) continue;
+    const novo = has(a.produtos);
+    produtosAplicacao(a).forEach((p, i) => {
+      if (!(n(p.preco) > 0) || !(n(p.dose) > 0)) return;
+      out.push({
+        id: novo ? `auto-apl-${a.id}-${i}` : 'auto-apl-' + a.id,
+        auto: '1',
+        data: a.data,
+        safra: a.safra,
+        talhao: a.talhao,
+        cultura: a.cultura,
+        fase: /corre[cç][aã]o/i.test(a.tipo ?? '') ? 'Correção do solo' : /desseca/i.test(a.tipo ?? '') ? 'Dessecação pré-plantio' : a.tipo === 'V0' ? 'Plantio' : /^R\d/.test(a.tipo ?? '') ? 'Reprodutivo' : 'Vegetativo',
+        categoria: novo ? categoriaCustoAplicacao(p) : (catCompra.get(norm(p.produto)) ?? catAplic[a.tipo] ?? 'Defensivos agrícolas'),
+        produto: p.produto,
+        unidade: p.unidade,
+        dose: p.dose,
+        area: a.area,
+        preco: p.preco,
+      });
     });
   }
   const key = (r: Rec) =>
@@ -1277,6 +1400,9 @@ export function alertas(db: Db, nomes: (section: string, id?: string) => string,
   const out: Alerta[] = [];
   for (const a of alertasEstoque(estoqueInsumos(db), minimos, hoje))
     out.push({ tipo: a.nivel === 'vencido' || a.nivel === 'vencendo' ? 'validade' : 'estoque', texto: a.texto, section: 'estoque' });
+  for (const p of proximasAplicacoes(db, undefined, hoje))
+    if (p.situacao !== 'programada')
+      out.push({ tipo: 'agenda', texto: `Aplicação ${p.situacao === 'atrasada' ? 'atrasada' : p.situacao === 'hoje' ? 'prevista para hoje' : 'próxima'}: ${nomes('areas', p.talhao)} · ${p.cultura} (${fmtDate(p.data)})`, section: 'aplicacoes', id: p.id });
   for (const r of db.receitas ?? [])
     for (const o of ocorrenciasReceita(r, hoje))
       if (o.data < hoje && o.data >= addDays(hoje, -60) && !(db.financeiro ?? []).some((f) => f.origem === chaveRecebimento(r, o.data)))
@@ -1312,12 +1438,12 @@ export function indicadores(section: string, r: Rec, db: Db): string[] {
         const sem = listaJSON(r.cultivares).reduce((a, c) => a + n(c.sementes), 0);
         const kgF = listaJSON(r.fertilizantes).reduce((a, f) => a + n(f.kg), 0);
         if (sem) out.push(`${fmt(sem, 0)} sementes`);
-        if (kgF) out.push(`${fmt(kgF, 0)} kg de fertilizante`);
-        if (n(r.custo)) out.push(`custo ${money(n(r.custo))}`, `${money(n(r.custoHa))}/ha`);
+        if (kgF) out.push(`${qtdExtenso(kgF, 'kg', 0)} de fertilizante`);
+        if (n(r.custo)) out.push(`custo ${money(n(r.custo))}`, `${money(n(r.custoHa))} por hectare`);
         return out;
       }
       const pl = plantasHa(r);
-      if (pl) out.push(`${fmt(pl, 0)} plantas/ha`);
+      if (pl) out.push(`${fmt(pl, 0)} plantas por hectare`);
       const ds = doseSemente(r);
       if (ds) out.push(isMilho(r.cultura) ? `${fmt(ds, 2)} sc/ha · ${fmt(totalSemente(r), 0)} sc` : `${fmt(ds, 1)} kg/ha semente`);
       const da = doseAdubo(r);
@@ -1329,23 +1455,22 @@ export function indicadores(section: string, r: Rec, db: Db): string[] {
     }
     case 'aplicacoes': {
       const out: string[] = [];
-      const dose = doseAplicacao(r);
-      const un = unidadeAplicacao(r);
-      if (n(r.preco)) out.push(`${money(n(r.preco))}/${un}${r.precoFonte === 'compra' ? ' (Compra X Preço)' : ''}`);
-      if (dose && n(r.area)) out.push(`${fmt(dose * n(r.area), 2)} ${un} no total`);
-      if (n(r.custo)) out.push(`${money(n(r.custo) / (n(r.area) || 1))}/ha`, `total ${money(n(r.custo))}`);
+      for (const p of produtosAplicacao(r))
+        if (n(p.dose) && n(r.area)) out.push(`${p.produto}: ${qtdExtenso(n(p.dose) * n(r.area), p.unidade)}${n(p.preco) ? ` · ${money(n(p.dose) * n(r.area) * n(p.preco))}` : ''}`);
+      if (r.proximaData && r.semProxima !== 'Sem próxima aplicação prevista') out.push(`próxima em ${fmtDate(r.proximaData)}`);
+      if (n(r.custo)) out.push(`${money(n(r.custo) / (n(r.area) || 1))} por hectare`, `total ${money(n(r.custo))}`);
       const c = cargasTanque(r);
       if (c) out.push(`${c} carga(s) de tanque`);
       return out;
     }
     case 'custos':
-      return [money(custoTotal(r)), n(r.area) ? `${money(custoTotal(r) / n(r.area))}/ha` : ''].filter(Boolean);
+      return [money(custoTotal(r)), n(r.area) ? `${money(custoTotal(r) / n(r.area))} por hectare` : ''].filter(Boolean);
     case 'colheitas':
       return [`${fmt(sacas(n(r.kg)), 1)} sc líquidas`, has(r.ph) ? `PH ${fmt(n(r.ph), 1)}` : ''].filter(Boolean);
     case 'graos':
       return n(r.preco) ? [`${fmt(sacas(n(r.kg)), 1)} sc · ${money(sacas(n(r.kg)) * n(r.preco))}`] : [`${fmt(sacas(n(r.kg)), 1)} sc`];
     case 'precos':
-      return itensCompra(r).map((i) => `${i.produto}: ${money(n(i.preco))}/${i.unidade}`);
+      return itensCompra(r).map((i) => `${i.produto}: ${money(n(i.preco))} por ${unidadeExtenso(i.unidade, 1)}`);
     case 'rebanho': {
       const m = animalMetrics(db, r);
       const out: string[] = [];
@@ -1355,9 +1480,9 @@ export function indicadores(section: string, r: Rec, db: Db): string[] {
       return out;
     }
     case 'forragens':
-      return [`${money(custoForragem(r))}`, n(r.kg) ? `${money(custoKgForragem(r))}/kg` : ''].filter(Boolean);
+      return [`${money(custoForragem(r))}`, n(r.area) ? `${money(custoForragem(r) / n(r.area))} por hectare` : '', n(r.kg) ? `${money(custoKgForragem(r))} por quilograma` : ''].filter(Boolean);
     case 'alimentacao':
-      return [money(n(r.kg) * n(r.preco)), n(r.dias) ? `${fmt(n(r.kg) / n(r.dias), 1)} kg/dia` : ''].filter(Boolean);
+      return [money(n(r.kg) * n(r.preco)), n(r.dias) ? `${qtdExtenso(n(r.kg) / n(r.dias), 'kg', 1)} por dia` : ''].filter(Boolean);
     case 'diesel':
       return [money(n(r.litros) * n(r.preco))];
     case 'patrimonio': {

@@ -13,6 +13,8 @@ import {
   geoStats,
   parseGeoField,
   culturaPadrao,
+  produtosAplicacao,
+  unidadeExtenso,
   n,
   type Rec,
 } from '@agro/shared';
@@ -105,10 +107,10 @@ export function relatorioTalhao(db: Record<string, Rec[]>, talhao: Rec, precoSac
     {
       titulo: 'Aplicações',
       colunas: [
-        { titulo: 'Data', tipo: 'data' }, { titulo: 'Safra' }, { titulo: 'Cultura' }, { titulo: 'Operação' }, { titulo: 'Produto' }, { titulo: 'Dose/ha', tipo: 'numero', casas: 3 },
+        { titulo: 'Data', tipo: 'data' }, { titulo: 'Safra' }, { titulo: 'Cultura' }, { titulo: 'Entrada' }, { titulo: 'Produto' }, { titulo: 'Dose por hectare', tipo: 'numero', casas: 3 },
         { titulo: 'Unidade' }, { titulo: 'Área (ha)', tipo: 'numero' }, { titulo: 'Quantidade total', tipo: 'numero', casas: 3 }, { titulo: 'Custo/ha', tipo: 'dinheiro' }, { titulo: 'Custo total', tipo: 'dinheiro' },
       ],
-      linhas: aplic.map((a) => [a.data, a.safra, a.cultura, a.tipo, a.produto, n(a.doseNum) || null, a.unidade, n(a.area), n(a.quantidadeTotal) || null, n(a.custoHa) || null, n(a.custo) || null]),
+      linhas: aplic.flatMap((a) => produtosAplicacao(a).map((p) => [a.data, a.safra, a.cultura, a.tipo, p.produto, n(p.dose) || null, unidadeExtenso(p.unidade), n(a.area), n(p.dose) * n(a.area) || null, n(a.area) ? n(p.dose) * n(p.preco) || null : null, n(p.custo) || n(p.dose) * n(a.area) * n(p.preco) || null])),
       vazio: 'Nenhuma aplicação.',
     },
     {

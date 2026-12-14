@@ -48,10 +48,12 @@ const wrap =
 const publicUser = (u: { id: string; email: string; nome: string }) => ({ id: u.id, email: u.email, nome: u.nome });
 const toClient = (r: StoredRecord): Rec => ({ ...r.data, id: r.id, _v: String(r.version) });
 
+const LIXEIRA = '_lixeira';
 async function loadDb(farmId: string): Promise<{ db: Db; byId: Map<string, StoredRecord> }> {
   const db: Db = Object.fromEntries(SECTION_KEYS.map((k) => [k, []]));
   const byId = new Map<string, StoredRecord>();
   for (const r of await store.records(farmId)) {
+    if (!SECTIONS[r.section]) continue;
     byId.set(r.id, r);
     (db[r.section] ??= []).push({ ...r.data, id: r.id });
   }
@@ -214,7 +216,7 @@ app.get(
       lista = await store.records(farm.id);
     }
     const out: Record<string, Rec[]> = Object.fromEntries(SECTION_KEYS.map((k) => [k, []]));
-    for (const r of lista) (out[r.section] ??= []).push(toClient(r));
+    for (const r of lista) if (SECTIONS[r.section]) out[r.section].push(toClient(r));
     res.json(out);
   }),
 );
@@ -336,39 +338,130 @@ app.put(
   }),
 );
 
+/**
+ * Exclui registros de um módulo (um, vários ou a tabela toda), movendo-os para a lixeira.
+ * Bloqueia se outro registro que fica aponta para eles, se o estoque ficaria negativo ou se for lançamento automático.
+ * Depois corrige financeiro e peso dos animais afetados.
+ */
+async function excluirRegistros(farm: Farm, section: string, ids: string[]) {
+  const { db, byId } = await loadDb(farm.id);
+  const alvo = ids.map((id) => byId.get(id)).filter((r): r is StoredRecord => !!r && r.section === section);
+  if (!alvo.length) throw new HttpError(404, 'Registro não encontrado.');
+  const sai = new Set(alvo.map((r) => r.id));
+  // vínculos vindos de registros que continuam
+  const contagem = new Map<string, number>();
+  for (const id of sai)
+    for (const ref of referencesTo(section, id, db)) {
+      const restantes = (db[ref.section] ?? []).filter((r) => !sai.has(r.id!) && SECTIONS[ref.section].fields.some((f) => REF_TARGET[f.type] === section && r[f.name] === id)).length;
+      if (restantes) contagem.set(ref.section, (contagem.get(ref.section) ?? 0) + restantes);
+    }
+  if (contagem.size)
+    throw new HttpError(
+      409,
+      'Não é possível excluir: existem registros vinculados em ' +
+        [...contagem].map(([k, q]) => `${SECTIONS[k].title} (${q})`).join(', ') +
+        '. Exclua ou altere esses registros primeiro.',
+    );
+  if (section === 'financeiro') {
+    const auto = alvo.filter((r) => origemTravada(r.data.origem));
+    if (auto.length)
+      throw new HttpError(409, `${auto.length === alvo.length && auto.length === 1 ? 'Este lançamento vem' : `${auto.length} lançamento(s) vêm`} de compras ou vendas. Exclua ou altere o registro de origem.`);
+  }
+  const resto: Db = { ...db, [section]: (db[section] ?? []).filter((r) => !sai.has(r.id!)) };
+  // produto que deixa de ter compra conta como saldo negativo do que já foi usado
+  const depois = new Map(estoqueInsumos(resto).map((e) => [e.chave, e]));
+  const neg = estoqueInsumos(db).find((e) => {
+    const saldo = depois.get(e.chave)?.saldo ?? -e.usado;
+    return saldo < -1e-6 && saldo < e.saldo - 1e-6;
+  });
+  if (neg) throw new HttpError(409, `Não é possível excluir: ${neg.produto} já foi usado em plantios ou aplicações e o estoque ficaria negativo. Ajuste esses registros primeiro.`);
+  const agora = new Date().toISOString();
+  await store.transaction(async () => {
+    for (const r of alvo) {
+      await store.insertRecord(farm.id, LIXEIRA, { ...r.data, _section: section, _id: r.id, _excluidoEm: agora });
+      await store.deleteRecord(farm.id, r.id);
+    }
+    const fresh = await loadDb(farm.id);
+    for (const r of alvo) await sincronizarFinanceiro(farm.id, section, null, r.id, fresh.db, fresh.byId);
+    if (section === 'pesagens') {
+      const animais = new Set(alvo.map((r) => r.data.animal).filter(Boolean));
+      for (const a of animais) {
+        const f2 = await loadDb(farm.id);
+        await syncAnimalWeight(farm.id, a, f2.db, f2.byId);
+      }
+    }
+  });
+  return alvo.length;
+}
+
 app.delete(
   '/api/farms/:farmId/records/:section/:id',
   wrap(async (req, res) => {
     const farm = await getFarm(req);
-    const section = getSection(req);
-    const id = String(req.params.id);
-    const cur = await store.record(farm.id, id);
-    if (!cur || cur.section !== section) throw new HttpError(404, 'Registro não encontrado.');
-    const { db } = await loadDb(farm.id);
-    const refs = referencesTo(section, id, db);
-    if (refs.length)
-      throw new HttpError(
-        409,
-        'Não é possível excluir: existem registros vinculados em ' +
-          refs.map((r) => `${SECTIONS[r.section].title} (${r.count})`).join(', ') +
-          '. Exclua ou altere esses registros primeiro.',
-      );
-    if (section === 'precos') {
-      const erro = conferirEstoqueCompra(db, id, null);
-      if (erro) throw new HttpError(409, erro);
-    }
-    if (section === 'financeiro' && origemTravada(cur.data.origem))
-      throw new HttpError(409, 'Este lançamento vem de uma compra ou venda. Exclua ou altere o registro de origem.');
+    await excluirRegistros(farm, getSection(req), [String(req.params.id)]);
+    res.json({ ok: true });
+  }),
+);
+app.post(
+  '/api/farms/:farmId/records/:section/excluir',
+  wrap(async (req, res) => {
+    const farm = await getFarm(req);
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+    if (!ids.length) throw new HttpError(400, 'Nenhum registro selecionado.');
+    res.json({ ok: true, excluidos: await excluirRegistros(farm, getSection(req), ids) });
+  }),
+);
+
+// ---------------- Lixeira (30 dias) ----------------
+const DIAS_LIXEIRA = 30;
+app.get(
+  '/api/farms/:farmId/lixeira',
+  wrap(async (req, res) => {
+    const farm = await getFarm(req);
+    const limite = new Date(Date.now() - DIAS_LIXEIRA * 864e5).toISOString();
+    const itens = (await store.records(farm.id)).filter((r) => r.section === LIXEIRA);
+    for (const r of itens) if ((r.data._excluidoEm ?? '') < limite) await store.deleteRecord(farm.id, r.id);
+    res.json(itens.filter((r) => (r.data._excluidoEm ?? '') >= limite).map((r): Rec => ({ ...r.data, id: r.id })).sort((a, b) => String(b._excluidoEm).localeCompare(String(a._excluidoEm))));
+  }),
+);
+app.post(
+  '/api/farms/:farmId/lixeira/restaurar',
+  wrap(async (req, res) => {
+    const farm = await getFarm(req);
+    const ids: string[] = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : [];
+    const { byId } = await loadDb(farm.id);
+    const todos = await store.records(farm.id);
+    const itens = todos.filter((r) => r.section === LIXEIRA && ids.includes(r.id));
+    const problemas: string[] = [];
+    let restaurados = 0;
     await store.transaction(async () => {
-      await store.deleteRecord(farm.id, id);
-      const fresh = await loadDb(farm.id);
-      await sincronizarFinanceiro(farm.id, section, null, id, fresh.db, fresh.byId);
-      if (section === 'pesagens' && cur.data.animal) {
-        const fresh = await loadDb(farm.id);
-        await syncAnimalWeight(farm.id, cur.data.animal, fresh.db, fresh.byId);
+      for (const t of itens) {
+        const { _section, _id, _excluidoEm, ...data } = t.data;
+        const section = String(_section);
+        if (!SECTIONS[section]) continue;
+        if (byId.has(_id)) { problemas.push('registro já existe'); continue; }
+        const { db } = await loadDb(farm.id);
+        const faltando = SECTIONS[section].fields.find((f) => REF_TARGET[f.type] && data[f.name] && !(db[REF_TARGET[f.type]!] ?? []).some((x) => x.id === data[f.name]));
+        if (faltando) { problemas.push(`${SECTIONS[section].title}: ${faltando.label.toLowerCase()} não existe mais`); continue; }
+        const salvo = await store.insertRecord(farm.id, section, data as Rec, _id);
+        await store.deleteRecord(farm.id, t.id);
+        await afterSave(farm.id, section, { ...salvo.data, id: salvo.id }, false);
+        restaurados++;
       }
     });
-    res.json({ ok: true });
+    res.json({ ok: true, restaurados, problemas });
+  }),
+);
+app.post(
+  '/api/farms/:farmId/lixeira/apagar',
+  wrap(async (req, res) => {
+    const farm = await getFarm(req);
+    const ids: string[] | null = Array.isArray(req.body?.ids) ? req.body.ids.map(String) : null;
+    const itens = (await store.records(farm.id)).filter((r) => r.section === LIXEIRA && (!ids || ids.includes(r.id)));
+    await store.transaction(async () => {
+      for (const r of itens) await store.deleteRecord(farm.id, r.id);
+    });
+    res.json({ ok: true, apagados: itens.length });
   }),
 );
 

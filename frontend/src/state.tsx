@@ -49,8 +49,15 @@ export function AppProvider(props: {
     return farms.some((f) => f.id === saved) ? saved! : farms[0].id;
   });
   const farm = farms.find((f) => f.id === farmId) ?? farms[0];
-  const [filtros, setFiltros] = useState<Record<string, string>>({});
-  const safraFiltro = filtros[farm.id] ?? farm.safra_ativa ?? '*';
+  const [filtros, setFiltros] = useState<Record<string, string>>(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem('agro:safra-consulta') ?? '{}');
+    } catch {
+      return {};
+    }
+  });
+  const salvo = filtros[farm.id];
+  const safraFiltro = salvo && (salvo === '*' || salvo === '-' || farm.safras.includes(salvo)) ? salvo : (farm.safra_ativa ?? '*');
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['records', farm.id], queryFn: () => api.records(farm.id) });
   const db = useMemo(() => q.data ?? ({} as Records), [q.data]);
@@ -85,7 +92,12 @@ export function AppProvider(props: {
     db,
     loading: q.isLoading,
     safraFiltro,
-    setSafraFiltro: (s) => setFiltros((f) => ({ ...f, [farm.id]: s })),
+    setSafraFiltro: (s) =>
+      setFiltros((f) => {
+        const novo = { ...f, [farm.id]: s };
+        sessionStorage.setItem('agro:safra-consulta', JSON.stringify(novo));
+        return novo;
+      }),
     selectFarm: (id) => {
       localStorage.setItem('agro:farm', id);
       setFarmId(id);

@@ -875,13 +875,11 @@ tfoot td {
 .talhao-card:hover {
   border-color: var(--mata-clara);
 }
-.talhao-card svg {
+.talhao-card > svg {
   display: block;
   background: #e5ece3;
 }
-.talhao-card div {
-  padding: 10px 12px;
-}
+.talhao-card > a { padding: 10px 12px !important; }
 .mapa {
   height: 420px;
   border-radius: var(--r-painel);
@@ -1546,3 +1544,35 @@ fieldset.lista-talhoes label { display: flex; align-items: center; gap: 6px; }
 .dialogo { width: min(480px, 100%); max-height: 90vh; overflow: auto; padding: 20px; border-radius: var(--r-painel); background: var(--papel); box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25); }
 .dialogo h2 { margin: 0 0 10px; font-size: var(--t-lg); }
 .dialogo input { width: 100%; }
+
+.faixa-consulta { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 14px; padding: 10px 14px; border-radius: var(--r-campo); background: var(--grao-claro); border-left: 4px solid var(--grao); font-size: var(--t-sm); }
+tr.em-consulta td { background: var(--grao-claro); }
+
+.mini-mapa { position: relative; display: block; width: 100%; height: 150px; padding: 0; border: 0; border-radius: 8px; overflow: hidden; cursor: zoom-in; background: var(--nevoa); }
+.mini-mapa > .mini-mapa-mapa { position: absolute; inset: 0; }
+.mini-mapa-dica { position: absolute; right: 6px; bottom: 6px; z-index: 500; padding: 2px 8px; border-radius: 999px; background: rgba(0, 0, 0, 0.55); color: #fff; font-size: var(--t-xs); }
+.talhao-card > a { color: inherit; text-decoration: none; display: block; padding: 4px 12px 0; }
+.dialogo.dialogo-mapa { width: min(1100px, 100%); }
+
+/* próximas aplicações */
+ul.proximas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+li.proxima { padding: 10px 12px; border-radius: var(--r-campo); border-left: 5px solid; background: var(--papel); border-top: 1px solid var(--linha); border-right: 1px solid var(--linha); border-bottom: 1px solid var(--linha); display: grid; gap: 4px; }
+li.proxima.programada { border-left-color: #2E8B57; }
+li.proxima.proxima { border-left-color: #E0B422; background: #FFF9E0; }
+li.proxima.hoje { border-left-color: #E07B22; background: #FFF1E3; }
+li.proxima.atrasada { border-left-color: #C0392B; background: var(--alerta-claro); }
+.proxima-topo { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.etiqueta-situacao { padding: 1px 8px; border-radius: 999px; font-size: var(--t-xs); font-weight: 700; color: #fff; }
+.etiqueta-situacao.programada { background: #2E8B57; }
+.etiqueta-situacao.proxima { background: #B8920F; }
+.etiqueta-situacao.hoje { background: #D2691E; }
+.etiqueta-situacao.atrasada { background: #C0392B; }
+.proxima-acoes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.legenda-proximas .ponto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 2px 0 8px; vertical-align: middle; }
+.ponto.programada { background: #2E8B57; } .ponto.proxima { background: #E0B422; } .ponto.hoje { background: #E07B22; } .ponto.atrasada { background: #C0392B; }
+.filtros-aplicacao { margin-bottom: 12px; }
+
+.acoes-tabela { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; }
+th.sel, td.sel { width: 32px; padding-right: 0; }
+tr.marcada td { background: var(--grao-claro); }
+.cartao-topo > input[type='checkbox'] { flex: none; }

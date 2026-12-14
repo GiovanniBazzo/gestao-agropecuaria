@@ -6,6 +6,8 @@ import {
   estoqueNaSafra,
   alertasEstoque,
   textoSaldo,
+  unidadeExtenso,
+  qtdExtenso,
   textoComposicao,
   CATEGORIAS_COMPRA,
   money,
@@ -19,7 +21,7 @@ import { api } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { Panel, Tabs } from './ui.tsx';
 
-const precoTexto = (e: SaldoInsumo) => (e.unidade === 'sementes' ? `${money(e.preco * 1000)} por mil sementes` : `${money(e.preco)}/${e.unidade}`);
+const precoTexto = (e: SaldoInsumo) => (e.unidade === 'sementes' ? `${money(e.preco * 1000)} por mil sementes` : `${money(e.preco)} por ${unidadeExtenso(e.unidade, 1)}`);
 const TODAS = 'Todas';
 /** "4.200.000 sementes" com "(70 sc)" embaixo. */
 function Qtd({ e, q }: { e: SaldoInsumo; q: number }) {
@@ -150,9 +152,9 @@ export function SaldoInsumos(props: { categoria?: string; titulo?: string }) {
                         type="number"
                         min={0}
                         step="any"
-                        aria-label={`Estoque mínimo de ${e.produto} (${e.unidade})`}
+                        aria-label={`Estoque mínimo de ${e.produto} (${unidadeExtenso(e.unidade)})`}
                         defaultValue={minimos[e.chave] ?? ''}
-                        placeholder={e.unidade}
+                        placeholder={unidadeExtenso(e.unidade)}
                         onBlur={(ev) => salvarMinimo(e.chave, ev.target.value)}
                       />
                     </td>
@@ -246,7 +248,7 @@ function DetalheInsumo({ e }: { e: SaldoInsumo }) {
                 <td>{m.talhao || '—'}</td>
                 <td>{m.lote || '—'}</td>
                 <td className={'n ' + (m.tipo === 'Entrada' ? 'mov-entrada' : 'mov-saida')}>
-                  {`${m.tipo === 'Entrada' ? '+' : '−'}${fmt(m.quantidade, e.unidade === 'sementes' ? 0 : 3)} ${e.unidade}`}
+                  {`${m.tipo === 'Entrada' ? '+' : '−'}${qtdExtenso(m.quantidade, e.unidade, e.unidade === 'sementes' ? 0 : 3)}`}
                 </td>
               </tr>
             ))}

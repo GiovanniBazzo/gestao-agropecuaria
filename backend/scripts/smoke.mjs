@@ -70,7 +70,20 @@ r = await call('POST', `${F}/precos`, { data: '2026-09-01', safra, categoria: 'D
   itens: JSON.stringify([{ produto: 'Fox Xpro', quantidade: '20', unidade: 'L', preco: '200' }, { produto: 'Glifosato', quantidade: '100', unidade: 'L', preco: '25' }]) });
 ok(r.status === 201 && r.json.valor === '6500' && JSON.parse(r.json.itens).length === 2, 'compra com vários produtos');
 r = await call('POST', `${F}/aplicacoes`, { data: '2026-11-20', safra, talhao, cultura: 'Soja', tipo: 'Primeiro tratamento', produto: 'fox xpro', abrangencia: 'Área parcial', area: '10', doseNum: '0.5', unidade: 'L' });
-ok(r.status === 201 && r.json.precoFonte === 'compra' && r.json.custo === '1000' && r.json.custoHa === '100' && r.json.quantidadeTotal === '5', 'aplicação busca o preço da compra');
+ok(r.status === 201 && JSON.parse(r.json.produtos)[0].precoFonte === 'compra' && r.json.custo === '1000' && r.json.custoHa === '100' && JSON.parse(r.json.produtos)[0].quantidade === '5', 'aplicação busca o preço da compra');
+r = await call('POST', `${F}/aplicacoes`, { data: '2026-11-22', safra, talhao, cultura: 'Soja', tipo: 'V4', abrangencia: 'Área parcial', area: '5', proximaData: '2026-12-05',
+  produtos: JSON.stringify([{ tipoAplicacao: 'Defensivos agrícolas', classe: 'Fungicida', produto: 'Fox Xpro', dose: '0.4', unidade: 'L' }, { tipoAplicacao: 'Defensivos agrícolas', classe: 'Herbicida', produto: 'Glifosato', dose: '2', unidade: 'L' }]) });
+ok(r.status === 201 && r.json.produto === 'Fox Xpro + Glifosato' && r.json.custo === String(0.4 * 5 * 200 + 2 * 5 * 25) && JSON.parse(r.json.agenda)[0].evento === 'Programada', 'entrada com vários produtos e próxima aplicação');
+const entrada = r.json.id;
+r = await call('POST', `${F}/aplicacoes/excluir`, { ids: [entrada] });
+ok(r.status === 200 && r.json.excluidos === 1, 'exclusão em lote vai para a lixeira');
+r = await call('GET', `/api/farms/${farm.id}/lixeira`);
+const naLixeira = r.json.find((x) => x._id === entrada);
+ok(!!naLixeira, 'registro aparece na lixeira');
+r = await call('POST', `/api/farms/${farm.id}/lixeira/restaurar`, { ids: [naLixeira.id] });
+ok(r.status === 200 && r.json.restaurados === 1, 'restaura da lixeira');
+r = await call('GET', F);
+ok(r.json.aplicacoes.some((a) => a.id === entrada), 'registro restaurado volta com o mesmo id');
 r = await call('POST', `${F}/aplicacoes`, { data: '2026-11-20', safra, talhao, cultura: 'Soja', tipo: 'Dessecação', produto: 'Fox Xpro', abrangencia: 'Área parcial', doseNum: '0.5', unidade: 'L' });
 ok(r.status === 422 && r.json.fields.area, 'área parcial exige hectares');
 
@@ -112,7 +125,7 @@ ok(r.status === 422 && r.json.fields.quantidade, 'ajuste não deixa o estoque ne
 r = await call('POST', `${F}/ajustes`, { data: '2026-11-25', insumo: 'I|fox xpro|L', tipo: 'Avaria', quantidade: '1', justificativa: 'embalagem furada' });
 ok(r.status === 201 && r.json.produto === 'Fox Xpro' && r.json.unidade === 'L', 'ajuste de estoque com justificativa');
 r = await call('POST', `${F}/aplicacoes`, { data: '2026-11-21', safra, talhao, cultura: 'SOJA', tipo: 'Segundo tratamento', produto: 'Fox Xpro', abrangencia: 'Área parcial', area: '10', doseNum: '2', unidade: 'L' });
-ok(r.status === 422 && /Estoque insuficiente/.test(r.json.fields?.produto), 'aplicação sem estoque é recusada');
+ok(r.status === 422 && /estoque insuficiente/.test(r.json.fields?.produtos), 'aplicação sem estoque é recusada');
 r = await call('POST', `${F}/colheitas`, { data: '2027-03-01', safra, talhao, cultura: 'SOJA', kg: '1000' });
 ok(r.status === 201 && r.json.cultura === 'Soja', 'cultura padronizada (SOJA → Soja)');
 r = await call('PUT', `/api/farms/${farm.id}`, { safras: [safra, '2030/31'] });
@@ -124,7 +137,7 @@ ok(r.status === 200 && r.json.removidos === 1 && !r.json.farm.safras.includes('2
 r = await call('GET', `/api/farms/${farm.id}/backup`);
 const backup = r.json;
 r = await call('POST', `/api/farms/${farm.id}/restore`, backup);
-ok(r.status === 200 && r.json.count === 16, "backup e restauração (" + JSON.stringify(r.json) + ")");
+ok(r.status === 200 && r.json.count === 17, "backup e restauração (" + JSON.stringify(r.json) + ")");
 r = await call('GET', F);
 const filha = r.json.rebanho.find((a) => a.idAnimal === 'C1');
 ok(r.json.rebanho.some((a) => a.id === filha.mae), 'vínculos preservados na restauração');

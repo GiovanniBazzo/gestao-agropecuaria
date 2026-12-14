@@ -1,7 +1,7 @@
 // Páginas da agricultura com regras próprias: Compra X Preço (por categoria) e Aplicações (por cultura).
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { CATEGORIAS_COMPRA, categoriaCompra, itensCompra, type Rec } from '@agro/shared';
+import { CATEGORIAS_COMPRA, categoriaCompra, itensCompra, produtosAplicacao, type Rec } from '@agro/shared';
 import { useApp } from '../state.tsx';
 import { ModulePage } from './ModulePage.tsx';
 import { Tabs } from '../components/ui.tsx';
@@ -74,31 +74,66 @@ export function Compras() {
   );
 }
 
-/** Aplicações separadas por cultura, dentro da safra em consulta. */
+/** Aplicações separadas por cultura, com filtros por entrada, tipo de aplicação, produto e talhão. */
 export function Aplicacoes() {
-  const { rows } = useApp();
+  const { rows, nameOf } = useApp();
   const todas = rows('aplicacoes');
-  const culturas = [...new Map(todas.map((r) => [(r.cultura ?? '').trim().toLowerCase(), (r.cultura ?? '').trim()])).values()].sort((a, b) =>
-    a.localeCompare(b, 'pt-BR'),
-  );
+  const culturas = [...new Map(todas.map((r) => [(r.cultura ?? '').trim().toLowerCase(), (r.cultura ?? '').trim()])).values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const [cultura, setCultura] = useState('');
+  const [f, setF] = useState({ entrada: '', tipo: '', produto: '', talhao: '' });
   const ativa = culturas.includes(cultura) ? cultura : '';
+  const prods = (r: Rec) => produtosAplicacao(r);
+  const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+  const opcoes = {
+    entrada: uniq(todas.map((r) => r.tipo ?? '')),
+    tipo: uniq(todas.flatMap((r) => prods(r).map((p) => p.tipoAplicacao))),
+    produto: uniq(todas.flatMap((r) => prods(r).map((p) => p.produto))),
+    talhao: uniq(todas.map((r) => r.talhao ?? '')),
+  };
+  const filtro = (r: Rec) =>
+    (!ativa || (r.cultura ?? '').trim() === ativa) &&
+    (!f.entrada || r.tipo === f.entrada) &&
+    (!f.tipo || prods(r).some((p) => p.tipoAplicacao === f.tipo)) &&
+    (!f.produto || prods(r).some((p) => p.produto === f.produto)) &&
+    (!f.talhao || r.talhao === f.talhao);
+  const sel = (k: keyof typeof f, label: string, rotulo: (v: string) => string = (v) => v) =>
+    opcoes[k].length > 1 && (
+      <label className="campo">
+        <span>{label}</span>
+        <select value={f[k]} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))}>
+          <option value="">Todos</option>
+          {opcoes[k].map((v) => (
+            <option key={v} value={v}>
+              {rotulo(v)}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
   return (
     <ModulePage
       section="aplicacoes"
-      filtro={ativa ? (r) => (r.cultura ?? '').trim() === ativa : undefined}
+      filtro={filtro}
       antesDaTabela={
-        culturas.length > 1 && (
-          <Tabs
-            label="Cultura"
-            options={[
-              ['', 'Todas as culturas', todas.length],
-              ...culturas.map((c): [string, string, number] => [c, c || 'Sem cultura', todas.filter((r) => (r.cultura ?? '').trim() === c).length]),
-            ]}
-            value={ativa}
-            onChange={setCultura}
-          />
-        )
+        <>
+          {culturas.length > 1 && (
+            <Tabs
+              label="Cultura"
+              options={[
+                ['', 'Todas as culturas', todas.length],
+                ...culturas.map((c): [string, string, number] => [c, c || 'Sem cultura', todas.filter((r) => (r.cultura ?? '').trim() === c).length]),
+              ]}
+              value={ativa}
+              onChange={setCultura}
+            />
+          )}
+          <div className="campos filtros-aplicacao no-print">
+            {sel('entrada', 'Entrada')}
+            {sel('tipo', 'Tipo de aplicação')}
+            {sel('produto', 'Produto')}
+            {sel('talhao', 'Talhão', (v) => nameOf('areas', v))}
+          </div>
+        </>
       }
     />
   );

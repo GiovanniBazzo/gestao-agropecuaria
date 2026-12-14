@@ -11,6 +11,8 @@ import {
   UNIDADES_TRATAMENTO,
   fmt,
   money,
+  qtdExtenso,
+  unidadeExtenso,
   n,
   type Field,
   type PlanoPlantio,
@@ -174,17 +176,17 @@ export function CultivaresEditor(props: EditorProps) {
               <>
                 <Dados
                   itens={[
-                    ['Metros lineares por ha', `${fmt(c.metrosHa, 0)} m`],
-                    ['Metros lineares no talhão', `${fmt(c.metros, 0)} m`],
+                    ['Metros lineares por hectare', `${fmt(c.metrosHa, 0)} metros`],
+                    ['Metros lineares no talhão', `${fmt(c.metros, 0)} metros`],
                     ['Sementes/ha sem incremento', fmt(c.sementesHa, 0)],
                     [`Sementes adicionais (${fmt(inc, 2)}%)`, inc ? fmt(c.adicionais, 0) : null],
                     ['Total de sementes necessárias', fmt(c.sementes, 0), true],
-                    ['Consumo por hectare', c.pms ? `${fmt(c.kgHa, 1)} kg/ha` : 'informe o PMS'],
-                    ['Consumo total', c.pms ? `${fmt(c.kg, 1)} kg` : null],
+                    ['Consumo por hectare', c.pms ? `${qtdExtenso(c.kgHa, 'kg', 1)} por hectare` : 'informe o PMS'],
+                    ['Consumo total', c.pms ? qtdExtenso(c.kg, 'kg', 1) : null],
                     [c.sementesSaca === 60000 ? 'Sacas necessárias (60 mil)' : `Sacas necessárias (${fmt(c.sementesSaca, 0)} sementes)`, fmt(c.sacas, 2)],
-                    ['Big bags de 1 tonelada', fmt(c.bigBags, 3)],
+                    ['Big Bags de 1 tonelada', fmt(c.bigBags, 3)],
                     ['Custo por mil sementes', c.custoMil ? money(c.custoMil) : null],
-                    ['Custo de sementes por ha', c.custo ? money(c.custoHa) : null],
+                    ['Custo de sementes por hectare', c.custo ? money(c.custoHa) : null],
                     ['Custo de sementes no talhão', c.custo ? money(c.custo) : null, true],
                   ]}
                 />
@@ -249,9 +251,9 @@ export function TratamentosEditor(props: EditorProps) {
             {t && t.kg > 0 && (
               <Dados
                 itens={[
-                  ['Sementes tratadas', `${fmt(t.kg, 1)} kg`],
-                  ['Preço', t.precoKg ? `${money(t.precoKg)}/kg` : null],
-                  ['Custo por ha', t.custo ? money(t.custoHa) : null],
+                  ['Sementes tratadas', qtdExtenso(t.kg, 'kg', 1)],
+                  ['Preço', t.precoKg ? `${money(t.precoKg)} por quilograma` : null],
+                  ['Custo por hectare', t.custo ? money(t.custoHa) : null],
                   ['Custo no talhão', t.custo ? money(t.custo) : null, true],
                 ]}
               />
@@ -300,7 +302,7 @@ export function FertilizantesEditor(props: EditorProps) {
               <Mini label="Unidade">
                 <select value={l.unidade || 'kg/ha'} onChange={(e) => mudar(i, { unidade: e.target.value })}>
                   {UNIDADES_DOSE_FERTILIZANTE.map((u) => (
-                    <option key={u}>{u}</option>
+                    <option key={u} value={u}>{unidadeExtenso(u)}</option>
                   ))}
                 </select>
               </Mini>
@@ -316,10 +318,10 @@ export function FertilizantesEditor(props: EditorProps) {
                 <Dados
                   itens={[
                     ['Composição', textoComposicao(f.composicao) || 'não informada na compra'],
-                    ['Preço', f.preco ? `${money(f.preco)}/kg` : null],
-                    ['Dose', f.kgHa ? `${fmt(f.kgHa, 1)} kg/ha` : null],
-                    ['Quantidade total', f.kg ? `${fmt(f.kg, 1)} kg` : null],
-                    ['Custo por ha', f.custo ? money(f.custoHa) : null],
+                    ['Preço', f.preco ? `${money(f.preco)} por quilograma` : null],
+                    ['Dose', f.kgHa ? `${qtdExtenso(f.kgHa, 'kg', 1)} por hectare` : null],
+                    ['Quantidade total', f.kg ? qtdExtenso(f.kg, 'kg', 1) : null],
+                    ['Custo por hectare', f.custo ? money(f.custoHa) : null],
                     ['Custo no talhão', f.custo ? money(f.custo) : null, true],
                   ]}
                 />
@@ -348,8 +350,8 @@ function TabelaNutrientes(props: { linhas: { nome: string; kgHa: number; kg: num
         <thead>
           <tr>
             <th>Nutriente</th>
-            <th className="n">kg/ha</th>
-            <th className="n">kg no talhão</th>
+            <th className="n">quilogramas por hectare</th>
+            <th className="n">quilogramas no talhão</th>
           </tr>
         </thead>
         <tbody>
@@ -387,7 +389,7 @@ export function ResumoPlantio({ plano }: { plano: PlanoPlantio }) {
             <tr>
               <th>Item</th>
               <th className="n">Total</th>
-              <th className="n">Por ha</th>
+              <th className="n">Por hectare</th>
             </tr>
           </thead>
           <tbody>

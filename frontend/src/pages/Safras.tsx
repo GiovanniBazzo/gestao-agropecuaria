@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router';
 import { SECTIONS, isValidSafra, nextSafra, talhaoNaSafra, fmt, n, type Rec } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp, hasSafra } from '../state.tsx';
@@ -8,7 +9,8 @@ import { PageHeader, Panel } from '../components/ui.tsx';
 const talhoesDa = (areas: Rec[], safra: string) => areas.filter((t) => talhaoNaSafra(t, safra, areas)).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
 
 export function Safras() {
-  const { farm, farms, setFarms, db, setSafraFiltro, toast, reload } = useApp();
+  const { farm, farms, setFarms, db, safraFiltro, setSafraFiltro, toast, reload } = useApp();
+  const nav = useNavigate();
   const ultima = farm.safras.at(-1);
   const [nova, setNova] = useState(nextSafra(ultima));
   const [erro, setErro] = useState('');
@@ -181,19 +183,33 @@ export function Safras() {
             </thead>
             <tbody>
               {[...farm.safras].reverse().map((s) => (
-                <tr key={s}>
+                <tr key={s} className={safraFiltro === s ? 'em-consulta' : ''}>
                   <td>
-                    <strong>{s}</strong>
+                    <strong>{s}</strong> {safraFiltro === s && <span className="etiqueta grao">Em consulta</span>}
                   </td>
                   <td className="n">{talhoesDa(areas, s).length}</td>
                   <td className="n">{count(s)}</td>
                   <td>{farm.safra_ativa === s ? <span className="etiqueta ok">Ativa</span> : <span className="etiqueta">Histórico</span>}</td>
                   <td className="acoes">
-                    <button className="btn texto" onClick={() => setSafraFiltro(s)}>
+                    <button
+                      className="btn texto"
+                      onClick={() => {
+                        setSafraFiltro(s);
+                        toast(`Consultando a safra ${s}. Todas as abas mostram os dados dela.`);
+                        nav('/');
+                      }}
+                    >
                       Consultar
                     </button>
                     {farm.safra_ativa !== s && (
-                      <button className="btn texto" onClick={() => update({ safra_ativa: s })}>
+                      <button
+                        className="btn texto"
+                        onClick={async () => {
+                          await update({ safra_ativa: s });
+                          setSafraFiltro(s);
+                          toast(`Safra ${s} agora é a ativa: novos lançamentos vêm com ela.`);
+                        }}
+                      >
                         Tornar ativa
                       </button>
                     )}

@@ -14,13 +14,17 @@ import {
   textoComposicao,
   planejarPlantio,
   plantioNovo,
+  produtosAplicacao,
   fmt,
+  unidadeExtenso,
+  qtdExtenso,
   culturasUnicas,
   talhaoNaSafra,
   estoqueInsumos,
   textoSaldo,
   CATEGORIAS_FINANCEIRO,
   CLASSIFICACOES_PRODUTO,
+  ENTRADAS_APLICACAO,
   origemTravada,
   indicadores,
   normalizeRecord,
@@ -36,6 +40,7 @@ import {
   type PlanoPlantio,
   type Rec,
 } from '@agro/shared';
+import { ProdutosAplicacaoEditor } from './ProdutosAplicacao.tsx';
 import { CultivaresEditor, FertilizantesEditor, TratamentosEditor, ResumoPlantio } from './PlantioEditors.tsx';
 import { api, ApiError } from '../api.ts';
 import { chaveRascunho, chaveEdicao, lerRascunho, gravarRascunho, apagarRascunho, gravar } from '../rascunho.ts';
@@ -57,9 +62,18 @@ function blank(section: string, safra: string): Rec {
   if (section === 'aplicacoes') r.abrangencia = 'Área total';
   return r;
 }
+/** Pontos pluviométricos: os já usados, os cadastrados na propriedade e a localidade da fazenda. */
+export function pontosPluviometricos(db: Record<string, Rec[]>, propriedade: Record<string, unknown>) {
+  const xs = [String(propriedade?.municipio ?? '').trim(), ...((db.clima ?? []).map((r) => r.local?.trim() ?? ''))];
+  return [...new Set(xs.filter(Boolean))];
+}
 
 /** Plantio antigo aberto para edição: a cultivar digitada vira a primeira linha de cultivares. */
 function paraEdicao(section: string, r: Rec): Rec {
+  if (section === 'aplicacoes' && !r.produtos) {
+    const ps = produtosAplicacao(r);
+    return ps.length ? { ...r, produtos: JSON.stringify(ps) } : r;
+  }
   if (section !== 'plantios' || plantioNovo(r) || !r.cultivar) return r;
   return { ...r, cultivares: JSON.stringify([{ cultivar: r.cultivar, sementesMetro: r.sementesMetro ?? '', pms: r.pms ?? '', area: '' }]) };
 }
@@ -102,7 +116,16 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
   const safraPadrao = safraFiltro !== '*' && safraFiltro !== '-' ? safraFiltro : farm.safra_ativa;
   // rascunho automático: o que foi digitado volta ao trocar de aba, atualizar ou fechar a página
   const chave = chaveRascunho(farm.id, section, editing?.id, editing ? undefined : props.defaults);
-  const limpo = () => (editing ? paraEdicao(section, editing) : { ...blank(section, safraPadrao), ...props.defaults });
+  const limpo = () => {
+    if (editing) return paraEdicao(section, editing);
+    const r = { ...blank(section, safraPadrao), ...props.defaults };
+    // chuva: o ponto vem com o último usado ou com a localidade da fazenda
+    if (section === 'clima' && !r.local) {
+      const ultimo = [...(db.clima ?? [])].sort((a, b) => (b.data ?? '').localeCompare(a.data ?? ''))[0]?.local;
+      r.local = ultimo || String(farm.propriedade?.municipio ?? '').trim() || farm.nome;
+    }
+    return r;
+  };
   const base = useRef<Rec>(limpo());
   const [rec, setRec] = useState<Rec>(() => lerRascunho(chave)?.rec ?? base.current);
   const [restaurado, setRestaurado] = useState(() => !!lerRascunho(chave));
@@ -324,6 +347,8 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
       return <FotosEditor field={f} value={value} onChange={onChange} />;
     case 'documentos':
       return <DocumentosEditor field={f} value={value} error={error} onChange={onChange} />;
+    case 'produtosAplicacao':
+      return <ProdutosAplicacaoEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} />;
     case 'cultivares':
       return <CultivaresEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} plano={ctx.plano} />;
     case 'tratamentos':
@@ -337,7 +362,9 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
         <select id={id} value={value} onChange={(e) => onChange(e.target.value)}>
           <option value="">Selecione</option>
           {f.options!.map((o) => (
-            <option key={o}>{o}</option>
+            <option key={o} value={o}>
+              {/unidade/i.test(f.name) ? unidadeExtenso(o) : o}
+            </option>
           ))}
         </select>
       );
@@ -424,6 +451,20 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
       input = (
         <>
           <input id={id} type="text" value={value} list={f.sugestoes ? id + '-sug' : undefined} onChange={(e) => onChange(e.target.value)} />
+          {f.sugestoes === 'entradas' && (
+            <datalist id={id + '-sug'}>
+              {[...new Set([...ENTRADAS_APLICACAO, ...(db.aplicacoes ?? []).map((a) => a.tipo?.trim() ?? '')].filter(Boolean))].map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+          )}
+          {f.sugestoes === 'pluviometros' && (
+            <datalist id={id + '-sug'}>
+              {pontosPluviometricos(db, farm.propriedade).map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+          )}
           {f.sugestoes === 'categoriasFinanceiro' && (
             <datalist id={id + '-sug'}>
               {[...new Set([...CATEGORIAS_FINANCEIRO, ...(db.financeiro ?? []).map((r) => r.categoria?.trim() ?? '')].filter(Boolean))].map((p) => (
@@ -484,7 +525,7 @@ function PrecoPicker(props: { onPick: (p: Rec) => void }) {
         <option value="">Escolha um produto</option>
         {linhas.map((l, i) => (
           <option key={i} value={i}>
-            {l.produto} · {money(n(l.preco))}/{l.unidade} · {l.tipo} {l.data}
+            {l.produto} · {money(n(l.preco))} por {unidadeExtenso(l.unidade, 1)} · {l.tipo} {l.data}
           </option>
         ))}
       </select>
@@ -493,7 +534,7 @@ function PrecoPicker(props: { onPick: (p: Rec) => void }) {
 }
 
 const ITEM_VAZIO: ItemCompra = { produto: '', quantidade: '', unidade: '', preco: '', total: '' };
-const NOME_UNIDADE: Record<string, string> = { sc: 'saca', 'big bag': 'big bag', t: 'tonelada' };
+
 
 /**
  * Vários produtos numa compra. Sementes: embalagem (saca, big bag, t), sementes por embalagem e PMS;
@@ -546,7 +587,7 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
         </span>
       </div>
       {lista.map((x, i) => {
-        const un = x.unidade ? (NOME_UNIDADE[x.unidade] ?? x.unidade) : 'unidade';
+        const un = x.unidade ? unidadeExtenso(x.unidade, 1) : 'unidade';
         const sem = semente ? sementesDoItem(x) : 0;
         const b = adubo ? baseInsumo(x.unidade, x.kgEmb) : null;
         return (
@@ -563,14 +604,14 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
                   <option value="">Selecione</option>
                   {unidadesDaCategoria(cat).map((u) => (
                     <option key={u} value={u}>
-                      {semente ? ({ sc: 'Saca', 'big bag': 'Big bag (1 t)', t: 'Tonelada', kg: 'kg' }[u] ?? u) : u}
+                      {u === 'big bag' && semente ? 'Big Bag (1 tonelada)' : unidadeExtenso(u, 1).replace(/^./, (c) => c.toUpperCase())}
                     </option>
                   ))}
                 </select>
               </label>
               {semente && num(i, 'pms', 'PMS (g)', x)}
               {semente && num(i, 'sementesEmb', `Sementes por ${un}`, x, { placeholder: String(sementesPorEmbalagemPadrao(x.unidade, x.pms) || '') })}
-              {adubo && (x.unidade === 'sc' || x.unidade === 'big bag') && num(i, 'kgEmb', `kg por ${un}`, x, { placeholder: String(kgPorEmbalagemPadrao(x.unidade)) })}
+              {adubo && (x.unidade === 'sc' || x.unidade === 'big bag') && num(i, 'kgEmb', `Quilogramas por ${un}`, x, { placeholder: String(kgPorEmbalagemPadrao(x.unidade)) })}
               {num(i, 'preco', `Preço por ${un} (R$)`, x)}
               {!semente && (
                 <label className="mini">
@@ -615,7 +656,7 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
             )}
             {semente && sem > 0 && (
               <p className="item-resumo">
-                {fmt(sem, 0)} sementes{n(x.pms) > 0 ? ` · ${fmt((sem * n(x.pms)) / 1e6, 1)} kg` : ''}
+                {fmt(sem, 0)} sementes{n(x.pms) > 0 ? ` · ${qtdExtenso((sem * n(x.pms)) / 1e6, 'kg', 1)}` : ''}
                 {total(x) > 0 && <> · <strong>{money(custoMilSementes({ ...x, total: String(total(x)) }))} por mil sementes</strong></>}
               </p>
             )}

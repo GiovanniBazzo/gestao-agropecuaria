@@ -42,6 +42,7 @@ const trator = await add('maquinas', { nome: 'Trator JD 6110', tipo: 'Trator', m
 const colhe = await add('maquinas', { nome: 'Colheitadeira S550', tipo: 'Colheitadeira', modelo: 'John Deere S550', ano: '2016', horimetro: '3100' });
 await add('maquinas', { nome: 'Pulverizador 3000', tipo: 'Pulverizador', modelo: 'Jacto Uniport 3030', ano: '2020' });
 
+const proxima = (dias) => { const d = new Date(); d.setDate(d.getDate() + dias); return d.toISOString().slice(0, 10); };
 const compra = (data, safra, categoria, fornecedor, itens, cultura = '') =>
   add('precos', { data, safra, tipo: 'Compra', categoria, fornecedor, cultura, itens: JSON.stringify(itens) });
 for (const [safra, ano, adubo, glifo, fox] of [['2024/25', 2024, '3.15', '24', '205'], ['2025/26', 2025, '3.30', '22', '210']]) {
@@ -70,7 +71,7 @@ for (const [safra, ano, sc] of [['2024/25', 2024, 58], ['2025/26', 2025, 66]]) {
     });
     if (!pl.id) throw new Error('plantio: ' + JSON.stringify(pl));
     await add('aplicacoes', { data: `${ano}-09-25`, safra, talhao: t.id, tipo: 'Dessecação', produto: 'Glifosato 480', cultura: cult, abrangencia: 'Área total', doseNum: '3', unidade: 'L', calda: '100', tanque: '3000', maquina: trator.id, operador: 'Joel' });
-    await add('aplicacoes', { data: `${ano}-12-10`, safra, talhao: t.id, tipo: 'Primeiro tratamento', produto: 'Fox Xpro', cultura: cult, abrangencia: 'Área total', doseNum: '0.5', unidade: 'L', calda: '120', tanque: '3000', maquina: trator.id, operador: 'Joel' });
+    await add('aplicacoes', { data: `${ano}-12-10`, safra, talhao: t.id, tipo: 'Primeiro tratamento', produto: 'Fox Xpro', cultura: cult, abrangencia: 'Área total', doseNum: '0.5', unidade: 'L', calda: '120', tanque: '3000', maquina: trator.id, operador: 'Joel', ...(ano === 2025 ? { proximaData: proxima(milho ? -2 : t === t1 ? 0 : 6) } : { semProxima: 'Sem próxima aplicação prevista' }) });
     const total = (Number(area) * (milho ? sc * 2.6 : sc)) * 60;
     for (let i = 0; i < 3; i++) {
       const kg = Math.round(total / 3);

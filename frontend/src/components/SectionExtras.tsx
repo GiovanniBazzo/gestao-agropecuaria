@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import {
   harvestGroups,
+  produtosAplicacao,
+  categoriaCustoAplicacao,
   scHa,
   sacas,
   financeTotals,
@@ -21,6 +23,7 @@ import { useApp } from '../state.tsx';
 import { BarChart, Donut, LineChart, PALETA } from './charts.tsx';
 import { Metrics, Panel, Select } from './ui.tsx';
 import { SaldoInsumos } from './SaldoInsumos.tsx';
+import { ChuvasPainel } from './Chuvas.tsx';
 import { FinanceiroPainel, PatrimonioResumo, ReceitasPainel } from './Administracao.tsx';
 
 const groupSum = (rows: Rec[], key: string, value: (r: Rec) => number) => {
@@ -138,21 +141,8 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
         </Panel>
       );
     }
-    case 'clima': {
-      if (!rows.length) return null;
-      const meses = rows.map((r) => ({ ...r, _mes: (r.data ?? '').slice(0, 7) }));
-      const data = groupSum(meses, '_mes', (r) => n(r.mm)).sort((a, b) => a.label.localeCompare(b.label));
-      return (
-        <div className="grade">
-          <Panel title="Chuva por mês">
-            <BarChart title="Chuva por mês" data={data.map((d) => ({ ...d, label: d.label.split('-').reverse().join('/') }))} format={(v) => fmt(v, 0) + ' mm'} color={PALETA[2]} />
-          </Panel>
-          <Panel title="Total por local">
-            <BarChart title="Chuva por local" data={groupSum(rows, 'local', (r) => n(r.mm))} format={(v) => fmt(v, 0) + ' mm'} color={PALETA[2]} />
-          </Panel>
-        </div>
-      );
-    }
+    case 'clima':
+      return <ChuvasPainel />;
     case 'custos': {
       const auto = automaticCosts(db).filter((r) => safraFiltro === '*' || r.safra === safraFiltro);
       const all = [...rows, ...auto];
@@ -298,6 +288,9 @@ function AplicacoesPorCultura({ rows }: { rows: Rec[] }) {
     grupos.set(k, g);
   }
   const lista = [...grupos.values()].sort((a, b) => b.safra.localeCompare(a.safra) || a.cultura.localeCompare(b.cultura, 'pt-BR'));
+  const cat = new Map<string, number>();
+  for (const r of rows) for (const p of produtosAplicacao(r)) { const c = categoriaCustoAplicacao(p); cat.set(c, (cat.get(c) ?? 0) + (n(p.custo) || n(p.dose) * n(r.area) * n(p.preco))); }
+  const porCategoria = [...cat].map(([label, value]) => ({ label, value })).sort((x, y) => y.value - x.value);
   return (
     <div className="grade">
       <Panel title="Custos por safra e cultura">
@@ -331,8 +324,11 @@ function AplicacoesPorCultura({ rows }: { rows: Rec[] }) {
           </table>
         </div>
       </Panel>
-      <Panel title="Custo por operação">
-        <BarChart title="Custo por operação" data={groupSum(rows, 'tipo', (r) => n(r.custo))} format={money} />
+      <Panel title="Custo por entrada">
+        <BarChart title="Custo por entrada" data={groupSum(rows, 'tipo', (r) => n(r.custo))} format={money} />
+      </Panel>
+      <Panel title="Custo por categoria de produto">
+        <BarChart title="Custo por categoria de produto" data={porCategoria} format={money} color={PALETA[1]} />
       </Panel>
     </div>
   );

@@ -61,6 +61,7 @@ export const MENU: { title: string; items: Item[] }[] = [
       m('patrimonio'),
       m('tarefas'),
       { to: '/backup', label: 'Backup e relatório', sector: 'estoque' },
+      { to: '/lixeira', label: 'Lixeira', sector: 'estoque' },
     ],
   },
 ];
@@ -181,6 +182,17 @@ export function Layout() {
           )}
         </nav>
         <main className="conteudo">
+          {safraFiltro !== farm.safra_ativa && (
+            <div className="faixa-consulta no-print" role="status">
+              <span>
+                {safraFiltro === '*' ? 'Consultando todas as safras' : safraFiltro === '-' ? 'Consultando registros sem safra' : <>Consultando a safra <strong>{safraFiltro}</strong> (histórico)</>}. A safra ativa continua sendo{' '}
+                <strong>{farm.safra_ativa}</strong>.
+              </span>
+              <button type="button" className="btn" onClick={() => setSafraFiltro(farm.safra_ativa)}>
+                Voltar à safra ativa
+              </button>
+            </div>
+          )}
           <Outlet />
           <footer className="rodape no-print">
             {BRAND.nome} · {BRAND.slogan}

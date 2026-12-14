@@ -19,6 +19,7 @@ import {
 } from '@agro/shared';
 import { useApp } from '../state.tsx';
 import { Metrics, Panel, Empty } from '../components/ui.tsx';
+import { ProximasAplicacoes } from '../components/ProximasAplicacoes.tsx';
 import { BarChart, Donut, PALETA } from '../components/charts.tsx';
 
 export function Overview() {
@@ -156,6 +157,7 @@ export function Overview() {
       />
 
       <div className="grade" style={{ '--min': '340px', marginTop: 16 } as CSSProperties}>
+        <ProximasAplicacoes />
         <Panel title="Precisa de atenção" aside={<span className="muted small">{alerts.length} aviso(s)</span>}>
           {alerts.length ? (
             <>

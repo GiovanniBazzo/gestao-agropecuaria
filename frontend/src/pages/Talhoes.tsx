@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams } from 'react-router';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { fmt, fmtDate, listaJSON, harvestGroups, money, n, sacas, scHa, sum, type Rec } from '@agro/shared';
+import { fmt, fmtDate, listaJSON, produtosAplicacao, unidadeExtenso, harvestGroups, money, n, sacas, scHa, sum, type Rec } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { useTela } from '../tela.ts';
@@ -77,6 +77,72 @@ function MapView({ areas, height = 420, onClick }: { areas: Rec[]; height?: numb
     };
   }, [areas, onClick, altura]);
   return <div ref={el} className="mapa" style={{ height: altura }} />;
+}
+
+/** Mapa pequeno de satélite do talhão (sem arrastar); clicar amplia. */
+function MiniMapa({ area, onAmpliar }: { area: Rec; onAmpliar: () => void }) {
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!el.current) return;
+    const map = L.map(el.current, { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false });
+    L.tileLayer(SATELITE, { maxZoom: 19, maxNativeZoom: 18 }).addTo(map);
+    const g = L.featureGroup().addTo(map);
+    for (const p of parseGeo(area)) L.polygon(p, { color: '#F2C94C', weight: 2, fillColor: '#2E6A48', fillOpacity: 0.15, interactive: false }).addTo(g);
+    const ajustar = () => {
+      map.invalidateSize();
+      if (g.getLayers().length) map.fitBounds(g.getBounds(), { padding: [10, 10] });
+      else map.setView([-15.8, -50], 3);
+    };
+    ajustar();
+    // o tamanho real do cartão só existe depois do layout: reajusta
+    const t = setTimeout(ajustar, 50);
+    return () => {
+      clearTimeout(t);
+      map.remove();
+    };
+  }, [area]);
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      className="mini-mapa"
+      onClick={onAmpliar}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onAmpliar())}
+      aria-label={`Ampliar o mapa de ${area.nome}`}
+    >
+      <div ref={el} className="mini-mapa-mapa" />
+      <span className="mini-mapa-dica">Ampliar</span>
+    </div>
+  );
+}
+
+/** Mapa ampliado de um talhão, sobre a página. */
+function MapaAmpliado({ area, onFechar }: { area: Rec; onFechar: () => void }) {
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onFechar();
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [onFechar]);
+  return (
+    <div className="dialogo-fundo" role="presentation" onClick={onFechar}>
+      <div className="dialogo dialogo-mapa" role="dialog" aria-modal="true" aria-label={`Mapa de ${area.nome}`} onClick={(e) => e.stopPropagation()}>
+        <div className="linhas-topo">
+          <h2>
+            {area.nome} · {fmt(n(area.area))} ha
+          </h2>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Link className="btn" to={`/talhoes/${area.id}`}>
+              Abrir talhão
+            </Link>
+            <button type="button" className="btn" onClick={onFechar}>
+              Fechar
+            </button>
+          </div>
+        </div>
+        <MapView areas={[area]} height={560} />
+      </div>
+    </div>
+  );
 }
 
 const ACEITA = '.kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz';
@@ -171,8 +237,7 @@ export function Talhoes() {
   const nav = useNavigate();
   const daSafra = rows('areas');
   const areas = [...daSafra].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true }));
-  const comGeo = useMemo(() => daSafra.filter((a) => parseGeo(a).length), [daSafra]);
-  const abrir = useMemo(() => (a: Rec) => nav(`/talhoes/${a.id}`), [nav]);
+  const [ampliado, setAmpliado] = useState<Rec | null>(null);
   const usos = ['Lavoura', 'Pastagem', 'Reserva', 'Outro'];
   return (
     <ModulePage
@@ -190,33 +255,23 @@ export function Talhoes() {
               ]}
             />
           )}
-          <Panel
-            title="Mapa da propriedade"
-            className="no-print"
-            aside={
-              <span className="muted small">
-                {comGeo.length ? 'Clique num talhão para abrir' : 'Importe um KML/KMZ para ver os talhões aqui'}
-              </span>
-            }
-          >
-            <MapView areas={comGeo} onClick={abrir} />
-          </Panel>
           <ImportarMapa />
           {areas.length > 0 && (
             <div className="talhoes no-print" style={{ margin: '16px 0' }}>
               {areas.map((a) => (
-                <Link key={a.id} to={`/talhoes/${a.id}`} className="talhao-card">
-                  <Outline polys={parseGeo(a)} />
-                  <div>
+                <div key={a.id} className="talhao-card">
+                  {parseGeo(a).length ? <MiniMapa area={a} onAmpliar={() => setAmpliado(a)} /> : <Outline polys={[]} />}
+                  <Link to={`/talhoes/${a.id}`}>
                     <strong>{a.nome}</strong>
                     <div className="muted small">
                       {fmt(n(a.area))} ha · {a.uso || 'uso não informado'} {a.posse ? `· ${a.posse}` : ''}
                     </div>
-                  </div>
-                </Link>
+                  </Link>
+                </div>
               ))}
             </div>
           )}
+          {ampliado && <MapaAmpliado area={ampliado} onFechar={() => setAmpliado(null)} />}
         </>
       }
     />
@@ -346,9 +401,9 @@ export function FichaTalhao() {
               <thead>
                 <tr>
                   <th>Data</th>
-                  <th>Operação</th>
+                  <th>Entrada</th>
                   <th>Produto</th>
-                  <th className="n">Dose/ha</th>
+                  <th className="n">Dose por hectare</th>
                   <th className="n">Área</th>
                   <th className="n">Custo</th>
                 </tr>
@@ -359,7 +414,7 @@ export function FichaTalhao() {
                     <td>{fmtDate(a.data)}</td>
                     <td>{a.tipo}</td>
                     <td>{a.produto}</td>
-                    <td className="n">{a.doseNum ? `${fmt(n(a.doseNum), 3)} ${a.unidade ?? ''}` : a.sacasCob ? `${a.sacasCob} sc` : '—'}</td>
+                    <td className="n">{produtosAplicacao(a).map((p) => `${fmt(n(p.dose), 3)} ${unidadeExtenso(p.unidade)}`).join(' + ') || '—'}</td>
                     <td className="n">{fmt(n(a.area))} ha</td>
                     <td className="n">{a.custo ? money(n(a.custo)) : '—'}</td>
                   </tr>

@@ -36,7 +36,7 @@ export function BarChart(props: { data: Ponto[]; format?: (v: number) => string;
           <span className="barra-rotulo" title={d.label}>
             {d.label}
           </span>
-          <span className="barra-trilho">
+          <span className="barra-trilho" title={`${d.label}: ${f(d.value)}`}>
             <span
               className="barra"
               style={{

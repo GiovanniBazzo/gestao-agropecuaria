@@ -43,6 +43,8 @@ import {
   ocorrenciasReceita,
   receitaPassivaMensal,
   chaveRecebimento,
+  proximasAplicacoes,
+  situacaoProxima,
 } from './calc.ts';
 import { normalizeRecord, validateRecord, referencesTo, conferirEstoqueCompra } from './validate.ts';
 import type { Rec } from './sections.ts';
@@ -263,9 +265,11 @@ describe('aplicações com preço da compra', () => {
   it('área total usa o talhão e calcula custo/ha, quantidade e custo total', () => {
     const r = normalizeRecord('aplicacoes', { safra: '2025/26', talhao: 't', cultura: 'Soja', tipo: 'Primeiro tratamento', produto: 'Fox Xpro', abrangencia: 'Área total', doseNum: '0.5', unidade: 'L' }, db);
     expect(r.area).toBe('50');
-    expect(r.preco).toBe('200');
-    expect(r.precoFonte).toBe('compra');
-    expect(r.quantidadeTotal).toBe('25');
+    const p = JSON.parse(r.produtos)[0];
+    expect(p.preco).toBe('200');
+    expect(p.precoFonte).toBe('compra');
+    expect(p.quantidade).toBe('25');
+    expect(r.produto).toBe('Fox Xpro');
     expect(r.custoHa).toBe('100');
     expect(r.custo).toBe('5000');
   });
@@ -278,8 +282,8 @@ describe('aplicações com preço da compra', () => {
   });
   it('sem compra, pede o preço', () => {
     const r = normalizeRecord('aplicacoes', { data: '2025-11-01', safra: '2025/26', talhao: 't', cultura: 'Soja', tipo: 'V0', produto: 'Sem compra', abrangencia: 'Área total', doseNum: '1', unidade: 'L' }, db);
-    expect(r.precoFonte).toBeUndefined();
-    expect(validateRecord('aplicacoes', r, db).preco).toBeTruthy();
+    expect(JSON.parse(r.produtos)[0].precoFonte).toBeUndefined();
+    expect(validateRecord('aplicacoes', r, db).produtos).toMatch(/informe o preço/);
   });
 });
 
@@ -429,7 +433,7 @@ describe('plantio V2: sementes, estoque, fertilizantes e tratamento', () => {
     expect(f.nutrientes.find((x) => x.nome === 'Zn')!.kg).toBeCloseTo(24.6);
     expect(f.falta).toBe(0); // 10.000 kg comprados
     const muito = normalizeRecord('plantios', plantio({ fertilizantes: JSON.stringify([{ produto: '02-20-20', dose: '700', unidade: 'kg/ha' }]) }), db);
-    expect(validateRecord('plantios', muito, db, ['2025/26']).fertilizantes).toMatch(/Faltam 1\.480 kg \(29,6 sc\)\. Necessário adquirir mais 30 sacas inteiras/);
+    expect(validateRecord('plantios', muito, db, ['2025/26']).fertilizantes).toMatch(/Faltam 1\.480 quilogramas \(29,6 sacas\)\. Necessário adquirir mais 30 sacas inteiras/);
   });
 
   it('tratamento de sementes em R$/kg de semente tratada e custos vão para os resultados', () => {
@@ -514,10 +518,16 @@ describe('V3', () => {
   it('aplicação baixa o estoque e não pode deixá-lo negativo', () => {
     const db: Record<string, Rec[]> = { areas: [{ id: 't', nome: 'T1', area: '100' }], precos: [compraDef()] };
     const r = normalizeRecord('aplicacoes', { data: '2025-10-01', safra: '2025/26', talhao: 't', cultura: 'Soja', tipo: 'Dessecação', produto: 'Glifo', abrangencia: 'Área total', doseNum: '2', unidade: 'L' }, db);
-    expect(validateRecord('aplicacoes', r, db, ['2025/26']).produto).toMatch(/Estoque insuficiente: disponível 150 L, a aplicação usa 200 L/);
-    const ok = normalizeRecord('aplicacoes', { ...r, doseNum: '1' }, db);
+    expect(validateRecord('aplicacoes', r, db, ['2025/26']).produtos).toMatch(/Glifo: estoque insuficiente. Disponível 150 litros, a entrada usa 200 litros/);
+    const prod = (o: Record<string, string>) => JSON.stringify([{ ...JSON.parse(r.produtos)[0], ...o }]);
+    const ok = normalizeRecord('aplicacoes', { ...r, produtos: prod({ dose: '1' }) }, db);
     expect(validateRecord('aplicacoes', ok, db, ['2025/26'])).toEqual({});
-    expect(validateRecord('aplicacoes', { ...ok, unidade: 'kg' }, db, ['2025/26']).unidade).toMatch(/comprado em L/);
+    expect(validateRecord('aplicacoes', { ...ok, produtos: prod({ dose: '1', unidade: 'kg' }) }, db, ['2025/26']).produtos).toMatch(/comprado em litros/);
+    // dois produtos na mesma entrada: custos separados por categoria
+    const duas = normalizeRecord('aplicacoes', { ...r, produtos: JSON.stringify([{ tipoAplicacao: 'Defensivos agrícolas', classe: 'Herbicida', produto: 'Glifo', dose: '1', unidade: 'L' }, { tipoAplicacao: 'Fertilizantes líquidos', produto: 'Foliar X', dose: '2', unidade: 'L', preco: '10' }]) }, db);
+    expect(duas.produto).toBe('Glifo + Foliar X');
+    expect(automaticCosts({ ...db, aplicacoes: [{ ...duas, id: 'a' }] }).map((c) => c.categoria)).toEqual(['Herbicidas', 'Fertilizantes']);
+    expect(estoqueInsumos({ ...db, aplicacoes: [{ ...duas, id: 'a' }] })[0].usado).toBe(100);
   });
 
   it('financeiro: compras e vendas geram lançamentos classificados, sem duplicar', () => {
@@ -559,5 +569,22 @@ describe('V3', () => {
     expect(ocorrenciasReceita(enc, '2026-12-31').length).toBe(2);
     expect(validateRecord('receitas', { ...r, situacao: 'Encerrada' }, {}).fim).toBeTruthy();
     expect(chaveRecebimento(r, '2026-01-10')).toBe('receitas:r:2026-01-10');
+  });
+});
+
+describe('próximas aplicações', () => {
+  it('última entrada por talhão, cores por prazo e histórico de reagendamento', () => {
+    const base = { safra: '2025/26', talhao: 't', cultura: 'Soja', tipo: 'V3', abrangencia: 'Área total', area: '10', produtos: JSON.stringify([{ produto: 'X', dose: '1', unidade: 'L', preco: '1' }]) };
+    const a1 = { ...base, id: 'a1', data: '2025-12-01', proximaData: '2025-12-15' };
+    const a2 = { ...base, id: 'a2', data: '2025-12-14', proximaData: '2025-12-20' };
+    expect(proximasAplicacoes({ aplicacoes: [a1] }, '2025/26', '2025-12-13')[0]).toMatchObject({ situacao: 'proxima', dias: 2 });
+    expect(proximasAplicacoes({ aplicacoes: [a1, a2] }, '2025/26', '2025-12-20')).toMatchObject([{ id: 'a2', situacao: 'hoje' }]);
+    expect(situacaoProxima('2025-12-10', '2025-12-13').situacao).toBe('atrasada');
+    expect(situacaoProxima('2025-12-30', '2025-12-13').situacao).toBe('programada');
+    const r1 = normalizeRecord('aplicacoes', a1, {});
+    const r2 = normalizeRecord('aplicacoes', { ...r1, proximaData: '2025-12-18' }, { aplicacoes: [r1] });
+    const r3 = normalizeRecord('aplicacoes', { ...r2, semProxima: 'Sem próxima aplicação prevista' }, { aplicacoes: [r2] });
+    expect(JSON.parse(r3.agenda).map((x: { evento: string }) => x.evento)).toEqual(['Programada', 'Reagendada', 'Cancelada']);
+    expect(proximasAplicacoes({ aplicacoes: [{ ...r3, id: 'a1' }] })).toEqual([]);
   });
 });

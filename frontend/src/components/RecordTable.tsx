@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { SECTIONS, REF_TARGET, indicadores, itensCompra, microsDe, listaJSON, fmtDate, money, fmt, n, type Field, type Rec } from '@agro/shared';
+import { SECTIONS, REF_TARGET, unidadeExtenso, indicadores, itensCompra, microsDe, listaJSON, fmtDate, money, fmt, n, type Field, type Rec } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { Empty } from './ui.tsx';
@@ -16,6 +16,7 @@ export function useFormat() {
     if (f.type === 'date') return fmtDate(v);
     if (REF_TARGET[f.type]) return nameOf(REF_TARGET[f.type]!, v);
     if (isMoney(f)) return money(n(v));
+    if (/^unidade/i.test(f.name)) return unidadeExtenso(v);
     if (isNum(f)) return fmt(n(v), 3);
     if (f.type === 'photo') return 'foto';
     if (f.type === 'itens') {
@@ -67,14 +68,33 @@ export function RecordTable(props: {
 
   const showInd = ['plantios', 'aplicacoes', 'custos', 'colheitas', 'graos', 'precos', 'rebanho', 'forragens', 'alimentacao', 'diesel', 'estoque', 'patrimonio', 'receitas'].includes(section);
 
-  async function remove(r: Rec) {
-    if (!confirm(`Excluir este registro de ${s.title.toLowerCase()}? Esta ação não pode ser desfeita.`)) return;
+  // seleção para excluir vários; "Limpar tabela" exclui todos os registros visíveis (safra e filtros atuais)
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
+  const visiveis = new Set(filtered.map((r) => r.id!));
+  const selecionados = [...marcados].filter((id) => visiveis.has(id));
+  const [confirmar, setConfirmar] = useState<{ ids: string[]; todos: boolean; etapa: 1 | 2 } | null>(null);
+  const [excluindo, setExcluindo] = useState(false);
+  const remove = (r: Rec) => setConfirmar({ ids: [r.id!], todos: false, etapa: 1 });
+  const marcar = (id: string, v: boolean) =>
+    setMarcados((m) => {
+      const x = new Set(m);
+      if (v) x.add(id);
+      else x.delete(id);
+      return x;
+    });
+  async function excluir(ids: string[]) {
+    setExcluindo(true);
     try {
-      await api.remove(farm.id, section, r.id!);
+      if (ids.length === 1) await api.remove(farm.id, section, ids[0]);
+      else await api.removeMany(farm.id, section, ids);
       await reload();
-      toast('Registro excluído.');
+      setMarcados(new Set());
+      toast(ids.length === 1 ? 'Registro movido para a lixeira.' : `${ids.length} registros movidos para a lixeira.`);
+      setConfirmar(null);
     } catch (e) {
       toast(e instanceof ApiError ? e.message : 'Não foi possível excluir.', 'erro');
+    } finally {
+      setExcluindo(false);
     }
   }
 
@@ -102,7 +122,52 @@ export function RecordTable(props: {
         <span className="muted small">
           {filtered.length} de {rows.length} registro(s)
         </span>
+        <span className="acoes-tabela">
+          {selecionados.length > 0 && (
+            <button type="button" className="btn perigo" onClick={() => setConfirmar({ ids: selecionados, todos: false, etapa: 1 })}>
+              Excluir selecionados ({selecionados.length})
+            </button>
+          )}
+          {filtered.length > 0 && (
+            <button type="button" className="btn perigo" onClick={() => setConfirmar({ ids: filtered.map((r) => r.id!), todos: true, etapa: 1 })}>
+              Limpar tabela
+            </button>
+          )}
+        </span>
       </div>
+      {confirmar && (
+        <div className="dialogo-fundo" role="presentation" onClick={() => !excluindo && setConfirmar(null)}>
+          <div className="dialogo" role="alertdialog" aria-modal="true" aria-labelledby="excluir-titulo" onClick={(e) => e.stopPropagation()}>
+            <h2 id="excluir-titulo">
+              {confirmar.todos
+                ? confirmar.etapa === 1
+                  ? `Limpar a tabela de ${s.title.toLowerCase()}?`
+                  : 'Tem certeza? Confirme de novo'
+                : confirmar.ids.length === 1
+                  ? 'Excluir este registro?'
+                  : `Excluir ${confirmar.ids.length} registros?`}
+            </h2>
+            <p>
+              {confirmar.ids.length === 1 ? '1 registro será excluído' : `${confirmar.ids.length} registros serão excluídos`}
+              {confirmar.todos ? ' (todos os que aparecem na tabela, com a safra e os filtros atuais; os demais históricos ficam)' : ''}. Estoque,
+              financeiro, gráficos e indicadores são atualizados.
+            </p>
+            <p className="muted small">Os registros vão para a Lixeira e podem ser recuperados por 30 dias.</p>
+            <div className="form-acoes">
+              <button
+                className="btn perigo-solido"
+                disabled={excluindo}
+                onClick={() => (confirmar.todos && confirmar.etapa === 1 ? setConfirmar({ ...confirmar, etapa: 2 }) : excluir(confirmar.ids))}
+              >
+                {excluindo ? 'Excluindo…' : confirmar.todos && confirmar.etapa === 1 ? 'Continuar' : confirmar.todos ? `Sim, excluir os ${confirmar.ids.length}` : 'Excluir'}
+              </button>
+              <button className="btn" disabled={excluindo} onClick={() => setConfirmar(null)}>
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {filtered.length === 0 ? (
         <Empty title={rows.length ? 'Nenhum registro encontrado com esse filtro.' : 'Nenhum registro ainda.'}>
           {!rows.length && <span>Preencha o formulário acima para lançar o primeiro.</span>}
@@ -116,6 +181,8 @@ export function RecordTable(props: {
           onEdit={props.onEdit}
           onOpen={props.onOpen}
           onRemove={remove}
+          marcados={marcados}
+          onMarcar={marcar}
           editingId={props.editingId}
           total={moneyCols.length > 0 && filtered.length > 1 ? moneyCols.map((c) => `${c.label.replace(/\s*\(.*\)$/, '')}: ${isMoney(c) ? money(sumCol(filtered, c.name)) : fmt(sumCol(filtered, c.name))}`) : []}
         />
@@ -124,6 +191,14 @@ export function RecordTable(props: {
           <table>
             <thead>
               <tr>
+                <th className="sel no-print">
+                  <input
+                    type="checkbox"
+                    aria-label="Selecionar todos"
+                    checked={filtered.length > 0 && selecionados.length === filtered.length}
+                    onChange={(e) => setMarcados(e.target.checked ? new Set(filtered.map((r) => r.id!)) : new Set())}
+                  />
+                </th>
                 {cols.map((c) => (
                   <th key={c.name} className={isNum(c) ? 'n' : ''}>
                     {c.label.replace(/\s*\(.*\)$/, '')}
@@ -137,7 +212,10 @@ export function RecordTable(props: {
             </thead>
             <tbody>
               {filtered.map((r) => (
-                <tr key={r.id} className={props.editingId === r.id ? 'editando' : ''}>
+                <tr key={r.id} className={(props.editingId === r.id ? 'editando ' : '') + (marcados.has(r.id!) ? 'marcada' : '')}>
+                  <td className="sel no-print">
+                    <input type="checkbox" aria-label="Selecionar registro" checked={marcados.has(r.id!)} onChange={(e) => marcar(r.id!, e.target.checked)} />
+                  </td>
                   {cols.map((c, i) => (
                     <td key={c.name} className={isNum(c) ? 'n' : ''}>
                       {i === 0 && props.onOpen ? (
@@ -178,6 +256,7 @@ export function RecordTable(props: {
             {moneyCols.length > 0 && filtered.length > 1 && (
               <tfoot>
                 <tr>
+                  <td className="sel no-print" />
                   {cols.map((c, i) => (
                     <td key={c.name} className={isNum(c) ? 'n' : ''}>
                       {i === 0 ? 'Total' : moneyCols.includes(c) ? (isMoney(c) ? money(sumCol(filtered, c.name)) : fmt(sumCol(filtered, c.name))) : ''}
@@ -212,6 +291,8 @@ function Cartoes(props: {
   onEdit?: (r: Rec) => void;
   onOpen?: (r: Rec) => void;
   onRemove: (r: Rec) => void;
+  marcados: Set<string>;
+  onMarcar: (id: string, v: boolean) => void;
   editingId?: string;
   total: string[];
 }) {
@@ -230,6 +311,7 @@ function Cartoes(props: {
             <li key={r.id} className={'cartao' + (props.editingId === r.id ? ' editando' : '')}>
               {fotoCol && r[fotoCol.name] && <img src={r[fotoCol.name]} alt="" className="cartao-foto" loading="lazy" />}
               <div className="cartao-topo">
+                <input type="checkbox" className="no-print" aria-label="Selecionar registro" checked={props.marcados.has(r.id!)} onChange={(e) => props.onMarcar(r.id!, e.target.checked)} />
                 {props.onOpen ? (
                   <button className="btn texto cartao-titulo" onClick={() => props.onOpen!(r)}>
                     {format(titulo, r) || '—'}
