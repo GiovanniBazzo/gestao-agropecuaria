@@ -13,7 +13,7 @@ import { Propriedade } from './pages/Propriedade.tsx';
 import { Safras } from './pages/Safras.tsx';
 import { Resultados, Comparacao, ResumoCustos } from './pages/Analises.tsx';
 import { Talhoes, FichaTalhao } from './pages/Talhoes.tsx';
-import { Rebanho, FichaAnimal } from './pages/Rebanho.tsx';
+import { Rebanho, LoteRebanho, FichaAnimal } from './pages/Rebanho.tsx';
 import { Backup } from './pages/Backup.tsx';
 import { Compras, Aplicacoes } from './pages/Agricultura.tsx';
 import { Lixeira } from './pages/Lixeira.tsx';
@@ -63,6 +63,7 @@ function App() {
               <Route path="talhoes" element={<Talhoes />} />
               <Route path="talhoes/:id" element={<FichaTalhao />} />
               <Route path="rebanho" element={<Rebanho />} />
+              <Route path="rebanho/lote/:nome" element={<LoteRebanho />} />
               <Route path="rebanho/:id" element={<FichaAnimal />} />
               <Route path="backup" element={<Backup />} />
               <Route path="compras" element={<Compras />} />

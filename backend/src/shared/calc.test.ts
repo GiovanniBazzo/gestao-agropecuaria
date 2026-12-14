@@ -44,6 +44,12 @@ import {
   receitaPassivaMensal,
   chaveRecebimento,
   proximasAplicacoes,
+  gmdPeriodos,
+  gmdNoPeriodo,
+  resumoLote,
+  nomesLotes,
+  silagens,
+  estoqueAlimentos,
   situacaoProxima,
 } from './calc.ts';
 import { normalizeRecord, validateRecord, referencesTo, conferirEstoqueCompra } from './validate.ts';
@@ -586,5 +592,72 @@ describe('próximas aplicações', () => {
     const r3 = normalizeRecord('aplicacoes', { ...r2, semProxima: 'Sem próxima aplicação prevista' }, { aplicacoes: [r2] });
     expect(JSON.parse(r3.agenda).map((x: { evento: string }) => x.evento)).toEqual(['Programada', 'Reagendada', 'Cancelada']);
     expect(proximasAplicacoes({ aplicacoes: [{ ...r3, id: 'a1' }] })).toEqual([]);
+  });
+});
+
+describe('pecuária: lotes e GMD', () => {
+  const db: Record<string, Rec[]> = {
+    rebanho: [
+      { id: 'a', idAnimal: 'A1', lote: 'Recria', quantidade: '1', situacao: 'Ativo', finalidade: 'Recria', pesoInicial: '200', chegada: '2026-01-01' },
+      { id: 'b', idAnimal: 'B1', lote: 'Recria', quantidade: '1', situacao: 'Ativo', finalidade: 'Recria' },
+      { id: 'c', idAnimal: 'C1', lote: 'Engorda', quantidade: '1', situacao: 'Ativo', finalidade: 'Engorda' },
+    ],
+    pesagens: [
+      { id: 'p1', animal: 'a', data: '2026-01-31', peso: '230' },
+      { id: 'p2', animal: 'a', data: '2026-03-02', peso: '260' },
+      { id: 'p3', animal: 'b', data: '2026-01-31', peso: '250' },
+      { id: 'p4', animal: 'b', data: '2026-03-02', peso: '245' },
+    ],
+  };
+  it('GMD entre pesagens consecutivas e no período', () => {
+    const per = gmdPeriodos(db, db.rebanho[0]);
+    expect(per.map((p) => [p.dias, p.ganho, p.gmd])).toEqual([[30, 30, 1], [30, 30, 1]]);
+    expect(gmdNoPeriodo(db, db.rebanho[0], '2026-01-15')!.gmd).toBe(1);
+    expect(gmdNoPeriodo(db, db.rebanho[1])!.gmd).toBeCloseTo(-5 / 30);
+    expect(gmdNoPeriodo(db, db.rebanho[2])).toBeNull();
+  });
+  it('resumo do lote usa só animais com pesagens válidas no GMD médio', () => {
+    const r = resumoLote(db, 'Recria', 10);
+    expect(r.cabecas).toBe(2);
+    expect(r.pesoTotal).toBe(505);
+    expect(r.valorEstimado).toBe(5050);
+    expect(r.gmdMedio).toBeCloseTo((1 - 5 / 30) / 2);
+    expect(resumoLote(db, 'Engorda').gmdMedio).toBeNull();
+    expect(nomesLotes(db)).toEqual(['Engorda', 'Recria']);
+  });
+  it('transferência guarda o histórico de lotes', () => {
+    const r = normalizeRecord('rebanho', { ...db.rebanho[0], lote: 'Engorda' }, db);
+    expect(JSON.parse(r.historicoLotes)).toMatchObject([{ de: 'Recria', para: 'Engorda' }]);
+  });
+});
+
+describe('milho para silagem e estoque de alimentos', () => {
+  const db: Record<string, Rec[]> = {
+    areas: [{ id: 't', nome: 'T', area: '10' }],
+    colheitas: [
+      { id: 'c1', safra: '2025/26', talhao: 't', cultura: 'Milho para silagem', area: '10', kg: '300000', ms: '33' },
+      { id: 'c2', safra: '2025/26', talhao: 't', cultura: 'Milho para silagem', area: '10', kg: '200000', ms: '36' },
+    ],
+    custos: [{ id: 'k', data: '2025-10-01', safra: '2025/26', talhao: 't', cultura: 'Milho para silagem', fase: 'Plantio', categoria: 'Sementes', produto: 'x', unidade: 'kg', dose: '1', area: '10', preco: '5000' }],
+    alimentacao: [{ id: 'a1', data: '2026-03-01', lote: 'Recria', produto: 'silagem de milho', kg: '100000', preco: '0.1' }],
+    perdasAlimento: [{ id: 'l1', data: '2026-03-02', produto: 'Silagem de milho', etapa: 'Armazenamento', kg: '25000' }],
+  };
+  it('produtividade em matéria verde e seca e custos', () => {
+    const s = silagens(db)[0];
+    expect(s.tMVha).toBe(50);
+    expect(s.ms).toBeCloseTo(34.2);
+    expect(s.tMSha).toBeCloseTo(17.1);
+    expect(s.custoHa).toBe(5000);
+    expect(s.custoTMV).toBe(100);
+    expect(results(db).length).toBe(0); // silagem fica fora das sacas
+    expect(culturaPadrao('milho silagem')).toBe('Milho para silagem');
+  });
+  it('estoque de alimentos baixa consumo e perdas e não fica negativo', () => {
+    const e = estoqueAlimentos(db)[0];
+    expect([e.produto, e.entrada, e.consumo, e.perdas, e.saldo]).toEqual(['Silagem de milho', 500000, 100000, 25000, 375000]);
+    expect(e.custoKg).toBe(0.1);
+    expect(validateRecord('alimentacao', { data: '2026-03-05', lote: 'Recria', produto: 'Silagem de milho', kg: '400000' }, db).kg).toMatch(/Maior que o estoque/);
+    expect(validateRecord('alimentacao', { data: '2026-03-05', produto: 'Silagem de milho', kg: '1' }, db).lote).toBeTruthy();
+    expect(normalizeRecord('alimentacao', { lote: 'Recria', produto: 'SILAGEM DE MILHO', kg: '1' }, db)).toMatchObject({ produto: 'Silagem de milho', preco: '0.1' });
   });
 });

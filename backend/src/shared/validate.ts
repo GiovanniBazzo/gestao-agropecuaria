@@ -31,6 +31,10 @@ import {
   textoSaldo,
   fmt,
   culturaPadrao,
+  isSilagem,
+  estoqueAlimentos,
+  nomeLote,
+  qtdExtenso,
   safraDaData,
   unidadeExtenso,
   categoriaFinanceiraPadrao,
@@ -136,6 +140,22 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
       if (r.abrangencia === 'Área total' && areaTalhao()) r.area = areaTalhao()!;
     } else delete r.abrangencia;
   }
+  if (section === 'alimentacao') {
+    if (r.animal) delete r.lote;
+    const est = estoqueAlimentos(db, r.id).find((e) => lower(e.produto) === lower(r.produto));
+    if (est) r.produto = est.produto;
+    if (!has(r.preco) && est?.custoKg) r.preco = String(round(est.custoKg, 4));
+  }
+  if (section === 'perdasAlimento') {
+    const est = estoqueAlimentos(db, r.id).find((e) => lower(e.produto) === lower(r.produto));
+    if (est) r.produto = est.produto;
+  }
+  if (section === 'rebanho' && anterior && nomeLote(anterior) !== nomeLote(r)) {
+    // transferência entre lotes fica no histórico do animal; pesagens e GMD continuam com ele
+    const hist = listaJSON(anterior.historicoLotes);
+    hist.push({ data: today(), de: nomeLote(anterior), para: nomeLote(r) });
+    r.historicoLotes = JSON.stringify(hist);
+  } else if (section === 'rebanho' && anterior?.historicoLotes) r.historicoLotes = anterior.historicoLotes;
   if (section === 'clima' && r.data && !r.safra) r.safra = safraDaData(r.data);
   if (section === 'ajustes') {
     const e = estoqueInsumos(db).find((x) => x.chave === r.insumo);
@@ -238,6 +258,7 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     // a área colhida é a do talhão
     if (r.talhao && areaTalhao()) r.area = areaTalhao()!;
     if (!/trigo/i.test(r.cultura ?? '')) delete r.ph;
+    if (!isSilagem(r.cultura)) delete r.ms;
   }
   if (section === 'precos') {
     const cat = categoriaCompra(r);
@@ -351,6 +372,14 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       if (!est) e.insumo = 'Escolha um produto do estoque.';
       else if (n(r.quantidade) > est.saldo + 1e-6) e.quantidade = `Maior que o estoque disponível (${textoSaldo(est, Math.max(0, est.saldo))}).`;
       if (has(r.justificativa) && String(r.justificativa).trim().length < 5) e.justificativa = 'Descreva o motivo do ajuste.';
+      break;
+    }
+    case 'alimentacao':
+    case 'perdasAlimento': {
+      if (section === 'alimentacao' && !r.animal && !has(r.lote)) e.lote = 'Escolha o lote ou o animal.';
+      const est = estoqueAlimentos(db, r.id).find((x) => lower(x.produto) === lower(r.produto));
+      if (est && n(r.kg) > est.saldo + 1e-6) e.kg = `Maior que o estoque de ${est.produto} (${qtdExtenso(Math.max(0, est.saldo), 'kg', 0)}).`;
+      if (section === 'alimentacao' && !est && !(n(r.preco) > 0)) e.preco = 'Alimento fora do estoque: informe o custo por kg.';
       break;
     }
     case 'receitas':

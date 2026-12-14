@@ -43,7 +43,7 @@ export const MENU: { title: string; items: Item[] }[] = [
   },
   {
     title: 'Pecuária',
-    items: [m('rebanho', 'Rebanho', '/rebanho'), m('pesagens'), m('crias'), m('manejos'), m('forragens'), m('alimentacao')],
+    items: [m('rebanho', 'Rebanho e lotes', '/rebanho'), m('pesagens'), m('crias'), m('manejos'), m('forragens'), m('alimentacao'), m('perdasAlimento')],
   },
   {
     title: 'Administração',

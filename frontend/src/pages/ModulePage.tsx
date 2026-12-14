@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useParams, Navigate, useNavigate } from 'react-router';
+import { useParams, Navigate } from 'react-router';
 import { SECTIONS, type Rec } from '@agro/shared';
 import { useApp, hasSafra } from '../state.tsx';
 import { PageHeader, Panel, printPage } from '../components/ui.tsx';
@@ -27,6 +27,8 @@ export function ModulePage(props: {
   defaults?: Rec;
   /** Conteúdo entre o formulário e a tabela (ex.: filtro por cultura). */
   antesDaTabela?: ReactNode;
+  /** Dentro de outra página que já tem título (ex.: guia de um lote). */
+  semTitulo?: boolean;
 }) {
   const { section } = props;
   const s = SECTIONS[section];
@@ -34,7 +36,6 @@ export function ModulePage(props: {
   const [editing, setEditing] = useState<Rec | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
   const list = props.filtro ? rows(section).filter(props.filtro) : rows(section);
-  const nav = useNavigate();
   // Com registros já lançados, o formulário começa recolhido para a tabela aparecer primeiro.
   // um rascunho de registro novo reabre o formulário; uma edição em andamento volta a ser editada
   const [aberto, setAberto] = useState<boolean | null>(() => (lerRascunho(chaveRascunho(farm.id, section, undefined, props.defaults)) ? true : null));
@@ -63,23 +64,20 @@ export function ModulePage(props: {
 
   return (
     <>
+      {!props.semTitulo && (
       <PageHeader
         title={s.title}
         desc={s.desc}
         sector={s.sector}
         actions={
           <>
-            {section === 'rebanho' && (
-              <button className="btn" onClick={() => nav('/rebanho')}>
-                Ver lotes
-              </button>
-            )}
             <button className="btn" onClick={() => printPage(`${s.title} — ${farm.nome}`)}>
               Exportar PDF
             </button>
           </>
         }
       />
+      )}
       <div className="print-only" style={{ marginBottom: 12 }}>
         <strong>{farm.nome}</strong> · {s.title} {safraTxt && `· ${safraTxt}`} · emitido em {new Date().toLocaleDateString('pt-BR')}
       </div>

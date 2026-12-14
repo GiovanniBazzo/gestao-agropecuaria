@@ -105,6 +105,14 @@ ok(r.status === 409, 'bloqueia exclusão com vínculos');
 r = await call('POST', `${F}/financeiro`, { tipo: 'Despesa', status: 'Pendente', atividade: 'Geral', categoria: 'Outros', descricao: 'x', valor: '10' });
 ok(r.status === 422 && r.json.fields.vencimento, 'pendente exige vencimento');
 
+// pecuária e silagem
+r = await call('POST', `${F}/colheitas`, { data: '2027-02-10', safra, talhao, cultura: 'milho silagem', kg: '100000', ms: '34' });
+ok(r.status === 201 && r.json.cultura === 'Milho para silagem' && r.json.ms === '34', 'colheita de milho para silagem com matéria seca');
+r = await call('POST', `${F}/alimentacao`, { data: '2027-02-15', lote: 'Engorda', produto: 'silagem de milho', kg: '200000' });
+ok(r.status === 422 && /Maior que o estoque/.test(r.json.fields?.kg), 'consumo maior que o estoque de silagem é recusado');
+r = await call('POST', `${F}/alimentacao`, { data: '2027-02-15', lote: 'Engorda', produto: 'silagem de milho', kg: '20000', preco: '0.1' });
+ok(r.status === 201 && r.json.produto === 'Silagem de milho', 'consumo do lote baixa o estoque de silagem');
+
 // V3: financeiro integrado, estoque, culturas, safras
 r = await call('GET', F);
 const finCompras = r.json.financeiro.filter((f) => (f.origem ?? '').startsWith('precos:'));
@@ -137,7 +145,7 @@ ok(r.status === 200 && r.json.removidos === 1 && !r.json.farm.safras.includes('2
 r = await call('GET', `/api/farms/${farm.id}/backup`);
 const backup = r.json;
 r = await call('POST', `/api/farms/${farm.id}/restore`, backup);
-ok(r.status === 200 && r.json.count === 17, "backup e restauração (" + JSON.stringify(r.json) + ")");
+ok(r.status === 200 && r.json.count === 19, "backup e restauração (" + JSON.stringify(r.json) + ")");
 r = await call('GET', F);
 const filha = r.json.rebanho.find((a) => a.idAnimal === 'C1');
 ok(r.json.rebanho.some((a) => a.id === filha.mae), 'vínculos preservados na restauração');

@@ -40,7 +40,7 @@ export interface Field {
   /** Foto padronizada: recortada e redimensionada para este tamanho (px). */
   foto?: { largura: number; altura: number };
   /** Sugestões de preenchimento (ex.: produtos já comprados). */
-  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente' | 'pluviometros' | 'entradas' | 'tiposAplicacao';
+  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente' | 'pluviometros' | 'entradas' | 'tiposAplicacao' | 'lotes' | 'alimentos';
   /** Etapa do formulário em que o campo aparece (ex.: Identificação, Sementes). */
   grupo?: string;
 }
@@ -192,7 +192,7 @@ export const FASES_CUSTO = [
   'Custos indiretos',
 ];
 
-export const CULTURAS = ['Soja', 'Milho', 'Trigo', 'Feijão', 'Aveia', 'Cevada', 'Canola', 'Sorgo', 'Arroz', 'Algodão', 'Pastagem'];
+export const CULTURAS = ['Soja', 'Milho', 'Milho para silagem', 'Trigo', 'Feijão', 'Aveia', 'Cevada', 'Canola', 'Sorgo', 'Arroz', 'Algodão', 'Pastagem'];
 export const CATEGORIAS_COMPRA = ['Sementes', 'Fertilizantes', 'Defensivos agrícolas'];
 /** Unidades de comercialização de cada categoria de compra. */
 export const UNIDADES_SEMENTE = ['sc', 'big bag', 't', 'kg'];
@@ -428,7 +428,8 @@ const list: Section[] = [
       f('impureza', 'Impureza (%)', 'number'),
       f('impurezaKg', 'Desconto por impureza (kg)', 'number'),
       f('ph', 'PH — peso hectolítrico (kg/hL)', 'number', false, undefined, { showIf: isTrigo }),
-      f('kg', 'Produção líquida (kg)', 'number', true),
+      f('kg', 'Produção líquida (kg)', 'number', true, undefined, { hint: 'Na silagem: quilogramas de matéria verde' }),
+      f('ms', 'Matéria seca (%)', 'number', false, undefined, { showIf: (r) => /silagem/i.test(r.cultura ?? '') }),
       f('placa', 'Placa'),
       f('destino', 'Destino'),
       f('obs', 'Observações', 'textarea'),
@@ -498,6 +499,7 @@ const list: Section[] = [
       f('saida', 'Data de saída', 'date'),
       f('outros', 'Outros custos (R$ total)', 'number'),
       f('mae', 'Mãe', 'animal', false, undefined, { computed: true }),
+      f('historicoLotes', 'Histórico de lotes', 'text', false, undefined, { computed: true }),
       f('pai', 'Pai', 'animal', false, undefined, { computed: true }),
       f('obs', 'Observações', 'textarea'),
     ],
@@ -615,21 +617,37 @@ const list: Section[] = [
   {
     key: 'alimentacao',
     title: 'Consumo de alimentos',
-    desc: 'Registre o consumo total do animal ou lote no período.',
+    desc: 'Consumo do lote ou do animal no período. Silagem e forragens do estoque são baixadas automaticamente.',
     group: 'pecuaria',
     sector: 'forragens',
     labelField: 'produto',
     fields: [
       f('data', 'Data', 'date', true),
-      f('animal', 'Animal / lote', 'animal', true),
-      f('produto', 'Alimento (silagem, feno, ração…)', 'text', true),
+      f('lote', 'Lote', 'text', false, undefined, { sugestoes: 'lotes', hint: 'Consumo do lote inteiro (ou escolha um animal)' }),
+      f('animal', 'Animal', 'animal', false),
+      f('produto', 'Alimento (silagem, feno, ração…)', 'text', true, undefined, { sugestoes: 'alimentos', hint: 'Alimentos do estoque são baixados automaticamente' }),
       f('kg', 'Quantidade total (kg)', 'positive', true),
-      f('preco', 'Custo por kg (R$)', 'number', true),
+      f('preco', 'Custo por kg (R$)', 'number', false, undefined, { hint: 'Vazio = custo médio do estoque' }),
       f('dias', 'Dias de fornecimento', 'positive'),
     ],
   },
 
   // ---------------- Administração ----------------
+  {
+    key: 'perdasAlimento',
+    title: 'Perdas de alimentos',
+    desc: 'Perdas de silagem e forragens na ensilagem, no armazenamento e no fornecimento. Saem do estoque de alimentos.',
+    group: 'pecuaria',
+    sector: 'forragens',
+    labelField: 'produto',
+    fields: [
+      f('data', 'Data', 'date', true),
+      f('produto', 'Alimento', 'text', true, undefined, { sugestoes: 'alimentos' }),
+      f('etapa', 'Etapa', 'select', true, ['Ensilagem', 'Armazenamento', 'Fornecimento']),
+      f('kg', 'Quantidade perdida (kg)', 'positive', true),
+      f('obs', 'Causa / observações', 'textarea'),
+    ],
+  },
   {
     key: 'financeiro',
     title: 'Financeiro',

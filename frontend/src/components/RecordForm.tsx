@@ -25,6 +25,8 @@ import {
   CATEGORIAS_FINANCEIRO,
   CLASSIFICACOES_PRODUTO,
   ENTRADAS_APLICACAO,
+  nomesLotes,
+  estoqueAlimentos,
   origemTravada,
   indicadores,
   normalizeRecord,
@@ -451,6 +453,22 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
       input = (
         <>
           <input id={id} type="text" value={value} list={f.sugestoes ? id + '-sug' : undefined} onChange={(e) => onChange(e.target.value)} />
+          {f.sugestoes === 'lotes' && (
+            <datalist id={id + '-sug'}>
+              {nomesLotes(db).filter((l) => l !== 'Sem lote').map((p) => (
+                <option key={p} value={p} />
+              ))}
+            </datalist>
+          )}
+          {f.sugestoes === 'alimentos' && (
+            <datalist id={id + '-sug'}>
+              {estoqueAlimentos(db).map((e) => (
+                <option key={e.produto} value={e.produto}>
+                  {qtdExtenso(Math.max(0, e.saldo), 'kg', 0)} disponíveis
+                </option>
+              ))}
+            </datalist>
+          )}
           {f.sugestoes === 'entradas' && (
             <datalist id={id + '-sug'}>
               {[...new Set([...ENTRADAS_APLICACAO, ...(db.aplicacoes ?? []).map((a) => a.tipo?.trim() ?? '')].filter(Boolean))].map((p) => (

@@ -113,8 +113,16 @@ for (const a of animais.slice(4))
 await add('crias', { data: '2025-09-14', mae: animais[0].id, pai: animais[3].id, cria: 'BZ-301', sexo: 'Fêmea', peso: '34', condicao: 'Viva', tipoParto: 'Normal', raca: 'Angus' });
 for (const a of animais) await add('manejos', { data: '2025-11-05', animal: a.id, tipo: 'Vacinação', produto: 'Aftosa', quantidade: '5', unidade: 'mL', volumeFrasco: '50', precoFrasco: '42', proximo: '2026-05-05', responsavel: 'Joel' });
 await add('manejos', { data: '2025-12-01', animal: animais[4].id, tipo: 'Vermifugação', produto: 'Ivermectina 1%', quantidade: '6', unidade: 'mL', preco: '0.45', proximo: '2026-12-12' });
-await add('forragens', { data: '2025-11-20', safra: '2025/26', produto: 'Silagem de milho', origem: 'Produção própria', area: '8', sementes: '9800', adubo: '7600', defensivos: '2100', maquinas: '6400', colheita: '5200', armazenagem: '3100', kg: '320000', ms: '33' });
-for (const a of animais.slice(4)) await add('alimentacao', { data: '2025-12-01', animal: a.id, produto: 'Silagem de milho', kg: '1500', preco: '0.11', dias: '60' });
+// milho para silagem no Potreiro do Açude: custos, colheita (matéria verde e seca) e perdas
+for (const [produto, categoria, fase, dose, unidade, preco] of [['Semente milho silagem', 'Sementes', 'Plantio', '1', 'sc', '1450'], ['08-20-20', 'Fertilizantes', 'Plantio', '400', 'kg', '3.3'], ['Colheita e ensilagem', 'Serviços', 'Colheita', '1', 'un', '1800']])
+  await add('custos', { data: '2025-10-01', safra: '2025/26', talhao: t4.id, cultura: 'Milho para silagem', fase, categoria, produto, unidade, dose, area: '20', preco });
+for (const [d, kg, ms] of [['2026-02-10', '420000', '33'], ['2026-02-11', '380000', '35']])
+  await add('colheitas', { data: d, safra: '2025/26', talhao: t4.id, cultura: 'Milho para silagem', kg, ms, destino: 'Silo trincheira' });
+await add('perdasAlimento', { data: '2026-02-12', produto: 'Silagem de milho', etapa: 'Ensilagem', kg: '24000', obs: 'Compactação e vedação' });
+await add('forragens', { data: '2025-11-20', safra: '2025/26', produto: 'Feno de aveia', origem: 'Compra', compra: '18000', kg: '30000', ms: '85' });
+for (const a of animais.slice(4)) await add('alimentacao', { data: '2026-03-01', animal: a.id, produto: 'Silagem de milho', kg: '1500', dias: '60' });
+await add('alimentacao', { data: '2026-03-01', lote: animais[0].lote || 'Matrizes', produto: 'Silagem de milho', kg: '60000', dias: '60' });
+await add('alimentacao', { data: '2026-03-01', lote: animais[0].lote || 'Matrizes', produto: 'Feno de aveia', kg: '8000', dias: '60' });
 await add('financeiro', { tipo: 'Despesa', status: 'Pendente', vencimento: '2026-12-01', atividade: 'Geral', categoria: 'Arrendamentos', descricao: 'Arrendamento Sanga Funda', valor: '96000' });
 await add('financeiro', { tipo: 'Despesa', status: 'Pendente', vencimento: '2026-12-20', atividade: 'Geral', categoria: 'Outras receitas e despesas', descricao: 'Conta de energia', valor: '1840' });
 await add('financeiro', { tipo: 'Receita', status: 'Pendente', vencimento: '2027-01-15', atividade: 'Pecuária', categoria: 'Compra e venda de gado', descricao: 'Venda novilhos (2ª parcela)', valor: '38000' });

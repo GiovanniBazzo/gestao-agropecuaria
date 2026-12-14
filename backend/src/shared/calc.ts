@@ -89,6 +89,7 @@ export function culturaPadrao(s?: string): string {
   if (!t) return '';
   const d = CULTURAS.find((c) => semAcento(c) === semAcento(t));
   if (d) return d;
+  if (/milho/.test(semAcento(t)) && /silag/.test(semAcento(t))) return 'Milho para silagem';
   return t.charAt(0).toLocaleUpperCase('pt-BR') + t.slice(1).toLocaleLowerCase('pt-BR');
 }
 /** Lista de culturas sem repetição (compara pelo nome padronizado). */
@@ -1060,6 +1061,147 @@ export function lotes(db: Db) {
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 
+
+// ---------------- Pecuária: GMD por período e resumo por lote ----------------
+export interface PeriodoGMD {
+  inicio: string;
+  fim: string;
+  pesoInicial: number;
+  pesoFinal: number;
+  dias: number;
+  ganho: number;
+  gmd: number | null;
+}
+/** Pontos de peso do animal: peso de entrada (com data) e as pesagens, em ordem. */
+export function pontosPeso(db: Db, a: Rec): { data: string; peso: number }[] {
+  const pes = (db.pesagens ?? []).filter((p) => p.animal === a.id && p.data && n(p.peso) > 0).sort((x, y) => x.data.localeCompare(y.data));
+  const pts = pes.map((p) => ({ data: p.data, peso: n(p.peso) }));
+  const inicio = a.chegada || a.nascimento;
+  if (n(a.pesoInicial) > 0 && inicio && (!pts.length || inicio < pts[0].data)) pts.unshift({ data: inicio, peso: n(a.pesoInicial) });
+  return pts;
+}
+/** GMD entre pesagens consecutivas. */
+export function gmdPeriodos(db: Db, a: Rec): PeriodoGMD[] {
+  const pts = pontosPeso(db, a);
+  return pts.slice(1).map((p, i) => {
+    const ant = pts[i];
+    const dias = daysBetween(ant.data, p.data);
+    const ganho = p.peso - ant.peso;
+    return { inicio: ant.data, fim: p.data, pesoInicial: ant.peso, pesoFinal: p.peso, dias, ganho, gmd: dias > 0 ? ganho / dias : null };
+  });
+}
+/** GMD do animal num intervalo de datas (primeira e última pesagem dentro dele); null sem duas pesagens válidas. */
+export function gmdNoPeriodo(db: Db, a: Rec, ini?: string, fim?: string): PeriodoGMD | null {
+  const pts = pontosPeso(db, a).filter((p) => (!ini || p.data >= ini) && (!fim || p.data <= fim));
+  if (pts.length < 2) return null;
+  const f = pts[0];
+  const l = pts[pts.length - 1];
+  const dias = daysBetween(f.data, l.data);
+  if (dias <= 0) return null;
+  return { inicio: f.data, fim: l.data, pesoInicial: f.peso, pesoFinal: l.peso, dias, ganho: l.peso - f.peso, gmd: (l.peso - f.peso) / dias };
+}
+export const nomeLote = (a: Rec) => a.lote?.trim() || 'Sem lote';
+export interface ResumoLote {
+  nome: string;
+  animais: Rec[];
+  ativos: Rec[];
+  cabecas: number;
+  categorias: { nome: string; cabecas: number }[];
+  pesoMedio: number;
+  pesoTotal: number;
+  gmdMedio: number | null;
+  comGmd: number; // animais com pesagens válidas no período
+  valorEstimado: number;
+  custo: number;
+}
+/** Resumo do lote: só animais ativos entram em cabeças, pesos, GMD e valor. O GMD médio usa apenas animais com pesagens válidas no período. */
+export function resumoLote(db: Db, nome: string, precoKg = 0, ini?: string, fim?: string): ResumoLote {
+  const animais = (db.rebanho ?? []).filter((a) => nomeLote(a) === nome);
+  const ativos = animais.filter((a) => a.situacao === 'Ativo');
+  const cab = (a: Rec) => n(a.quantidade) || 1;
+  const cabecas = ativos.reduce((s, a) => s + cab(a), 0);
+  const pesoTotal = ativos.reduce((s, a) => s + animalMetrics(db, a).pesoAtual * cab(a), 0);
+  const gmds = ativos.map((a) => ({ a, g: gmdNoPeriodo(db, a, ini, fim) })).filter((x) => x.g && x.g.gmd !== null);
+  const pesoGmd = gmds.reduce((s, x) => s + cab(x.a), 0);
+  const cats = new Map<string, number>();
+  for (const a of ativos) cats.set(a.finalidade || 'Sem categoria', (cats.get(a.finalidade || 'Sem categoria') ?? 0) + cab(a));
+  const custoAnimais = animais.reduce((s, a) => s + animalMetrics(db, a).custoTotal, 0);
+  const custoLote = (db.alimentacao ?? []).filter((x) => !x.animal && x.lote?.trim() === nome).reduce((s, x) => s + n(x.kg) * n(x.preco), 0);
+  return {
+    nome,
+    animais,
+    ativos,
+    cabecas,
+    categorias: [...cats].map(([nome, cabecas]) => ({ nome, cabecas })),
+    pesoMedio: cabecas ? pesoTotal / cabecas : 0,
+    pesoTotal,
+    gmdMedio: pesoGmd ? gmds.reduce((s, x) => s + x.g!.gmd! * cab(x.a), 0) / pesoGmd : null,
+    comGmd: gmds.length,
+    valorEstimado: pesoTotal * precoKg,
+    custo: custoAnimais + custoLote,
+  };
+}
+export const nomesLotes = (db: Db) => [...new Set((db.rebanho ?? []).map(nomeLote))].sort((a, b) => (a === 'Sem lote' ? 1 : b === 'Sem lote' ? -1 : a.localeCompare(b, 'pt-BR', { numeric: true })));
+
+// ---------------- Silagem e estoque de alimentos ----------------
+export const isSilagem = (cultura?: string) => /silagem/i.test(cultura ?? '');
+export const PRODUTO_SILAGEM = 'Silagem de milho';
+export interface SilagemGrupo {
+  safra: string;
+  talhao: string;
+  cultura: string;
+  area: number;
+  kgMV: number;
+  tMVha: number;
+  ms: number; // % ponderada
+  tMS: number;
+  tMSha: number;
+  custo: number;
+  custoHa: number;
+  custoTMV: number;
+  custoTMS: number;
+}
+/** Produção de silagem por safra e talhão: matéria verde, matéria seca e custos de produção. */
+export function silagens(db: Db): SilagemGrupo[] {
+  const custos = allCosts(db);
+  return harvestGroups((db.colheitas ?? []).filter((c) => isSilagem(c.cultura))).map((g) => {
+    const cargas = (db.colheitas ?? []).filter((c) => isSilagem(c.cultura) && c.safra === g.safra && c.talhao === g.talhao);
+    const comMs = cargas.filter((c) => n(c.ms) > 0);
+    const kgMs = comMs.reduce((s, c) => s + n(c.kg), 0);
+    const ms = kgMs ? comMs.reduce((s, c) => s + n(c.ms) * n(c.kg), 0) / kgMs : 0;
+    const tMV = g.kg / 1000;
+    const tMS = (tMV * ms) / 100;
+    const custo = custos.filter((c) => c.safra === g.safra && c.talhao === g.talhao && isSilagem(c.cultura)).reduce((s, c) => s + custoTotal(c), 0);
+    return {
+      safra: g.safra, talhao: g.talhao, cultura: g.cultura, area: g.area, kgMV: g.kg, tMVha: g.area ? tMV / g.area : 0, ms, tMS, tMSha: g.area ? tMS / g.area : 0,
+      custo, custoHa: g.area ? custo / g.area : 0, custoTMV: tMV ? custo / tMV : 0, custoTMS: tMS ? custo / tMS : 0,
+    };
+  });
+}
+export interface SaldoAlimento {
+  produto: string;
+  entrada: number; // kg
+  consumo: number;
+  perdas: number;
+  saldo: number;
+  custoKg: number;
+  perdasPorEtapa: Record<string, number>;
+}
+/** Estoque de alimentos (kg): forragens produzidas/compradas e silagem colhida − consumo dos lotes − perdas. */
+export function estoqueAlimentos(db: Db, ignorar?: string): SaldoAlimento[] {
+  const m = new Map<string, SaldoAlimento & { valor: number }>();
+  const item = (p: string) => {
+    const k = norm(p);
+    if (!m.has(k)) m.set(k, { produto: p.trim(), entrada: 0, consumo: 0, perdas: 0, saldo: 0, custoKg: 0, valor: 0, perdasPorEtapa: {} });
+    return m.get(k)!;
+  };
+  for (const f of db.forragens ?? []) if (has(f.produto) && n(f.kg) > 0) { const e = item(f.produto); e.entrada += n(f.kg); e.valor += custoForragem(f); }
+  for (const s of silagens(db)) { const e = item(PRODUTO_SILAGEM); e.entrada += s.kgMV; e.valor += s.custo; }
+  for (const c of db.alimentacao ?? []) if (c.id !== ignorar && has(c.produto) && m.has(norm(c.produto))) item(c.produto).consumo += n(c.kg);
+  for (const p of db.perdasAlimento ?? []) if (p.id !== ignorar && has(p.produto) && m.has(norm(p.produto))) { const e = item(p.produto); e.perdas += n(p.kg); e.perdasPorEtapa[p.etapa ?? 'Outras'] = (e.perdasPorEtapa[p.etapa ?? 'Outras'] ?? 0) + n(p.kg); }
+  return [...m.values()].map(({ valor, ...e }) => ({ ...e, saldo: e.entrada - e.consumo - e.perdas, custoKg: e.entrada ? valor / e.entrada : 0 })).sort((a, b) => a.produto.localeCompare(b.produto, 'pt-BR'));
+}
+
 // ---------------- Financeiro ----------------
 export function financeTotals(rows: Rec[]) {
   const real = rows.filter((r) => r.status === 'Realizado');
@@ -1129,13 +1271,14 @@ export function results(db: Db, precoSaca: (cultura: string) => number = () => 0
     if (!grupos.has(k)) grupos.set(k, { safra: r.safra ?? '', talhao: r.talhao ?? '', cultura: (r.cultura ?? '').trim(), custo: 0, area: 0, kg: 0, colhido: false });
     return grupos.get(k)!;
   };
-  for (const h of harvestGroups(db.colheitas ?? [])) {
+  // silagem tem resultados próprios (toneladas de matéria verde e seca), fora das sacas
+  for (const h of harvestGroups((db.colheitas ?? []).filter((c) => !isSilagem(c.cultura)))) {
     const g = grupo(h);
     g.kg += h.kg;
     g.area = Math.max(g.area, h.area);
     g.colhido = true;
   }
-  for (const c of allCosts(db)) if (c.safra && c.talhao && has(c.cultura)) grupo(c).custo += custoTotal(c);
+  for (const c of allCosts(db)) if (c.safra && c.talhao && has(c.cultura) && !isSilagem(c.cultura)) grupo(c).custo += custoTotal(c);
   for (const p of db.plantios ?? []) if (grupos.has(chave(p))) { const g = grupos.get(chave(p))!; if (!g.colhido) g.area = Math.max(g.area, n(p.area)); }
   const areaTalhao = new Map((db.areas ?? []).map((a) => [a.id, n(a.area)]));
   return [...grupos.values()]

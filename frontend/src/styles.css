@@ -1576,3 +1576,17 @@ li.proxima.atrasada { border-left-color: #C0392B; background: var(--alerta-claro
 th.sel, td.sel { width: 32px; padding-right: 0; }
 tr.marcada td { background: var(--grao-claro); }
 .cartao-topo > input[type='checkbox'] { flex: none; }
+
+/* pecuária */
+.cartoes-lote { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 12px; margin: 16px 0; }
+.cartao-lote { display: grid; gap: 6px; padding: 14px; border: 1px solid var(--linha); border-radius: var(--r-painel); background: var(--papel); color: inherit; text-decoration: none; }
+.cartao-lote:hover { border-color: var(--mata-clara); }
+.cartao-lote dl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 4px 0 0; }
+.cartao-lote dt { font-size: var(--t-xs); color: var(--tinta-2); }
+.cartao-lote dd { margin: 0; font-weight: 700; }
+tr.abaixo td { background: #FFF6DE; }
+tr.perda td { background: var(--alerta-claro); }
+.aviso-gmd { display: block; font-size: var(--t-xs); color: var(--alerta); font-weight: 600; }
+.transferir { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 12px; }
+.transferir .campo { min-width: 260px; }
+ul.lista-simples { margin: 0; padding-left: 18px; }

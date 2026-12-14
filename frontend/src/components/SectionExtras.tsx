@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import {
   harvestGroups,
+  isSilagem,
   produtosAplicacao,
   categoriaCustoAplicacao,
   scHa,
@@ -24,6 +25,7 @@ import { BarChart, Donut, LineChart, PALETA } from './charts.tsx';
 import { Metrics, Panel, Select } from './ui.tsx';
 import { SaldoInsumos } from './SaldoInsumos.tsx';
 import { ChuvasPainel } from './Chuvas.tsx';
+import { EstoqueAlimentos, ProducaoSilagem } from './Alimentos.tsx';
 import { FinanceiroPainel, PatrimonioResumo, ReceitasPainel } from './Administracao.tsx';
 
 const groupSum = (rows: Rec[], key: string, value: (r: Rec) => number) => {
@@ -36,10 +38,12 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
   const { nameOf, db, safraFiltro } = useApp();
   switch (section) {
     case 'colheitas': {
-      const g = harvestGroups(rows);
-      if (!g.length) return null;
+      const g = harvestGroups(rows.filter((r) => !isSilagem(r.cultura)));
+      if (!g.length) return <ProducaoSilagem />;
       const comPh = g.some((x) => x.ph > 0);
       return (
+        <>
+        <ProducaoSilagem />
         <Panel title="Produtividade por talhão e cultura">
           <div className="tabela-wrap">
             <table>
@@ -89,6 +93,7 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
             />
           </div>
         </Panel>
+        </>
       );
     }
     case 'financeiro':
@@ -143,6 +148,9 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
     }
     case 'clima':
       return <ChuvasPainel />;
+    case 'alimentacao':
+    case 'perdasAlimento':
+      return <EstoqueAlimentos />;
     case 'custos': {
       const auto = automaticCosts(db).filter((r) => safraFiltro === '*' || r.safra === safraFiltro);
       const all = [...rows, ...auto];
@@ -223,6 +231,8 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
       ) : null;
     case 'forragens':
       return rows.length ? (
+        <>
+        <EstoqueAlimentos />
         <Panel title="Custo das forragens">
           <Metrics
             items={[
@@ -235,6 +245,7 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
             <BarChart title="R$/kg por alimento" data={rows.map((r) => ({ label: r.produto, value: custoKgForragem(r) }))} format={(v) => money(v) + '/kg'} color={PALETA[4]} />
           </div>
         </Panel>
+      </>
       ) : null;
     case 'pesagens':
       return <PesagensChart rows={rows} />;
