@@ -8,7 +8,9 @@ import { useApp } from '../state.tsx';
 import { ModulePage } from './ModulePage.tsx';
 import { Empty, Metrics, PageHeader, Panel, Tabs } from '../components/ui.tsx';
 import { LineChart } from '../components/charts.tsx';
-import { SoloTabelas, TABELAS_SOLO, secoesSolo, refTexto } from '../components/SoloTabelas.tsx';
+import { SoloTabelas, TABELAS_SOLO, secoesSolo, refTexto, LegendaSolo } from '../components/SoloTabelas.tsx';
+import { RecomendacaoSolo, camada1020 } from '../components/RecomendacaoSolo.tsx';
+import { familiasDeTalhoes } from '../relatorioTalhao.ts';
 import { baixar, gerarXlsx, imprimirRelatorio, type Secao } from '../exportar.ts';
 
 const AVISO_BETA = (
@@ -24,21 +26,78 @@ const titulo = (
   </>
 );
 
-/** Análise 10–20 cm do mesmo talhão e data (para o plantio direto consolidado). */
-const camada1020 = (db: Record<string, Rec[]>, r: Rec) =>
-  (db.analisesSolo ?? []).find((x) => x.id !== r.id && x.talhao === r.talhao && x.data === r.data && x.profundidade === '10–20 cm') ?? null;
 
 export function Fertilidade() {
+  const { db } = useApp();
   const nav = useNavigate();
-  const [aba, setAba] = useState<'analises' | 'historico'>('analises');
+  const { guia = '' } = useParams();
+  const familias = familiasDeTalhoes(db.areas ?? []);
+  const comAnalise = (f: (typeof familias)[number]) => (db.analisesSolo ?? []).filter((x) => f.ids.has(x.talhao)).length;
+  const atual = guia === 'comparar' ? 'comparar' : (familias.find((f) => f.chave === guia)?.chave ?? familias.find((f) => comAnalise(f) > 0)?.chave ?? familias[0]?.chave ?? '');
+  const familia = familias.find((f) => f.chave === atual);
   return (
     <>
-      <PageHeader title={titulo} desc="Análises de solo por propriedade, safra, talhão e profundidade, com interpretação, calagem e adubação." sector="agricultura" />
+      <PageHeader title={titulo} desc="Análises de solo separadas por talhão, com interpretação, calagem, adubação, histórico e comparação." sector="agricultura" />
       {AVISO_BETA}
-      <Tabs label="Visualização" value={aba} onChange={setAba} options={[['analises', 'Análises'], ['historico', 'Histórico e comparação']]} />
-      {aba === 'analises' ? <ModulePage section="analisesSolo" semTitulo onOpen={(r) => nav(`/fertilidade/${r.id}`)} /> : <HistoricoSolo />}
+      {familias.length ? (
+        <Tabs
+          label="Talhões"
+          value={atual}
+          onChange={(v) => nav(`/fertilidade/talhao/${v}`)}
+          options={[...familias.map((f): [string, string, number] => [f.chave, f.atual.nome, comAnalise(f)]), ['comparar', 'Comparar talhões']]}
+        />
+      ) : (
+        <Empty title="Nenhum talhão cadastrado.">Importe os talhões na página de Talhões para lançar análises de solo.</Empty>
+      )}
+      {atual === 'comparar' ? <CompararTalhoes /> : familia ? <GuiaTalhaoSolo key={familia.chave} ids={familia.ids} talhao={familia.atual} /> : null}
     </>
   );
+}
+
+/** Guia de um talhão: análises dele (todas as safras), tabelas, recomendação, histórico e exportação. */
+function GuiaTalhaoSolo({ ids, talhao }: { ids: Set<string>; talhao: Rec }) {
+  const { db, farm, safraFiltro, toast } = useApp();
+  const nav = useNavigate();
+  const analises = (db.analisesSolo ?? []).filter((x) => ids.has(x.talhao));
+  // talhão da safra em consulta (ou a versão mais recente) para novas análises
+  const versaoSafra = (db.areas ?? []).find((a) => ids.has(a.id!) && a.safra === safraFiltro) ?? talhao;
+  const exportar = () => relatorioSoloTalhao(db, talhao.nome, analises);
+  return (
+    <>
+      <div className="acoes-guia no-print">
+        <button className="btn" disabled={!analises.length} onClick={() => imprimirRelatorio(`Fertilidade do solo — ${talhao.nome} — ${farm.nome}`, `Manual RS/SC 2016 · módulo Beta · emitido em ${new Date().toLocaleDateString('pt-BR')}`, exportar()) || toast('Libere as janelas pop-up para gerar o PDF.', 'erro')}>
+          Exportar PDF do talhão
+        </button>
+        <button className="btn" disabled={!analises.length} onClick={() => baixar(gerarXlsx(exportar()), `fertilidade-${talhao.nome.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}.xlsx`)}>
+          Exportar Excel do talhão
+        </button>
+      </div>
+      <FertilidadeDoTalhao ids={ids} />
+      <ModulePage
+        section="analisesSolo"
+        semTitulo
+        filtro={(x) => ids.has(x.talhao)}
+        defaults={{ talhao: versaoSafra.id! }}
+        onOpen={(r) => nav(`/fertilidade/${r.id}`)}
+      />
+    </>
+  );
+}
+
+/** Relatório (PDF/Excel) de todas as análises do talhão, com tabelas coloridas e recomendação. */
+function relatorioSoloTalhao(db: Record<string, Rec[]>, nome: string, analises: Rec[]): Secao[] {
+  const ord = [...analises].sort((a, b) => b.data.localeCompare(a.data) || a.profundidade.localeCompare(b.profundidade));
+  return [
+    { titulo: 'Análises', colunas: [{ titulo: 'Data da coleta', tipo: 'data' }, { titulo: 'Safra' }, { titulo: 'Amostra' }, { titulo: 'Profundidade' }, { titulo: 'Laboratório' }, { titulo: 'Situação' }], linhas: ord.map((a) => [a.data, a.safra, a.amostra, a.profundidade, a.laboratorio, a.situacao]) },
+    ...ord.flatMap((a) => {
+      const cal = solo.calagem(a, a.sistema === 'Plantio direto consolidado' ? camada1020(db, a) : null);
+      const ad = solo.adubacao(a);
+      return [
+        ...secoesSolo(a).map((s) => ({ ...s, titulo: `${fmtDate(a.data)} ${a.amostra} ${a.profundidade} — ${s.titulo.replace(/^Tabela \d — /, '')}` })),
+        { titulo: `${fmtDate(a.data)} ${a.amostra} — recomendação`, colunas: [{ titulo: 'Item' }, { titulo: 'Valor' }], linhas: [['Talhão', nome], ['Calagem', cal.indicada ? `${fmt(cal.doseT, 2)} t/ha (PRNT ${a.prnt || 100}%)` : 'Sem necessidade'], ['Critério', cal.motivo], ...(ad ? [['Adubação', `N ${ad.n ?? '—'} · P₂O₅ ${ad.p} · K₂O ${ad.k} kg/ha (${ad.cultura})`] as [string, string]] : [])] } satisfies Secao,
+      ];
+    }),
+  ];
 }
 
 // ---------------- Ficha da análise ----------------
@@ -210,7 +269,7 @@ export function FichaAnalise() {
         </p>
         {r.parecer && <p className="small">Parecer: {r.parecer}</p>}
       </Panel>
-      <Panel title="Parâmetros químicos">
+      <Panel title="Interpretação (Manual RS/SC 2016)">
         <SoloTabelas rec={r} />
       </Panel>
       <Panel title="Diagnóstico da fertilidade">
@@ -220,79 +279,9 @@ export function FichaAnalise() {
           ))}
         </ul>
       </Panel>
-      <div className="grade" style={{ '--min': '380px' } as CSSProperties}>
-        <Panel title="Calagem" className="recomendacao">
-          <p>{cal.motivo}</p>
-          <dl>
-            <div>
-              <dt>Sistema</dt>
-              <dd>{r.sistema || 'Convencional'}</dd>
-            </div>
-            <div>
-              <dt>Dose (PRNT 100%)</dt>
-              <dd>{fmt(cal.doseT100, 2)} t/ha</dd>
-            </div>
-            <div>
-              <dt>Dose com PRNT {r.prnt || 100}%</dt>
-              <dd>{fmt(cal.doseT, 2)} t/ha</dd>
-            </div>
-            <div>
-              <dt>No talhão ({fmt(area)} ha)</dt>
-              <dd>{fmt(cal.doseT * area, 2)} t</dd>
-            </div>
-            {cal.modo && (
-              <div>
-                <dt>Aplicação</dt>
-                <dd>{cal.modo}</dd>
-              </div>
-            )}
-          </dl>
-          {cal.avisos.map((a) => (
-            <p key={a} className="aviso-rascunho" style={{ marginTop: 8 }}>
-              {a}
-            </p>
-          ))}
-          <p className="ref-manual">Manual: {cal.refs.map(refTexto).join('; ')}</p>
-          {!r.sistema && <p className="muted small">Sem sistema de cultivo informado: considerado convencional.</p>}
-        </Panel>
-        <Panel title="Adubação" className="recomendacao">
-          {adub ? (
-            <>
-              <p>
-                {adub.cultura}, expectativa {fmt(adub.expectativa, 1)} {solo.CULTURAS_RECOMENDACAO.includes(adub.cultura) ? '' : ''}t/ha, {r.cultivo || '1º cultivo'}.
-              </p>
-              <dl>
-                <div>
-                  <dt>Nitrogênio (N)</dt>
-                  <dd>{adub.n !== null ? `${fmt(adub.n, 0)} kg/ha` : '—'}</dd>
-                </div>
-                <div>
-                  <dt>Fósforo (P₂O₅)</dt>
-                  <dd>
-                    {adub.pAte ? 'até ' : ''}
-                    {fmt(adub.p, 0)} kg/ha
-                  </dd>
-                </div>
-                <div>
-                  <dt>Potássio (K₂O)</dt>
-                  <dd>
-                    {adub.kAte ? 'até ' : ''}
-                    {fmt(adub.k, 0)} kg/ha
-                  </dd>
-                </div>
-              </dl>
-              <ul className="lista-simples small">
-                {adub.notas.map((t) => (
-                  <li key={t}>{t}</li>
-                ))}
-              </ul>
-              <p className="ref-manual">Manual: {adub.refs.map(refTexto).join('; ')}</p>
-            </>
-          ) : (
-            <p className="muted small">Edite a análise e escolha a cultura a implantar para calcular a adubação.</p>
-          )}
-        </Panel>
-      </div>
+      <Panel title="Recomendação de calagem e adubação">
+        <RecomendacaoSolo r={r} />
+      </Panel>
       {adub && (
         <Panel title="Comparar formulações">
           <div className="campos">
@@ -393,98 +382,146 @@ export function FichaAnalise() {
 
 // ---------------- Histórico e comparação ----------------
 const PARAMETROS: [string, string][] = TABELAS_SOLO.flatMap((t) => t.linhas.map(([c, nome]) => [c, nome] as [string, string]));
-function HistoricoSolo() {
-  const { db, nameOf } = useApp();
-  const todas = db.analisesSolo ?? [];
-  const talhoes = [...new Set(todas.map((a) => a.talhao))];
-  const [talhao, setTalhao] = useState(talhoes[0] ?? '');
+
+/**
+ * Fertilidade de um talhão (todas as safras): análises com data, amostra, profundidade e laboratório,
+ * tabelas coloridas e recomendação da análise escolhida, evolução e comparação. Usado aqui e na ficha do talhão.
+ */
+export function FertilidadeDoTalhao({ ids, link }: { ids: Set<string>; link?: boolean }) {
+  const { db } = useApp();
+  const analises = (db.analisesSolo ?? []).filter((x) => ids.has(x.talhao)).sort((a, b) => b.data.localeCompare(a.data) || (a.amostra ?? '').localeCompare(b.amostra ?? '') || a.profundidade.localeCompare(b.profundidade));
+  const [sel, setSel] = useState('');
   const [param, setParam] = useState('p');
-  const [sel, setSel] = useState<string[]>([]);
-  if (!todas.length) return <Empty title="Nenhuma análise cadastrada." />;
-  const doTalhao = todas.filter((a) => a.talhao === talhao).sort((a, b) => a.data.localeCompare(b.data));
-  const profundidades = [...new Set(doTalhao.map((a) => a.profundidade))];
-  const escolhidas = doTalhao.filter((a) => sel.includes(a.id!));
+  const [comp, setComp] = useState<string[]>([]);
+  if (!analises.length) return <Panel title="Fertilidade do solo"><p className="muted small">Nenhuma análise de solo neste talhão. {link && <Link to="/fertilidade">Cadastrar análise</Link>}</p></Panel>;
+  const atual = analises.find((a) => a.id === sel) ?? analises[0];
+  const profundidades = [...new Set(analises.map((a) => a.profundidade))];
+  const escolhidas = analises.filter((a) => comp.includes(a.id!));
   return (
     <>
-      <Panel title="Evolução ao longo das safras">
-        <div className="campos">
-          <label className="campo">
-            <span>Talhão</span>
-            <select value={talhao} onChange={(e) => (setTalhao(e.target.value), setSel([]))}>
-              {talhoes.map((t) => (
-                <option key={t} value={t}>
-                  {nameOf('areas', t)}
-                </option>
+      <Panel title="Análises de solo do talhão" aside={<span className="muted small">{analises.length} análise(s) · todas as safras</span>}>
+        <div className="tabela-wrap">
+          <table className="tabela-solo">
+            <thead>
+              <tr>
+                <th />
+                <th className="c">Data da coleta</th>
+                <th className="c">Safra</th>
+                <th className="c">Amostra</th>
+                <th className="c">Profundidade</th>
+                <th>Laboratório</th>
+                <th className="c">Situação</th>
+                <th className="c">Comparar</th>
+              </tr>
+            </thead>
+            <tbody>
+              {analises.map((a) => (
+                <tr key={a.id} className={a.id === atual.id ? 'editando' : ''}>
+                  <td>
+                    <input type="radio" name={'analise-' + [...ids][0]} aria-label="Ver esta análise" checked={a.id === atual.id} onChange={() => setSel(a.id!)} />
+                  </td>
+                  <td className="c">{link ? <Link to={`/fertilidade/${a.id}`}>{fmtDate(a.data)}</Link> : fmtDate(a.data)}</td>
+                  <td className="c">{a.safra}</td>
+                  <td className="c">{a.amostra}</td>
+                  <td className="c">{a.profundidade}</td>
+                  <td>{a.laboratorio || '—'}</td>
+                  <td className="c">{a.situacao || 'Em revisão'}</td>
+                  <td className="c">
+                    <input type="checkbox" aria-label="Comparar" checked={comp.includes(a.id!)} disabled={!comp.includes(a.id!) && comp.length >= 4} onChange={(e) => setComp(e.target.checked ? [...comp, a.id!] : comp.filter((x) => x !== a.id))} />
+                  </td>
+                </tr>
               ))}
-            </select>
-          </label>
-          <label className="campo">
-            <span>Parâmetro</span>
-            <select value={param} onChange={(e) => setParam(e.target.value)}>
-              {PARAMETROS.map(([c, nome]) => (
-                <option key={c} value={c}>
-                  {nome}
-                </option>
-              ))}
-            </select>
-          </label>
+            </tbody>
+          </table>
         </div>
-        <div className="grade" style={{ '--min': '340px' } as CSSProperties}>
+      </Panel>
+      <Panel title={`Interpretação (Manual RS/SC 2016) — ${fmtDate(atual.data)} · ${atual.amostra} · ${atual.profundidade}`} aside={<Link to={`/fertilidade/${atual.id}`} className="muted small">Abrir análise completa</Link>}>
+        <SoloTabelas rec={atual} />
+      </Panel>
+      <Panel title="Recomendação de calagem e adubação">
+        <RecomendacaoSolo r={atual} />
+      </Panel>
+      <Panel title="Evolução ao longo das safras" aside={
+        <select aria-label="Parâmetro" value={param} onChange={(e) => setParam(e.target.value)}>
+          {PARAMETROS.map(([c, nome]) => <option key={c} value={c}>{nome}</option>)}
+        </select>
+      }>
+        <div className="grade" style={{ '--min': '320px' } as CSSProperties}>
           {profundidades.map((p) => {
-            const pts = doTalhao.filter((a) => a.profundidade === p).map((a) => ({ label: `${a.safra} ${fmtDate(a.data).slice(0, 5)}`, value: solo.interpretar(a)[param]?.valor ?? NaN })).filter((x) => Number.isFinite(x.value));
+            const pts = [...analises].reverse().filter((a) => a.profundidade === p).map((a) => ({ label: `${a.safra} ${fmtDate(a.data).slice(0, 5)}`, value: solo.interpretar(a)[param]?.valor ?? NaN })).filter((x) => Number.isFinite(x.value));
             return (
               <div key={p}>
                 <strong className="small">{p}</strong>
-                <LineChart title={`${p}`} data={pts} format={(v) => fmt(v, 2)} />
+                <LineChart title={p} data={pts} format={(v) => fmt(v, 2)} />
               </div>
             );
           })}
         </div>
       </Panel>
-      <Panel title="Comparar análises e profundidades" aside={<span className="muted small">Marque até 4 análises</span>}>
-        <div className="lista-talhoes" style={{ border: 0, padding: 0 }}>
-          {doTalhao.map((a) => (
-            <label key={a.id} style={{ display: 'inline-flex', gap: 6, marginRight: 14 }}>
-              <input type="checkbox" checked={sel.includes(a.id!)} disabled={!sel.includes(a.id!) && sel.length >= 4} onChange={(e) => setSel(e.target.checked ? [...sel, a.id!] : sel.filter((x) => x !== a.id))} />
-              {fmtDate(a.data)} · {a.amostra} · {a.profundidade}
-            </label>
-          ))}
-        </div>
-        {escolhidas.length > 0 && (
-          <div className="tabela-wrap">
-            <table className="tabela-solo">
-              <thead>
-                <tr>
-                  <th>Parâmetro</th>
-                  {escolhidas.map((a) => (
-                    <th key={a.id} className="n">
-                      {fmtDate(a.data)}
-                      <br />
-                      {a.amostra} · {a.profundidade}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {PARAMETROS.map(([c, nome]) => (
-                  <tr key={c}>
-                    <td>{nome}</td>
-                    {escolhidas.map((a) => {
-                      const x = solo.interpretar(a)[c];
-                      const nv = x?.classe ? solo.NIVEL[x.classe] : 0;
-                      return (
-                        <td key={a.id} className={'n' + (nv ? ` nivel nivel-${nv}` : '')} title={[x?.classe, refTexto(x?.ref ?? null)].filter(Boolean).join(' · ')}>
-                          {x?.valor !== null && x?.valor !== undefined ? fmt(x.valor, 2) : '—'}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </Panel>
+      {escolhidas.length > 0 && (
+        <Panel title="Comparação de análises e profundidades">
+          <TabelaComparacao colunas={escolhidas.map((a) => ({ titulo: [fmtDate(a.data), `${a.amostra} · ${a.profundidade}`], r: a }))} />
+        </Panel>
+      )}
     </>
+  );
+}
+
+function TabelaComparacao({ colunas }: { colunas: { titulo: string[]; r: Rec }[] }) {
+  return (
+    <div className="tabela-wrap">
+      <table className="tabela-solo">
+        <thead>
+          <tr>
+            <th>Parâmetro</th>
+            {colunas.map((c, i) => (
+              <th key={i} className="c">
+                {c.titulo.map((t, k) => <div key={k}>{t}</div>)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {PARAMETROS.map(([campo, nome]) => (
+            <tr key={campo}>
+              <td>{nome}</td>
+              {colunas.map((c, i) => {
+                const x = solo.interpretar(c.r)[campo];
+                const nv = x?.classe ? solo.NIVEL[x.classe] : 0;
+                return (
+                  <td key={i} className={'c' + (nv ? ` nivel nivel-${nv}` : '')} title={[x?.classe, refTexto(x?.ref ?? null)].filter(Boolean).join(' · ')}>
+                    {x?.valor !== null && x?.valor !== undefined ? fmt(x.valor, 2) : '—'}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Comparar talhões: a análise mais recente de cada talhão (na profundidade escolhida). */
+function CompararTalhoes() {
+  const { db } = useApp();
+  const familias = familiasDeTalhoes(db.areas ?? []);
+  const todas = db.analisesSolo ?? [];
+  const profundidades = [...new Set(todas.map((a) => a.profundidade))];
+  const [prof, setProf] = useState(profundidades.includes('0–20 cm') ? '0–20 cm' : (profundidades[0] ?? ''));
+  const colunas = familias
+    .map((f) => ({ f, r: todas.filter((a) => f.ids.has(a.talhao) && a.profundidade === prof).sort((a, b) => b.data.localeCompare(a.data))[0] }))
+    .filter((x) => x.r)
+    .map((x) => ({ titulo: [x.f.atual.nome, `${fmtDate(x.r.data)} · ${x.r.amostra}`], r: x.r }));
+  return (
+    <Panel title="Comparar talhões" aside={
+      <select aria-label="Profundidade" value={prof} onChange={(e) => setProf(e.target.value)}>
+        {profundidades.map((p) => <option key={p}>{p}</option>)}
+      </select>
+    }>
+      <LegendaSolo />
+      {colunas.length ? <TabelaComparacao colunas={colunas} /> : <p className="muted small">Nenhum talhão com análise nessa profundidade.</p>}
+      <p className="muted small">Usa a análise mais recente de cada talhão na profundidade escolhida.</p>
+    </Panel>
   );
 }

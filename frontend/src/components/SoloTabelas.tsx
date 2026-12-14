@@ -48,6 +48,8 @@ export const refTexto = (r: { tabela: string; pagina: number } | null) => (r ? `
 export function SoloTabelas({ rec, compacto }: { rec: Rec; compacto?: boolean }) {
   const it = solo.interpretar(rec);
   return (
+    <>
+    <LegendaSolo />
     <div className={'solo-tabelas' + (compacto ? ' compacto' : '')}>
       {TABELAS_SOLO.map((t) => (
         <div key={t.titulo} className="tabela-wrap">
@@ -56,7 +58,7 @@ export function SoloTabelas({ rec, compacto }: { rec: Rec; compacto?: boolean })
             <thead>
               <tr>
                 <th>Parâmetro</th>
-                <th className="n">Valor</th>
+                <th className="c">Valor</th>
                 <th>Interpretação</th>
                 {!compacto && <th>Manual (2016)</th>}
               </tr>
@@ -70,7 +72,7 @@ export function SoloTabelas({ rec, compacto }: { rec: Rec; compacto?: boolean })
                     <td>
                       {nome} {un && <span className="muted small">({un})</span>}
                     </td>
-                    <td className={'n' + (nv ? ` nivel nivel-${nv}` : '')}>{x?.valor !== null && x?.valor !== undefined ? fmt(x.valor, casas ?? 2) : '—'}</td>
+                    <td className={'c' + (nv ? ` nivel nivel-${nv}` : '')}>{x?.valor !== null && x?.valor !== undefined ? fmt(x.valor, casas ?? 2) : '—'}</td>
                     <td className={nv ? `nivel nivel-${nv}` : ''}>
                       {(x?.rotulo || x?.classe || '') || (x?.valor !== null && x?.valor !== undefined ? '' : '')}
                       {x?.nota && <small className="nota-solo">{x.nota}</small>}
@@ -83,15 +85,26 @@ export function SoloTabelas({ rec, compacto }: { rec: Rec; compacto?: boolean })
           </table>
         </div>
       ))}
-      <p className="legenda-solo small">
-        <span className="nivel nivel-1">Muito baixo</span>
-        <span className="nivel nivel-2">Baixo</span>
-        <span className="nivel nivel-3">Médio</span>
-        <span className="nivel nivel-4">Alto</span>
-        <span className="nivel nivel-5">Muito alto</span>
-        <span className="muted">Sem cor: dados insuficientes ou parâmetro sem classe no manual.</span>
-      </p>
     </div>
+    </>
+  );
+}
+
+/** Legenda das cores de classificação (as mesmas das células). */
+export function LegendaSolo() {
+  return (
+    <ul className="legenda-solo" aria-label="Legenda das cores de classificação">
+      {(['Muito baixo', 'Baixo', 'Médio', 'Alto', 'Muito alto'] as const).map((c, i) => (
+        <li key={c}>
+          <span className={`bolinha nivel nivel-${i + 1}`} aria-hidden />
+          {c}
+        </li>
+      ))}
+      <li>
+        <span className="bolinha sem-cor" aria-hidden />
+        Sem cor (dados insuficientes ou sem classe no manual)
+      </li>
+    </ul>
   );
 }
 
@@ -109,6 +122,6 @@ export function secoesSolo(rec: Rec): Secao[] {
       const nv = c ? solo.NIVEL[c] : null;
       return [null, nv, nv, null];
     });
-    return { titulo: t.titulo, colunas: [{ titulo: 'Parâmetro' }, { titulo: 'Valor', tipo: 'numero' as const }, { titulo: 'Interpretação' }, { titulo: 'Manual RS/SC 2016' }], linhas, cores };
+    return { titulo: t.titulo, colunas: [{ titulo: 'Parâmetro' }, { titulo: 'Valor', tipo: 'numero' as const, centro: true }, { titulo: 'Interpretação', centro: true }, { titulo: 'Manual RS/SC 2016' }], linhas, cores };
   });
 }

@@ -16,6 +16,7 @@ import {
   type SaldoInsumo,
 } from '@agro/shared';
 import { useApp } from '../state.tsx';
+import { Combo } from './Combo.tsx';
 
 const low = (s?: string) => (s ?? '').trim().toLowerCase();
 /** Produtos do estoque que combinam com o tipo de aplicação. */
@@ -81,11 +82,6 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
           </span>
         </span>
       </div>
-      <datalist id="apl-tipos">
-        {tipos.map((t) => (
-          <option key={t} value={t} />
-        ))}
-      </datalist>
       {lista.map((p, i) => {
         const opcoes = estoque.filter((e) => combina(e, p.tipoAplicacao) && (e.saldo > 1e-6 || low(e.produto) === low(p.produto)));
         const est = estoque.find((e) => low(e.produto) === low(p.produto));
@@ -97,7 +93,7 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
             <div className="linha-campos">
               <label className="mini">
                 <span>Tipo de aplicação</span>
-                <input aria-label={`Tipo de aplicação do produto ${i + 1}`} list="apl-tipos" value={p.tipoAplicacao ?? ''} onChange={(e) => mudar(i, { tipoAplicacao: e.target.value })} />
+                <Combo aria-label={`Tipo de aplicação do produto ${i + 1}`} value={p.tipoAplicacao ?? ''} onChange={(v) => mudar(i, { tipoAplicacao: v })} opcoes={tipos} />
               </label>
               {/defensiv/i.test(p.tipoAplicacao ?? '') && (
                 <label className="mini">
@@ -112,14 +108,7 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
               )}
               <label className="mini largo">
                 <span>Produto (nome comercial)</span>
-                <input aria-label={`Produto ${i + 1}`} list={`apl-prod-${i}`} value={p.produto ?? ''} onChange={(e) => mudar(i, { produto: e.target.value })} />
-                <datalist id={`apl-prod-${i}`}>
-                  {opcoes.map((e) => (
-                    <option key={e.chave} value={e.produto}>
-                      saldo {textoSaldo(e, e.saldo)}
-                    </option>
-                  ))}
-                </datalist>
+                <Combo aria-label={`Produto ${i + 1}`} value={p.produto ?? ''} onChange={(v) => mudar(i, { produto: v })} opcoes={opcoes.map((e) => ({ valor: e.produto, detalhe: `saldo ${textoSaldo(e, e.saldo)}` }))} />
               </label>
               <label className="mini">
                 <span>Dose por hectare</span>
@@ -141,10 +130,6 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
                   <input aria-label={`Preço do produto ${i + 1}`} type="number" inputMode="decimal" min={0} step="any" value={p.preco ?? ''} onChange={(e) => mudar(i, { preco: e.target.value })} />
                 </label>
               )}
-              <label className="mini">
-                <span>Reentrada (horas)</span>
-                <input aria-label={`Reentrada do produto ${i + 1}`} type="number" min={0} step="any" value={p.reentrada ?? ''} onChange={(e) => mudar(i, { reentrada: e.target.value })} />
-              </label>
               <label className="mini">
                 <span>Carência (dias)</span>
                 <input aria-label={`Carência do produto ${i + 1}`} type="number" min={0} step="any" value={p.carencia ?? ''} onChange={(e) => mudar(i, { carencia: e.target.value })} />

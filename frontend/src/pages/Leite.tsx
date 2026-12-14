@@ -21,6 +21,7 @@ import {
   n,
 } from '@agro/shared';
 import { useApp } from '../state.tsx';
+import { ProducaoRapida } from '../components/ProducaoRapida.tsx';
 import { ModulePage } from './ModulePage.tsx';
 import { Empty, Metrics, PageHeader, Panel, Tabs } from '../components/ui.tsx';
 import { BarChart, Donut, LineChart, PALETA } from '../components/charts.tsx';
@@ -51,7 +52,7 @@ export function Leite() {
       {atual === 'painel' ? (
         <PainelLeite />
       ) : (
-        <ModulePage key={atual} section={atual} semTitulo onOpen={atual === 'vacas' ? (r) => nav(`/leite/vaca/${r.id}`) : undefined} antesDaTabela={atual === 'ordenhas' ? <ResumoProducao /> : atual === 'qualidadeLeite' ? <GraficosQualidade /> : null} />
+        <ModulePage key={atual} section={atual} semTitulo semCadastro={atual === 'ordenhas'} onOpen={atual === 'vacas' ? (r) => nav(`/leite/vaca/${r.id}`) : undefined} antesDaTabela={atual === 'ordenhas' ? <><ProducaoRapida /><ResumoProducao /></> : atual === 'qualidadeLeite' ? <GraficosQualidade /> : null} />
       )}
     </>
   );

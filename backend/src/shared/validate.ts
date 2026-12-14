@@ -279,7 +279,7 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
       delete r.custoHa;
     }
     // próxima aplicação: cada mudança fica no histórico (programada, reagendada, cancelada)
-    if (r.semProxima === 'Sem próxima aplicação prevista') delete r.proximaData;
+    if (r.semProxima === 'Sem próxima aplicação prevista') { delete r.proximaData; delete r.proximaEntrada; }
     const agenda = listaJSON(anterior?.agenda);
     const antes = anterior?.semProxima === 'Sem próxima aplicação prevista' ? '' : (anterior?.proximaData ?? '');
     const agora = r.proximaData ?? '';
@@ -412,7 +412,8 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       if (r.mae && r.mae === r.id) e.mae = 'O animal não pode ser a própria mãe.';
       break;
     case 'ordenhas':
-      if (!(n(r.manha) + n(r.tarde) + n(r.noite) > 0)) e.manha = 'Informe os litros de pelo menos uma ordenha.';
+      // vazio = ordenha não registrada; zero é uma produção registrada
+      if (![r.manha, r.tarde, r.noite].some(has)) e.manha = 'Informe os litros de pelo menos uma ordenha.';
       if (others.some((x) => x.vaca === r.vaca && x.data === r.data)) e.data = 'Já existe produção dessa vaca nesta data.';
       if (n(r.descarte) > n(r.manha) + n(r.tarde) + n(r.noite) + 1e-9) e.descarte = 'Maior que a produção do dia.';
       break;

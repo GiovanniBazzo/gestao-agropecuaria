@@ -74,6 +74,7 @@ function App() {
               <Route path="leite/vaca/:id" element={<FichaVaca />} />
               <Route path="leite/:guia" element={<Leite />} />
               <Route path="fertilidade" element={<Fertilidade />} />
+              <Route path="fertilidade/talhao/:guia" element={<Fertilidade />} />
               <Route path="fertilidade/:id" element={<FichaAnalise />} />
               <Route path="m/analisesSolo" element={<Navigate to="/fertilidade" replace />} />
               <Route path="m/precos" element={<Navigate to="/compras" replace />} />

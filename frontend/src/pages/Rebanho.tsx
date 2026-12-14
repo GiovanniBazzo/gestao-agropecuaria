@@ -23,6 +23,7 @@ import { ModulePage } from './ModulePage.tsx';
 import { Empty, Metrics, PageHeader, Panel, Tabs } from '../components/ui.tsx';
 import { BarChart, Donut, LineChart, PALETA } from '../components/charts.tsx';
 import { tone } from '../components/RecordTable.tsx';
+import { Combo } from '../components/Combo.tsx';
 
 const kg = (v: number, d = 0) => `${fmt(v, d)} kg`;
 const gmdTxt = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${fmt(v, 3)} kg/dia`);
@@ -295,14 +296,7 @@ export function LoteRebanho() {
           <div className="transferir no-print">
             <label className="campo">
               <span>Transferir {selecao.size} animal(is) para o lote</span>
-              <input list="lotes-destino" value={destino} onChange={(e) => setDestino(e.target.value)} placeholder="Escolha ou digite um lote novo" />
-              <datalist id="lotes-destino">
-                {nomesLotes(db)
-                  .filter((l) => l !== lote)
-                  .map((l) => (
-                    <option key={l} value={l} />
-                  ))}
-              </datalist>
+              <Combo value={destino} onChange={setDestino} placeholder="Escolha ou digite um lote novo" opcoes={nomesLotes(db).filter((l) => l !== lote)} />
             </label>
             <button className="btn primario" disabled={movendo} onClick={transferir}>
               {movendo ? 'Transferindo…' : 'Transferir'}

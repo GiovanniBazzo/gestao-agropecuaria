@@ -41,7 +41,7 @@ export interface Field {
   /** Foto padronizada: recortada e redimensionada para este tamanho (px). */
   foto?: { largura: number; altura: number };
   /** Sugestões de preenchimento (ex.: produtos já comprados). */
-  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente' | 'pluviometros' | 'entradas' | 'tiposAplicacao' | 'lotes' | 'alimentos' | 'lotesLeite';
+  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente' | 'pluviometros' | 'entradas' | 'tiposAplicacao' | 'lotes' | 'alimentos' | 'lotesLeite' | 'formulacoes';
   /** Etapa do formulário em que o campo aparece (ex.: Identificação, Sementes). */
   grupo?: string;
 }
@@ -360,7 +360,8 @@ const list: Section[] = [
       f('umidadeAr', 'Umidade relativa (%)', 'number'),
       f('vento', 'Vento (km/h)', 'number'),
       f('semProxima', 'Próxima aplicação', 'select', false, ['Com data prevista', 'Sem próxima aplicação prevista']),
-      f('proximaData', 'Data da próxima aplicação', 'date', false, undefined, { showIf: (r) => r.semProxima !== 'Sem próxima aplicação prevista', hint: 'Entrada planejada no talhão (não é o intervalo de reentrada nem a carência)' }),
+      f('proximaEntrada', 'Próxima entrada prevista', 'text', false, undefined, { sugestoes: 'entradas', showIf: (r) => r.semProxima !== 'Sem próxima aplicação prevista', hint: 'Ex.: V6, Segundo tratamento' }),
+      f('proximaData', 'Data da próxima aplicação', 'date', false, undefined, { showIf: (r) => r.semProxima !== 'Sem próxima aplicação prevista', hint: 'Data planejada da entrada (diferente da carência dos produtos)' }),
       f('obs', 'Observações', 'textarea'),
       f('produto', 'Produtos', 'text', false, undefined, { computed: true }),
       f('custoHa', 'Custo por ha (R$)', 'number', false, undefined, { computed: true }),
@@ -502,6 +503,7 @@ const list: Section[] = [
       f('cultivo', 'Cultivo após a análise', 'select', false, ['1º cultivo', '2º cultivo']),
       f('anterior', 'Cultura anterior', 'select', false, ['Leguminosa', 'Consorciação ou pousio', 'Gramínea']),
       f('prnt', 'PRNT do calcário (%)', 'number', false, undefined, { hint: 'Padrão: 100' }),
+      f('formulacao', 'Formulação comercial (N-P-K)', 'text', false, undefined, { sugestoes: 'formulacoes', hint: 'Do estoque ou digite, ex.: 05-20-20' }),
       f('situacao', 'Situação técnica', 'select', false, ['Em revisão', 'Aprovada', 'Reprovada'], { grupo: 'Responsável técnico' }),
       f('responsavel', 'Responsável técnico'),
       f('registro', 'Registro profissional (CREA/CFTA)'),

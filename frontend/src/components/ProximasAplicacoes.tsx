@@ -48,14 +48,9 @@ export function ProximasAplicacoes() {
                   <span className={'etiqueta-situacao ' + p.situacao}>{ROTULO[p.situacao]}</span>
                 </div>
                 <div className="small">
-                  Próxima: <strong>{fmtDate(p.data)}</strong> ({diasTexto(p)}) · última: {p.ultima.tipo} em {fmtDate(p.ultima.data)} ({p.ultima.produto})
+                  Próxima{p.ultima.proximaEntrada ? ` (${p.ultima.proximaEntrada})` : ''}: <strong>{fmtDate(p.data)}</strong> ({diasTexto(p)}) · última: {p.ultima.tipo} em {fmtDate(p.ultima.data)} ({p.ultima.produto})
                 </div>
-                {(iv.reentrada > 0 || iv.carencia > 0) && (
-                  <div className="muted small">
-                    {iv.reentrada > 0 && `Reentrada: ${iv.reentrada} h após a última aplicação. `}
-                    {iv.carencia > 0 && `Carência: colheita liberada a partir de ${fmtDate(iv.colheitaLiberada)}.`}
-                  </div>
-                )}
+                {iv.carencia > 0 && <div className="muted small">Carência: colheita liberada a partir de {fmtDate(iv.colheitaLiberada)}.</div>}
                 {agenda.length > 1 && <div className="muted small">Reagendada {agenda.filter((a) => a.evento === 'Reagendada').length} vez(es).</div>}
                 {editando === p.id ? (
                   <div className="proxima-acoes">

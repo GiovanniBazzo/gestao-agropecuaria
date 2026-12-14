@@ -417,6 +417,48 @@ app.post(
   }),
 );
 
+/** Salva vários registros do módulo numa só transação (ex.: a tabela de produção de leite do dia). */
+app.post(
+  '/api/farms/:farmId/records/:section/lote',
+  wrap(async (req, res) => {
+    const farm = await getFarm(req);
+    const section = getSection(req);
+    const lista: Rec[] = Array.isArray(req.body?.registros) ? req.body.registros : [];
+    if (!lista.length) throw new HttpError(400, 'Nada para salvar.');
+    if (lista.length > 500) throw new HttpError(400, 'No máximo 500 registros por vez.');
+    const erros: Record<string, Record<string, string>> = {};
+    const salvos = await store.transaction(async () => {
+      const out: Rec[] = [];
+      for (const [i, item] of lista.entries()) {
+        const id = item.id ? String(item.id) : undefined;
+        let rec: Rec;
+        try {
+          rec = await prepare(farm, section, item, id);
+        } catch (e) {
+          if (e instanceof HttpError) {
+            erros[String(i)] = (e.details as Record<string, string>) ?? { _: e.message };
+            continue;
+          }
+          throw e;
+        }
+        if (id) {
+          const cur = await store.record(farm.id, id);
+          if (!cur || cur.section !== section) { erros[String(i)] = { _: 'Registro não encontrado.' }; continue; }
+          const saved = await store.updateRecord(farm.id, id, rec, cur.version);
+          if (saved && saved !== 'conflict') { await afterSave(farm.id, section, { ...saved.data, id }, false); out.push(toClient(saved)); }
+        } else {
+          const saved = await store.insertRecord(farm.id, section, rec);
+          await afterSave(farm.id, section, { ...saved.data, id: saved.id }, true);
+          out.push(toClient(saved));
+        }
+      }
+      if (Object.keys(erros).length) throw new HttpError(422, 'Revise as linhas destacadas.', erros);
+      return out;
+    });
+    res.json({ ok: true, salvos });
+  }),
+);
+
 // ---------------- Lixeira (30 dias) ----------------
 const DIAS_LIXEIRA = 30;
 app.get(

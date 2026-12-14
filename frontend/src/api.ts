@@ -54,6 +54,7 @@ export const api = {
   update: (farmId: string, section: string, id: string, data: Rec) =>
     request<Rec>('PUT', `/farms/${farmId}/records/${section}/${id}`, data),
   remove: (farmId: string, section: string, id: string) => request('DELETE', `/farms/${farmId}/records/${section}/${id}`),
+  saveMany: (farmId: string, section: string, registros: Rec[]) => request<{ salvos: Rec[] }>('POST', `/farms/${farmId}/records/${section}/lote`, { registros }),
   removeMany: (farmId: string, section: string, ids: string[]) => request<{ excluidos: number }>('POST', `/farms/${farmId}/records/${section}/excluir`, { ids }),
   lixeira: (farmId: string) => request<Rec[]>('GET', `/farms/${farmId}/lixeira`),
   restaurar: (farmId: string, ids: string[]) => request<{ restaurados: number; problemas: string[] }>('POST', `/farms/${farmId}/lixeira/restaurar`, { ids }),

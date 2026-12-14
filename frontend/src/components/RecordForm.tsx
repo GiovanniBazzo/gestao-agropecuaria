@@ -45,6 +45,8 @@ import {
 } from '@agro/shared';
 import { ProdutosAplicacaoEditor } from './ProdutosAplicacao.tsx';
 import { SoloTabelas } from './SoloTabelas.tsx';
+import { RecomendacaoSolo, formulacoesDoEstoque } from './RecomendacaoSolo.tsx';
+import { Combo, type OpcaoCombo } from './Combo.tsx';
 import { CultivaresEditor, FertilizantesEditor, TratamentosEditor, ResumoPlantio } from './PlantioEditors.tsx';
 import { api, ApiError } from '../api.ts';
 import { chaveRascunho, chaveEdicao, lerRascunho, gravarRascunho, apagarRascunho, gravar } from '../rascunho.ts';
@@ -239,7 +241,7 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
   if (section === 'analisesSolo') for (const [k, x] of Object.entries(solo.interpretar(preview))) if (x.classe) niveis[k] = solo.NIVEL[x.classe];
 
   return (
-    <form ref={first} onSubmit={submit} noValidate>
+    <form ref={first} onSubmit={submit} noValidate className={'form-' + section}>
       {restaurado && alterado && (
         <p className="aviso-rascunho" role="status">
           Rascunho restaurado: os dados que você tinha preenchido voltaram. Nada foi salvo ainda.
@@ -275,6 +277,12 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
         <section className="form-etapa">
           <h3>Interpretação (Manual RS/SC 2016)</h3>
           <SoloTabelas rec={preview} compacto />
+        </section>
+      )}
+      {section === 'analisesSolo' && (
+        <section className="form-etapa">
+          <h3>Recomendação de calagem e adubação</h3>
+          <RecomendacaoSolo r={{ ...preview, id: rec.id ?? '' }} />
         </section>
       )}
       {plano && (
@@ -319,6 +327,33 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
 }
 
 type Ctx = { rec: Rec; plano: PlanoPlantio | null };
+/** Opções das listas com digitação livre (lotes, alimentos, entradas, pontos de chuva, categorias…). */
+function opcoesSugestao(tipo: NonNullable<Field['sugestoes']>, db: Record<string, Rec[]>, propriedade: Record<string, unknown>): (string | OpcaoCombo)[] {
+  const uniq = (xs: (string | undefined)[]) => [...new Set(xs.map((x) => x?.trim() ?? '').filter(Boolean))];
+  switch (tipo) {
+    case 'lotesLeite':
+      return uniq((db.vacas ?? []).map((v) => v.lote));
+    case 'lotes':
+      return nomesLotes(db).filter((l) => l !== 'Sem lote');
+    case 'alimentos':
+      return estoqueAlimentos(db).map((e) => ({ valor: e.produto, detalhe: `${qtdExtenso(Math.max(0, e.saldo), 'kg', 0)} disponíveis` }));
+    case 'entradas':
+      return uniq([...ENTRADAS_APLICACAO, ...(db.aplicacoes ?? []).map((a) => a.tipo)]);
+    case 'pluviometros':
+      return pontosPluviometricos(db, propriedade);
+    case 'categoriasFinanceiro':
+      return uniq([...CATEGORIAS_FINANCEIRO, ...(db.financeiro ?? []).map((r) => r.categoria)]);
+    case 'insumos':
+      return uniq(linhasCompra(db).map((l) => l.produto));
+    case 'formulacoes':
+      return [
+        ...formulacoesDoEstoque(db).map((f) => ({ valor: f.nome, detalhe: `${f.n}-${f.p}-${f.k} · em estoque` })),
+        ...['02-20-20', '05-20-20', '05-30-15', '08-20-20', '10-20-20', '00-20-20', '04-14-08', '09-33-12'].map((v) => ({ valor: v, detalhe: 'fórmula' })),
+      ];
+    default:
+      return [];
+  }
+}
 function FieldInput(props: { field: Field; value: string; error?: string; onChange: (v: string) => void; ctx: Ctx; nivel?: number }) {
   const { field: f, value, error, onChange, ctx } = props;
   const { db, farm, nameOf } = useApp();
@@ -462,63 +497,10 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
           </div>
         </div>
       );
-    default:
-      input = (
-        <>
-          <input id={id} type="text" value={value} list={f.sugestoes ? id + '-sug' : undefined} onChange={(e) => onChange(e.target.value)} />
-          {f.sugestoes === 'lotesLeite' && (
-            <datalist id={id + '-sug'}>
-              {[...new Set((db.vacas ?? []).map((v) => v.lote?.trim() ?? '').filter(Boolean))].map((p) => (
-                <option key={p} value={p} />
-              ))}
-            </datalist>
-          )}
-          {f.sugestoes === 'lotes' && (
-            <datalist id={id + '-sug'}>
-              {nomesLotes(db).filter((l) => l !== 'Sem lote').map((p) => (
-                <option key={p} value={p} />
-              ))}
-            </datalist>
-          )}
-          {f.sugestoes === 'alimentos' && (
-            <datalist id={id + '-sug'}>
-              {estoqueAlimentos(db).map((e) => (
-                <option key={e.produto} value={e.produto}>
-                  {qtdExtenso(Math.max(0, e.saldo), 'kg', 0)} disponíveis
-                </option>
-              ))}
-            </datalist>
-          )}
-          {f.sugestoes === 'entradas' && (
-            <datalist id={id + '-sug'}>
-              {[...new Set([...ENTRADAS_APLICACAO, ...(db.aplicacoes ?? []).map((a) => a.tipo?.trim() ?? '')].filter(Boolean))].map((p) => (
-                <option key={p} value={p} />
-              ))}
-            </datalist>
-          )}
-          {f.sugestoes === 'pluviometros' && (
-            <datalist id={id + '-sug'}>
-              {pontosPluviometricos(db, farm.propriedade).map((p) => (
-                <option key={p} value={p} />
-              ))}
-            </datalist>
-          )}
-          {f.sugestoes === 'categoriasFinanceiro' && (
-            <datalist id={id + '-sug'}>
-              {[...new Set([...CATEGORIAS_FINANCEIRO, ...(db.financeiro ?? []).map((r) => r.categoria?.trim() ?? '')].filter(Boolean))].map((p) => (
-                <option key={p} value={p} />
-              ))}
-            </datalist>
-          )}
-          {f.sugestoes === 'insumos' && (
-            <datalist id={id + '-sug'}>
-              {[...new Set(linhasCompra(db).map((l) => l.produto.trim()).filter(Boolean))].map((p) => (
-                <option key={p} value={p} />
-              ))}
-            </datalist>
-          )}
-        </>
-      );
+    default: {
+      const sugestoes = f.sugestoes ? opcoesSugestao(f.sugestoes, db, farm.propriedade) : null;
+      input = sugestoes ? <Combo id={id} value={value} onChange={onChange} opcoes={sugestoes} /> : <input id={id} type="text" value={value} onChange={(e) => onChange(e.target.value)} />;
+    }
   }
   return (
     <div className={'campo' + (error ? ' erro' : '') + (f.type === 'textarea' ? ' largo' : '') + (props.nivel ? ` campo-nivel nivel-${props.nivel}` : '')}>
@@ -599,6 +581,7 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
     );
   const total = (x: ItemCompra) => n(x.quantidade) * n(x.preco);
   const produtos = [...new Set(linhasCompra(db).filter((l) => l.categoria === cat).map((l) => l.produto.trim()).filter(Boolean))];
+  const classificacoes = [...new Set([...CLASSIFICACOES_PRODUTO, ...linhasCompra(db).map((l) => l.classificacao?.trim() ?? '')].filter(Boolean))];
   const num = (i: number, k: keyof ItemCompra, rotulo: string, x: ItemCompra, extra: { placeholder?: string } = {}) => (
     <label className="mini">
       <span>{rotulo}</span>
@@ -633,7 +616,7 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
             <div className="linha-campos">
               <label className="mini largo">
                 <span>{semente ? 'Cultivar' : 'Produto'}</span>
-                <input aria-label={`Produto ${i + 1}`} list="itens-produtos" value={x.produto} onChange={(e) => mudar(i, { produto: e.target.value })} />
+                <Combo aria-label={`Produto ${i + 1}`} value={x.produto} onChange={(v) => mudar(i, { produto: v })} opcoes={produtos} />
               </label>
               {num(i, 'quantidade', 'Quantidade', x)}
               <label className="mini">
@@ -654,7 +637,7 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
               {!semente && (
                 <label className="mini">
                   <span>Classificação</span>
-                  <input aria-label={`Classificação do produto ${i + 1}`} list="itens-classificacoes" value={x.classificacao ?? ''} onChange={(e) => mudar(i, { classificacao: e.target.value })} />
+                  <Combo aria-label={`Classificação do produto ${i + 1}`} value={x.classificacao ?? ''} onChange={(v) => mudar(i, { classificacao: v })} opcoes={classificacoes} />
                 </label>
               )}
               {cat === 'Defensivos agrícolas' && (
@@ -708,16 +691,6 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
           </div>
         );
       })}
-      <datalist id="itens-classificacoes">
-        {[...new Set([...CLASSIFICACOES_PRODUTO, ...linhasCompra(db).map((l) => l.classificacao?.trim() ?? '')].filter(Boolean))].map((p) => (
-          <option key={p} value={p} />
-        ))}
-      </datalist>
-      <datalist id="itens-produtos">
-        {produtos.map((p) => (
-          <option key={p} value={p} />
-        ))}
-      </datalist>
       <div className="linhas-rodape">
         <button type="button" className="btn" onClick={() => salvar([...lista, ITEM_VAZIO])}>
           {semente ? 'Adicionar cultivar' : 'Adicionar produto'}

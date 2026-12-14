@@ -34,6 +34,20 @@ export function familiaDoTalhao(areas: Rec[], id: string) {
   return ids;
 }
 
+/** Talhões agrupados com suas cópias em outras safras (o mesmo talhão ao longo dos anos). */
+export function familiasDeTalhoes(areas: Rec[]): { ids: Set<string>; atual: Rec; chave: string }[] {
+  const vistos = new Set<string>();
+  const out: { ids: Set<string>; atual: Rec; chave: string }[] = [];
+  for (const a of areas) {
+    if (!a.id || vistos.has(a.id)) continue;
+    const ids = familiaDoTalhao(areas, a.id);
+    ids.forEach((x) => vistos.add(x));
+    const versoes = areas.filter((x) => ids.has(x.id!)).sort((x, y) => (y.safra ?? '').localeCompare(x.safra ?? ''));
+    out.push({ ids, atual: versoes[0], chave: [...ids].sort()[0] });
+  }
+  return out.sort((x, y) => x.atual.nome.localeCompare(y.atual.nome, 'pt-BR', { numeric: true }));
+}
+
 export function relatorioTalhao(db: Record<string, Rec[]>, talhao: Rec, precoSaca: Record<string, string>): Secao[] {
   const ids = familiaDoTalhao(db.areas ?? [], talhao.id!);
   const doTalhao = (r: Rec) => ids.has(r.talhao);

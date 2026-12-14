@@ -1613,3 +1613,109 @@ td.nivel .nota-solo { color: inherit; opacity: .9; }
 .recomendacao dd { margin: 0; font-weight: 700; font-size: var(--t-md); }
 .ref-manual { font-size: var(--t-xs); color: var(--tinta-2); }
 tr.melhor td { background: var(--ok-claro); }
+
+/* ---------- Listas de seleção padronizadas ---------- */
+.combo { position: relative; display: block; width: 100%; }
+.combo input { width: 100%; padding-right: 34px !important; }
+.combo-seta {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  display: grid; place-items: center; width: 28px; height: 28px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--mata); cursor: pointer;
+}
+.combo-seta:hover { background: var(--nevoa); }
+.combo.aberto .combo-seta svg { transform: rotate(180deg); }
+.combo-lista, ::picker(select) {
+  border: 1px solid var(--linha-forte);
+  border-radius: var(--r-campo);
+  background: var(--papel);
+  color: var(--tinta);
+  box-shadow: 0 10px 28px rgba(20, 62, 45, 0.16);
+  font: inherit;
+  font-size: var(--t-base);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(46, 106, 72, 0.35) transparent;
+}
+.combo-lista {
+  position: absolute; z-index: 60; left: 0; right: 0; top: calc(100% + 4px);
+  margin: 0; padding: 4px; list-style: none; max-height: 260px; overflow-y: auto;
+}
+.combo-lista li { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.combo-lista li small { color: var(--tinta-2); font-size: var(--t-xs); white-space: nowrap; }
+.combo-lista li.ativo { background: var(--nevoa); }
+.combo-lista li.escolhido { background: var(--mata); color: #fff; font-weight: 600; }
+.combo-lista li.escolhido small { color: rgba(255, 255, 255, 0.85); }
+.combo-lista li.combo-vazio { color: var(--tinta-2); font-style: italic; cursor: default; }
+.combo-lista li.combo-vazio:not([aria-disabled]) { cursor: pointer; font-style: normal; color: var(--mata); }
+
+/* selects nativos: mesma aparência dos campos, seta do Integrare */
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  font: inherit;
+  color: var(--tinta);
+  background-color: var(--papel);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%232E6A48' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  padding-right: 32px !important;
+  border: 1px solid var(--linha-forte);
+  border-radius: var(--r-campo);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+select:hover { border-color: var(--mata-clara); }
+option { background: var(--papel); color: var(--tinta); }
+option:checked { background: var(--mata); color: #fff; }
+/* navegadores que permitem estilizar a lista aberta (Chrome/Edge recentes) */
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select { display: flex; align-items: center; }
+  select::picker-icon { display: none; }
+  select > button, select selectedcontent { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  ::picker(select) { padding: 4px; max-height: 300px; overflow-y: auto; margin-top: 4px; }
+  select option { padding: 8px 10px; border-radius: 6px; }
+  select option:hover, select option:focus-visible { background: var(--nevoa); outline: none; }
+  select option:checked { background: var(--mata); color: #fff; font-weight: 600; }
+  select option::checkmark { display: none; }
+}
+
+/* fertilidade: valores centralizados e legenda em bolinhas */
+.tabela-solo th.c, .tabela-solo td.c, .tabela-solo td.n, .tabela-solo th.n { text-align: center; vertical-align: middle; }
+.tabela-solo td { vertical-align: middle; }
+.tabela-solo td:first-child, .tabela-solo th:first-child { text-align: left; }
+.tabela-solo td:nth-child(3) { text-align: center; }
+.form-analisesSolo .campo input[type='number'] { text-align: center; }
+ul.legenda-solo { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin: 0 0 12px; padding: 8px 12px; border: 1px solid var(--linha); border-radius: var(--r-campo); background: var(--papel); font-size: var(--t-sm); }
+ul.legenda-solo li { display: inline-flex; align-items: center; gap: 6px; }
+.bolinha { display: inline-block; width: 14px; height: 14px; border-radius: 50%; flex: none; }
+.bolinha.nivel { background: var(--nv); }
+.bolinha.sem-cor { background: var(--papel); border: 1.5px solid var(--linha-forte); }
+.recomendacao h4 { margin: 0 0 8px; font-size: var(--t-md); }
+.recomendacao dd.destaque { color: var(--mata-escura); font-size: var(--t-lg); }
+.recomendacao-solo { align-items: start; }
+@media (max-width: 600px) { ul.legenda-solo { gap: 6px 10px; font-size: var(--t-xs); } }
+.legenda-solo .bolinha.nivel { padding: 0; border-radius: 50%; }
+
+h2.secao-titulo { margin: 22px 0 10px; font-size: var(--t-lg); color: var(--mata-escura); }
+.acoes-guia { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin: 0 0 12px; }
+
+/* produção rápida de leite */
+.rapida-topo { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; margin-bottom: 12px; }
+.rapida-topo .campo { width: auto; min-width: 180px; }
+.campo-check { display: inline-flex; gap: 6px; align-items: center; font-size: var(--t-sm); padding-bottom: 8px; }
+.rapida table { min-width: 0; }
+.rapida td, .rapida th { vertical-align: middle; }
+.rapida td.c input { width: 86px; text-align: center; font-size: 17px; padding: 8px 6px; border: 1px solid var(--linha-forte); border-radius: var(--r-campo); }
+.rapida td.c input:focus { outline: none; border-color: var(--mata-clara); box-shadow: 0 0 0 3px rgba(46,106,72,.18); }
+.rapida tr.pendente td:first-child { box-shadow: inset 3px 0 0 var(--grao); }
+.rapida tr.com-erro td { background: var(--alerta-claro); }
+.rapida tfoot th { background: var(--nevoa); }
+.rapida-rodape { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; font-size: var(--t-sm); }
+.estado-salvo { font-size: var(--t-sm); color: var(--tinta-2); }
+.estado-salvo.salvo { color: var(--ok); } .estado-salvo.erro { color: var(--alerta); } .estado-salvo.salvando { color: var(--grao); }
+@media (max-width: 600px) {
+  .rapida td.c input { width: 64px; font-size: 16px; }
+  .rapida th, .rapida td { padding: 6px 4px; }
+}

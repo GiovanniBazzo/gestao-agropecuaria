@@ -7,6 +7,7 @@ export interface Coluna {
   titulo: string;
   tipo?: TipoColuna;
   casas?: number;
+  centro?: boolean;
 }
 export type Celula = string | number | null | undefined;
 export interface Secao {
@@ -113,8 +114,8 @@ export function imprimirRelatorio(titulo: string, subtitulo: string, secoes: Sec
     .map(
       (s) => `<section><h2>${esc(s.titulo)}</h2>${
         s.linhas.length
-          ? `<table><thead><tr>${s.colunas.map((c) => `<th class="${c.tipo && c.tipo !== 'texto' && c.tipo !== 'data' ? 'n' : ''}">${esc(c.titulo)}</th>`).join('')}</tr></thead><tbody>${s.linhas
-              .map((l, k) => `<tr>${s.colunas.map((c, i) => { const nv = s.cores?.[k]?.[i]; const cor = nv ? ` style="background:${CORES_NIVEL[nv][0]};color:${CORES_NIVEL[nv][1]};-webkit-print-color-adjust:exact;print-color-adjust:exact"` : ''; return `<td class="${c.tipo && c.tipo !== 'texto' && c.tipo !== 'data' ? 'n' : ''}"${cor}>${esc(String(formatar(l[i], c)))}</td>`; }).join('')}</tr>`)
+          ? `<table><thead><tr>${s.colunas.map((c) => `<th class="${c.centro ? 'c' : c.tipo && c.tipo !== 'texto' && c.tipo !== 'data' ? 'n' : ''}">${esc(c.titulo)}</th>`).join('')}</tr></thead><tbody>${s.linhas
+              .map((l, k) => `<tr>${s.colunas.map((c, i) => { const nv = s.cores?.[k]?.[i]; const cor = nv ? ` style="background:${CORES_NIVEL[nv][0]};color:${CORES_NIVEL[nv][1]};-webkit-print-color-adjust:exact;print-color-adjust:exact"` : ''; return `<td class="${c.centro ? 'c' : c.tipo && c.tipo !== 'texto' && c.tipo !== 'data' ? 'n' : ''}"${cor}>${esc(String(formatar(l[i], c)))}</td>`; }).join('')}</tr>`)
               .join('')}</tbody></table>`
           : `<p class="vazio">${esc(s.vazio ?? 'Sem registros.')}</p>`
       }</section>`,
@@ -129,7 +130,7 @@ export function imprimirRelatorio(titulo: string, subtitulo: string, secoes: Sec
     section { break-inside: avoid-page; }
     table { width: 100%; border-collapse: collapse; }
     th, td { padding: 3px 6px; border-bottom: 1px solid #d9e0da; text-align: left; vertical-align: top; }
-    th { background: #eef2ee; font-weight: 600; } .n { text-align: right; white-space: nowrap; }
+    th { background: #eef2ee; font-weight: 600; } .n { text-align: right; white-space: nowrap; } .c { text-align: center; vertical-align: middle; }
     .vazio { color: #6f8077; }
   </style></head><body><header><h1>${esc(titulo)}</h1><p>${esc(subtitulo)}</p></header>${corpo}</body></html>`);
   w.document.close();

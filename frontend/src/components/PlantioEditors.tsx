@@ -20,6 +20,7 @@ import {
   type SaldoInsumo,
 } from '@agro/shared';
 import { useApp } from '../state.tsx';
+import { Combo } from './Combo.tsx';
 
 const lower = (s?: string) => (s ?? '').trim().toLocaleLowerCase('pt-BR');
 
@@ -219,18 +220,13 @@ export function TratamentosEditor(props: EditorProps) {
     <div className={'campo largo linhas' + (props.error ? ' erro' : '')}>
       <Cabecalho field={props.field} />
       {!lista.length && <p className="muted small" style={{ margin: 0 }}>Opcional. Informe o produto ou serviço e o preço por kg de semente tratada.</p>}
-      <datalist id="ts-produtos">
-        {sugestoes.map((p) => (
-          <option key={p} value={p} />
-        ))}
-      </datalist>
       {lista.map((l, i) => {
         const t = plano?.tratamentos[i];
         return (
           <div className="linha-insumo" key={i}>
             <div className="linha-campos">
               <Mini label="Produto / serviço" largo>
-                <input aria-label={`Produto do tratamento ${i + 1}`} list="ts-produtos" value={l.produto ?? ''} onChange={(e) => mudar(i, { produto: e.target.value })} />
+                <Combo aria-label={`Produto do tratamento ${i + 1}`} value={l.produto ?? ''} onChange={(v) => mudar(i, { produto: v })} opcoes={sugestoes} />
               </Mini>
               <Mini label="Preço (R$/kg de semente)">
                 <Num label={`Preço por kg do tratamento ${i + 1}`} value={l.precoKg} onChange={(v) => mudar(i, { precoKg: v })} />

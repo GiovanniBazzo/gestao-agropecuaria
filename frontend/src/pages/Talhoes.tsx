@@ -9,7 +9,8 @@ import { useTela } from '../tela.ts';
 import { ModulePage } from './ModulePage.tsx';
 import { geoStats, lerMapa, parseGeo, type Poly } from '../geo.ts';
 import { Empty, Metrics, PageHeader, Panel } from '../components/ui.tsx';
-import { relatorioTalhao } from '../relatorioTalhao.ts';
+import { relatorioTalhao, familiaDoTalhao } from '../relatorioTalhao.ts';
+import { FertilidadeDoTalhao } from './Fertilidade.tsx';
 import { baixar, gerarXlsx, imprimirRelatorio } from '../exportar.ts';
 
 const rad = (d: number) => (d * Math.PI) / 180;
@@ -394,6 +395,8 @@ export function FichaTalhao() {
           )}
         </Panel>
       </div>
+      <h2 className="secao-titulo">Fertilidade do solo</h2>
+      <FertilidadeDoTalhao ids={familiaDoTalhao(db.areas ?? [], t.id!)} link />
       <Panel title="Aplicações">
         {aplic.length ? (
           <div className="tabela-wrap">
