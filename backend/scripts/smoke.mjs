@@ -113,6 +113,12 @@ ok(r.status === 422 && /Maior que o estoque/.test(r.json.fields?.kg), 'consumo m
 r = await call('POST', `${F}/alimentacao`, { data: '2027-02-15', lote: 'Engorda', produto: 'silagem de milho', kg: '20000', preco: '0.1' });
 ok(r.status === 201 && r.json.produto === 'Silagem de milho', 'consumo do lote baixa o estoque de silagem');
 
+// fertilidade do solo
+r = await call('POST', `${F}/analisesSolo`, { data: '2026-07-01', safra, talhao, amostra: 'A1', profundidade: '0–20 cm', argila: '45', mo: '3.2', phAgua: '5.1', smp: '5.6', al: '0.6', p: '7.5', k: '85', ca: '4.2', mg: '1.6', culturaRec: 'Soja', situacao: 'Aprovada' });
+ok(r.status === 422 && r.json.fields?.responsavel, 'aprovação exige responsável técnico');
+r = await call('POST', `${F}/analisesSolo`, { data: '2026-07-01', safra, talhao, amostra: 'A1', profundidade: '0–20 cm', argila: '45', mo: '3.2', phAgua: '5.1', smp: '5.6', al: '0.6', p: '7.5', k: '85', ca: '4.2', mg: '1.6', culturaRec: 'Soja', situacao: 'Aprovada', responsavel: 'Eng. X' });
+ok(r.status === 201 && r.json.situacao === 'Aprovada' && !!r.json.dataAprovacao, 'análise de solo aprovada');
+
 // V3: financeiro integrado, estoque, culturas, safras
 r = await call('GET', F);
 const finCompras = r.json.financeiro.filter((f) => (f.origem ?? '').startsWith('precos:'));
@@ -145,7 +151,7 @@ ok(r.status === 200 && r.json.removidos === 1 && !r.json.farm.safras.includes('2
 r = await call('GET', `/api/farms/${farm.id}/backup`);
 const backup = r.json;
 r = await call('POST', `/api/farms/${farm.id}/restore`, backup);
-ok(r.status === 200 && r.json.count === 19, "backup e restauração (" + JSON.stringify(r.json) + ")");
+ok(r.status === 200 && r.json.count === 20, "backup e restauração (" + JSON.stringify(r.json) + ")");
 r = await call('GET', F);
 const filha = r.json.rebanho.find((a) => a.idAnimal === 'C1');
 ok(r.json.rebanho.some((a) => a.id === filha.mae), 'vínculos preservados na restauração');

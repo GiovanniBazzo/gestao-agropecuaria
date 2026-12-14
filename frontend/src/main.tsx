@@ -17,6 +17,7 @@ import { Rebanho, LoteRebanho, FichaAnimal } from './pages/Rebanho.tsx';
 import { Backup } from './pages/Backup.tsx';
 import { Compras, Aplicacoes } from './pages/Agricultura.tsx';
 import { Lixeira } from './pages/Lixeira.tsx';
+import { Fertilidade, FichaAnalise } from './pages/Fertilidade.tsx';
 
 const qc = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
 
@@ -68,6 +69,9 @@ function App() {
               <Route path="backup" element={<Backup />} />
               <Route path="compras" element={<Compras />} />
               <Route path="lixeira" element={<Lixeira />} />
+              <Route path="fertilidade" element={<Fertilidade />} />
+              <Route path="fertilidade/:id" element={<FichaAnalise />} />
+              <Route path="m/analisesSolo" element={<Navigate to="/fertilidade" replace />} />
               <Route path="m/precos" element={<Navigate to="/compras" replace />} />
               <Route path="m/aplicacoes" element={<Aplicacoes />} />
               <Route path="m/areas" element={<Navigate to="/talhoes" replace />} />

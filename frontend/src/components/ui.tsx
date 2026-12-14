@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { SECTORS, type SectorKey } from '@agro/shared';
 
-export function PageHeader(props: { title: string; desc?: string; sector?: SectorKey; actions?: ReactNode }) {
+export function PageHeader(props: { title: ReactNode; desc?: string; sector?: SectorKey; actions?: ReactNode }) {
   const style = props.sector ? ({ '--setor': SECTORS[props.sector].color } as CSSProperties) : undefined;
   return (
     <header className="pagina-topo" style={style}>

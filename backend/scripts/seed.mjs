@@ -141,6 +141,13 @@ await add('receitas', { fonte: 'Aluguel de imóveis', descricao: 'Casa da vila',
 await add('receitas', { fonte: 'Receitas de barragens', descricao: 'Irrigação — Barragem do arroio', valor: '9000', periodicidade: 'Anual', inicio: '2024-11-20', situacao: 'Ativa' });
 await add('tarefas', { data: '2026-12-02', atividade: 'Máquinas', descricao: 'Calibrar pulverizador', status: 'Pendente' });
 await add('tarefas', { data: '2026-12-18', atividade: 'Pecuária', descricao: 'Pesagem dos novilhos', status: 'Pendente' });
+// análises de solo (Fertilidade do solo, Beta)
+const analise = (data, safra, talhao, amostra, profundidade, v) => add('analisesSolo', { data, safra, talhao, amostra, profundidade, laboratorio: 'Lab. UPF', sistema: 'Plantio direto consolidado', culturaRec: 'Soja', expectativa: '4', cultivo: '1º cultivo', anterior: 'Gramínea', prnt: '85', ...v });
+await analise('2024-07-10', '2024/25', t1.id, 'C1', '0–10 cm', { argila: '48', mo: '3.0', phAgua: '5.2', smp: '5.7', al: '0.5', p: '6.5', k: '78', ca: '3.6', mg: '1.3', s: '7', cu: '0.8', zn: '0.6', b: '0.3', mn: '9' });
+await analise('2025-07-12', '2025/26', t1.id, 'C1', '0–10 cm', { argila: '48', mo: '3.2', phAgua: '5.3', smp: '5.8', al: '0.4', p: '8.9', k: '92', ca: '4.1', mg: '1.5', s: '9', cu: '0.9', zn: '0.7', b: '0.35', mn: '10', situacao: 'Aprovada', responsavel: 'Eng. Agr. Marina Souza', registro: 'CREA-RS 123456', parecer: 'De acordo com a recomendação.' });
+await analise('2025-07-12', '2025/26', t1.id, 'C1', '10–20 cm', { argila: '52', mo: '2.4', phAgua: '5.0', smp: '5.5', al: '1.1', p: '3.8', k: '55', ca: '2.6', mg: '0.9', s: '6', cu: '0.7', zn: '0.3', b: '0.2', mn: '7' });
+await analise('2025-07-12', '2025/26', t2.id, 'S1', '0–20 cm', { sistema: 'Convencional', culturaRec: 'Milho', expectativa: '9', argila: '35', mo: '2.2', phAgua: '5.0', smp: '5.4', al: '0.9', p: '9', k: '60', ca: '2.4', mg: '0.8', s: '4', cu: '0.3', zn: '0.4', b: '0.1', mn: '4' });
+
 // compras e vendas cadastradas antes também entram no financeiro
 await call('POST', `/api/farms/${farm.id}/financeiro/importar`);
 console.log(`Dados de demonstração criados. Entre com ${email} / ${senha}`);

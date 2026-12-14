@@ -25,6 +25,7 @@ import {
   CATEGORIAS_FINANCEIRO,
   CLASSIFICACOES_PRODUTO,
   ENTRADAS_APLICACAO,
+  solo,
   nomesLotes,
   estoqueAlimentos,
   origemTravada,
@@ -43,6 +44,7 @@ import {
   type Rec,
 } from '@agro/shared';
 import { ProdutosAplicacaoEditor } from './ProdutosAplicacao.tsx';
+import { SoloTabelas } from './SoloTabelas.tsx';
 import { CultivaresEditor, FertilizantesEditor, TratamentosEditor, ResumoPlantio } from './PlantioEditors.tsx';
 import { api, ApiError } from '../api.ts';
 import { chaveRascunho, chaveEdicao, lerRascunho, gravarRascunho, apagarRascunho, gravar } from '../rascunho.ts';
@@ -232,6 +234,9 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
     etapas[etapas.length - 1].campos.push(f);
   }
   const ctx = { rec: { ...rec, ...preview, id: rec.id ?? '' }, plano };
+  // análise de solo: a célula de cada parâmetro ganha a cor da classe enquanto é preenchida
+  const niveis: Record<string, number> = {};
+  if (section === 'analisesSolo') for (const [k, x] of Object.entries(solo.interpretar(preview))) if (x.classe) niveis[k] = solo.NIVEL[x.classe];
 
   return (
     <form ref={first} onSubmit={submit} noValidate>
@@ -250,7 +255,7 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
         const campos = (
           <div className="campos">
             {et.campos.map((f) => (
-              <FieldInput key={f.name} field={f} value={rec[f.name] ?? ''} error={errors[f.name]} onChange={(v) => set(f.name, v)} ctx={ctx} />
+              <FieldInput key={f.name} field={f} value={rec[f.name] ?? ''} error={errors[f.name]} onChange={(v) => set(f.name, v)} ctx={ctx} nivel={niveis[f.name]} />
             ))}
           </div>
         );
@@ -266,6 +271,12 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
           <div key={i}>{campos}</div>
         );
       })}
+      {section === 'analisesSolo' && (
+        <section className="form-etapa">
+          <h3>Interpretação (Manual RS/SC 2016)</h3>
+          <SoloTabelas rec={preview} compacto />
+        </section>
+      )}
       {plano && (
         <section className="form-etapa">
           <h3>
@@ -308,7 +319,7 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
 }
 
 type Ctx = { rec: Rec; plano: PlanoPlantio | null };
-function FieldInput(props: { field: Field; value: string; error?: string; onChange: (v: string) => void; ctx: Ctx }) {
+function FieldInput(props: { field: Field; value: string; error?: string; onChange: (v: string) => void; ctx: Ctx; nivel?: number }) {
   const { field: f, value, error, onChange, ctx } = props;
   const { db, farm, nameOf } = useApp();
   const id = 'f-' + f.name;
@@ -501,7 +512,7 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
       );
   }
   return (
-    <div className={'campo' + (error ? ' erro' : '') + (f.type === 'textarea' ? ' largo' : '')}>
+    <div className={'campo' + (error ? ' erro' : '') + (f.type === 'textarea' ? ' largo' : '') + (props.nivel ? ` campo-nivel nivel-${props.nivel}` : '')}>
       <span>
         <label htmlFor={id}>{f.label}</label>
         {f.required && (

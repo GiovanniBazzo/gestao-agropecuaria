@@ -156,6 +156,13 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     hist.push({ data: today(), de: nomeLote(anterior), para: nomeLote(r) });
     r.historicoLotes = JSON.stringify(hist);
   } else if (section === 'rebanho' && anterior?.historicoLotes) r.historicoLotes = anterior.historicoLotes;
+  if (section === 'analisesSolo') {
+    r.situacao ||= 'Em revisão';
+    if (r.situacao === 'Aprovada') r.dataAprovacao = anterior?.situacao === 'Aprovada' && anterior.dataAprovacao ? anterior.dataAprovacao : today();
+    else delete r.dataAprovacao;
+    if (anterior?.plano && !has(input.plano)) r.plano = anterior.plano;
+    else if (has(input.plano)) r.plano = String(input.plano);
+  }
   if (section === 'clima' && r.data && !r.safra) r.safra = safraDaData(r.data);
   if (section === 'ajustes') {
     const e = estoqueInsumos(db).find((x) => x.chave === r.insumo);
@@ -380,6 +387,14 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       const est = estoqueAlimentos(db, r.id).find((x) => lower(x.produto) === lower(r.produto));
       if (est && n(r.kg) > est.saldo + 1e-6) e.kg = `Maior que o estoque de ${est.produto} (${qtdExtenso(Math.max(0, est.saldo), 'kg', 0)}).`;
       if (section === 'alimentacao' && !est && !(n(r.preco) > 0)) e.preco = 'Alimento fora do estoque: informe o custo por kg.';
+      break;
+    }
+    case 'analisesSolo': {
+      const faixa = (k: string, max: number, nome: string) => { if (has(r[k]) && n(r[k]) > max) e[k] = `${nome} acima do possível (${max}).`; };
+      faixa('argila', 100, 'Argila'); faixa('mo', 100, 'Matéria orgânica'); faixa('phAgua', 14, 'pH'); faixa('smp', 14, 'Índice SMP'); faixa('prnt', 200, 'PRNT');
+      if (r.situacao === 'Aprovada' && !has(r.responsavel)) e.responsavel = 'Informe o responsável técnico que aprovou.';
+      if (others.some((x) => x.talhao === r.talhao && x.data === r.data && lower(x.amostra) === lower(r.amostra) && x.profundidade === r.profundidade))
+        e.amostra = 'Já existe essa amostra e profundidade nesta data e talhão.';
       break;
     }
     case 'receitas':

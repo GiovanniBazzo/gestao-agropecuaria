@@ -30,6 +30,7 @@ export const MENU: { title: string; items: Item[] }[] = [
     title: 'Agricultura',
     items: [
       m('areas', 'Talhões', '/talhoes'),
+      m('analisesSolo', 'Fertilidade do solo (Beta)', '/fertilidade'),
       m('plantios'),
       m('aplicacoes'),
       m('precos', 'Compra X Preço', '/compras'),

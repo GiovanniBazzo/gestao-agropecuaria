@@ -1590,3 +1590,26 @@ tr.perda td { background: var(--alerta-claro); }
 .transferir { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 12px; }
 .transferir .campo { min-width: 260px; }
 ul.lista-simples { margin: 0; padding-left: 18px; }
+
+/* fertilidade do solo */
+.nivel-1 { --nv: #E74C3C; --nv-txt: #fff; }
+.nivel-2 { --nv: #F39C12; --nv-txt: #1b1b1b; }
+.nivel-3 { --nv: #F7DC6F; --nv-txt: #1b1b1b; }
+.nivel-4 { --nv: #A9DFBF; --nv-txt: #1b1b1b; }
+.nivel-5 { --nv: #1E8449; --nv-txt: #fff; }
+td.nivel, span.nivel { background: var(--nv); color: var(--nv-txt); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+td.nivel .nota-solo { color: inherit; opacity: .9; }
+.campo.campo-nivel input { background: var(--nv); color: var(--nv-txt); border-color: var(--nv); font-weight: 700; }
+.solo-tabelas { display: grid; gap: 14px; }
+.solo-tabelas.compacto { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); align-items: start; }
+.tabela-solo caption { text-align: left; font-weight: 700; padding: 0 0 6px; }
+.nota-solo { display: block; font-size: var(--t-xs); color: var(--tinta-2); }
+.legenda-solo { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
+.legenda-solo .nivel { padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+.selo-beta { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: #6B4FA0; color: #fff; font-size: var(--t-xs); font-weight: 700; vertical-align: middle; }
+.aviso-beta { margin: 0 0 14px; padding: 10px 14px; border-left: 4px solid #6B4FA0; border-radius: var(--r-campo); background: #F1ECF8; font-size: var(--t-sm); }
+.recomendacao dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr)); gap: 8px 14px; margin: 0; }
+.recomendacao dt { font-size: var(--t-xs); color: var(--tinta-2); }
+.recomendacao dd { margin: 0; font-weight: 700; font-size: var(--t-md); }
+.ref-manual { font-size: var(--t-xs); color: var(--tinta-2); }
+tr.melhor td { background: var(--ok-claro); }

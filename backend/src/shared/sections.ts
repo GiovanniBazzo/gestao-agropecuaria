@@ -272,6 +272,10 @@ export const LEGADO_PLANTIO: [string, string][] = [
 export const ORIGENS_FINANCEIRO = ['precos', 'graos', 'diesel', 'manutencoes', 'rebanho-compra', 'rebanho-venda', 'patrimonio-compra', 'patrimonio-venda'];
 export const origemTravada = (origem?: string) => !!origem && ORIGENS_FINANCEIRO.includes(origem.split(':')[0]);
 
+export const PROFUNDIDADES_SOLO = ['0–10 cm', '10–20 cm', '0–20 cm', '20–40 cm', 'Outra'];
+export const SISTEMAS_SOLO = ['Convencional', 'Plantio direto — implantação', 'Plantio direto consolidado'];
+export const CULTURAS_RECOMENDACAO_SOLO = ['Soja', 'Milho', 'Milho para silagem', 'Trigo', 'Feijão', 'Aveia branca', 'Aveia preta', 'Aveia (forragem)'];
+
 const isTrigo = (r: Rec) => /trigo/i.test(r.cultura ?? '');
 
 const list: Section[] = [
@@ -454,6 +458,51 @@ const list: Section[] = [
       f('obs', 'Observações', 'textarea'),
     ],
     columns: ['data', 'cultura', 'comprador', 'kg', 'preco', 'status'],
+  },
+  {
+    key: 'analisesSolo',
+    title: 'Fertilidade do solo',
+    desc: 'Análises de solo por talhão e profundidade, interpretadas pelo Manual de Calagem e Adubação RS/SC (2016). Módulo Beta: revise e aprove as recomendações.',
+    group: 'agricultura',
+    sector: 'agricultura',
+    labelField: 'amostra',
+    fields: [
+      f('data', 'Data da coleta', 'date', true, undefined, { grupo: 'Identificação' }),
+      f('safra', 'Safra', 'safra', true),
+      f('talhao', 'Talhão', 'area', true),
+      f('amostra', 'Amostra', 'text', true, undefined, { hint: 'Ex.: A1, ponto norte' }),
+      f('profundidade', 'Profundidade', 'select', true, PROFUNDIDADES_SOLO),
+      f('laboratorio', 'Laboratório / laudo'),
+      f('argila', 'Argila (%)', 'number', false, undefined, { grupo: 'Tabela 1 — Acidez, matéria orgânica e CTC' }),
+      f('mo', 'Matéria orgânica (%)', 'number'),
+      f('phAgua', 'pH em água', 'number'),
+      f('smp', 'Índice SMP', 'number'),
+      f('al', 'Alumínio (cmolc/dm³)', 'number'),
+      f('hal', 'H+Al (cmolc/dm³)', 'number', false, undefined, { hint: 'Vazio = estimado pelo índice SMP' }),
+      f('p', 'Fósforo Mehlich-1 (mg/dm³)', 'number', false, undefined, { grupo: 'Tabela 2 — Macronutrientes' }),
+      f('k', 'Potássio (mg/dm³)', 'number'),
+      f('ca', 'Cálcio (cmolc/dm³)', 'number'),
+      f('mg', 'Magnésio (cmolc/dm³)', 'number'),
+      f('s', 'Enxofre (mg/dm³)', 'number'),
+      f('cu', 'Cobre (mg/dm³)', 'number', false, undefined, { grupo: 'Tabela 3 — Micronutrientes' }),
+      f('zn', 'Zinco (mg/dm³)', 'number'),
+      f('b', 'Boro (mg/dm³)', 'number'),
+      f('mn', 'Manganês (mg/dm³)', 'number'),
+      f('fe', 'Ferro (mg/dm³)', 'number'),
+      f('sistema', 'Sistema de cultivo', 'select', false, SISTEMAS_SOLO, { grupo: 'Recomendação' }),
+      f('culturaRec', 'Cultura a implantar', 'select', false, CULTURAS_RECOMENDACAO_SOLO),
+      f('expectativa', 'Expectativa de produtividade (t/ha)', 'number', false, undefined, { hint: 'Grãos em t/ha; silagem e forragem em t de matéria seca/ha' }),
+      f('cultivo', 'Cultivo após a análise', 'select', false, ['1º cultivo', '2º cultivo']),
+      f('anterior', 'Cultura anterior', 'select', false, ['Leguminosa', 'Consorciação ou pousio', 'Gramínea']),
+      f('prnt', 'PRNT do calcário (%)', 'number', false, undefined, { hint: 'Padrão: 100' }),
+      f('situacao', 'Situação técnica', 'select', false, ['Em revisão', 'Aprovada', 'Reprovada'], { grupo: 'Responsável técnico' }),
+      f('responsavel', 'Responsável técnico'),
+      f('registro', 'Registro profissional (CREA/CFTA)'),
+      f('parecer', 'Parecer / ajustes do responsável', 'textarea'),
+      f('dataAprovacao', 'Data da aprovação', 'date', false, undefined, { computed: true }),
+      f('plano', 'Planejamento escolhido', 'text', false, undefined, { computed: true }),
+    ],
+    columns: ['data', 'safra', 'talhao', 'amostra', 'profundidade', 'situacao'],
   },
   {
     key: 'clima',

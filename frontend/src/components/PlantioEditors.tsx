@@ -281,6 +281,7 @@ export function FertilizantesEditor(props: EditorProps) {
     <div className={'campo largo linhas' + (props.error ? ' erro' : '')}>
       <Cabecalho field={props.field} />
       {!lista.length && <p className="muted small" style={{ margin: 0 }}>Fertilizantes aplicados no plantio. Preço e composição vêm da compra.</p>}
+      <SugestaoSolo rec={rec} temLinha={(p) => lista.some((l) => (l.produto ?? '').toLowerCase() === p.toLowerCase())} onUsar={(x) => adicionar(x)} />
       {lista.map((l, i) => {
         const f = plano?.fertilizantes[i];
         return (
@@ -418,5 +419,37 @@ export function ResumoPlantio({ plano }: { plano: PlanoPlantio }) {
           : 'Estoque suficiente. Ao salvar, os insumos são baixados do estoque e o custo vai para Resultados.'}
       </p>
     </div>
+  );
+}
+
+/** Recomendação aprovada da análise de solo do talhão e safra: sugere a formulação e a dose no plantio. */
+function SugestaoSolo(props: { rec: Rec; temLinha: (produto: string) => boolean; onUsar: (linha: Record<string, string>) => void }) {
+  const { db } = useApp();
+  const { rec } = props;
+  if (!rec.talhao || !rec.safra) return null;
+  const a = (db.analisesSolo ?? [])
+    .filter((x) => x.talhao === rec.talhao && x.safra === rec.safra && x.situacao === 'Aprovada' && x.plano)
+    .sort((x, y) => (y.data ?? '').localeCompare(x.data ?? ''))[0];
+  if (!a) return null;
+  const pl = JSON.parse(a.plano) as Record<string, string>;
+  if (!pl.formula) return null;
+  const noEstoque = estoqueInsumos(db).some((e) => e.categoria === 'Fertilizantes' && e.produto.toLowerCase() === pl.formula.toLowerCase());
+  return (
+    <p className="aviso-rascunho" style={{ margin: 0 }}>
+      <span>
+        Análise de solo aprovada ({a.amostra}): {pl.doseHa} kg/ha de <strong>{pl.formula}</strong>
+        {n(pl.kclHa) ? ` + ${pl.kclHa} kg/ha de KCl` : ''}
+        {n(pl.ureiaHa) ? ` + ${pl.ureiaHa} kg/ha de ureia em cobertura` : ''}
+        {n(pl.calcarioTHa) ? ` · calcário ${fmt(n(pl.calcarioTHa), 2)} t/ha` : ''}.
+      </span>
+      {!props.temLinha(pl.formula) &&
+        (noEstoque ? (
+          <button type="button" className="btn" onClick={() => props.onUsar({ produto: pl.formula, dose: pl.doseHa, unidade: 'kg/ha', area: '' })}>
+            Usar no plantio
+          </button>
+        ) : (
+          <small>Sem {pl.formula} no estoque: registre a compra em Compra X Preço.</small>
+        ))}
+    </p>
   );
 }

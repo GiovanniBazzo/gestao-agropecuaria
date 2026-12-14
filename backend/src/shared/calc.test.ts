@@ -54,6 +54,7 @@ import {
 } from './calc.ts';
 import { normalizeRecord, validateRecord, referencesTo, conferirEstoqueCompra } from './validate.ts';
 import type { Rec } from './sections.ts';
+import * as solo from './solo/fertilidade.ts';
 
 describe('safras', () => {
   it('aceita anos consecutivos', () => {
@@ -659,5 +660,70 @@ describe('milho para silagem e estoque de alimentos', () => {
     expect(validateRecord('alimentacao', { data: '2026-03-05', lote: 'Recria', produto: 'Silagem de milho', kg: '400000' }, db).kg).toMatch(/Maior que o estoque/);
     expect(validateRecord('alimentacao', { data: '2026-03-05', produto: 'Silagem de milho', kg: '1' }, db).lote).toBeTruthy();
     expect(normalizeRecord('alimentacao', { lote: 'Recria', produto: 'SILAGEM DE MILHO', kg: '1' }, db)).toMatchObject({ produto: 'Silagem de milho', preco: '0.1' });
+  });
+});
+
+describe('fertilidade do solo (Manual RS/SC 2016)', () => {
+  const a: Rec = { argila: '45', mo: '3.2', phAgua: '5.1', smp: '5.6', al: '0.6', p: '7.5', k: '85', ca: '4.2', mg: '1.6', s: '8', cu: '0.6', zn: '0.4', b: '0.15', mn: '6' };
+  it('classes do manual e cálculos', () => {
+    const c = solo.calcular(a);
+    expect(c.classeArgila).toBe(2);
+    expect(c.hal).toBeCloseTo(Math.exp(10.665 - 1.1483 * 5.6) / 10, 6);
+    expect(c.sb).toBeCloseTo(4.2 + 1.6 + 85 / 391);
+    expect(c.ctcEfetiva).toBeCloseTo(c.sb! + 0.6);
+    expect(c.m).toBeCloseTo((0.6 / c.ctcEfetiva!) * 100);
+    const it = solo.interpretar(a);
+    expect(it.argila.rotulo).toBe('Classe 2');
+    expect(it.p.classe).toBe('Baixo'); // classe 2: 4,1–8,0
+    expect(it.p.ref).toEqual({ tabela: '6.4', pagina: 94 });
+    expect(it.mo.classe).toBe('Médio');
+    expect(it.ca.classe).toBe('Alto');
+    expect(it.mg.classe).toBe('Alto');
+    expect(it.s.classe).toBe('Alto');
+    expect(it.zn.classe).toBe('Médio');
+    expect(it.b.classe).toBeNull(); // 0,15: intervalo não classificado na Tabela 6.12
+    expect(it.fe.classe).toBeNull();
+    expect(it.phAgua.classe).toBeNull(); // 2016 não classifica pH
+    expect(solo.interpretar({ p: '10' }).p.classe).toBeNull(); // sem argila, sem cor
+    expect(solo.interpretar({ ...a, argila: '65', p: '18.1' }).p.classe).toBe('Muito alto');
+  });
+  it('K pela CTC pH 7', () => {
+    const it = solo.interpretar({ ...a, hal: '6' }); // CTC ≈ 12,0 → média → K 85 = Médio (61–90)
+    expect(it.ctcPh7.rotulo).toBe('Média');
+    expect(it.k.classe).toBe('Médio');
+  });
+  it('calagem: convencional, PRNT e plantio direto consolidado', () => {
+    const conv = solo.calagem({ ...a, sistema: 'Convencional', prnt: '80' });
+    expect(conv.doseT100).toBe(5.4); // SMP 5,6 → pH 6,0
+    expect(conv.doseT).toBeCloseTo(6.75);
+    const pd = solo.calagem({ ...a, sistema: 'Plantio direto consolidado', profundidade: '0–10 cm' }, null);
+    expect(pd.doseT100).toBeCloseTo(5.4 / 4);
+    expect(pd.modo).toMatch(/Superficial/);
+    const restr = solo.calagem({ ...a, sistema: 'Plantio direto consolidado' }, { phAgua: '5.0', smp: '5.2', al: '2', ca: '1', mg: '0.4', k: '40' });
+    expect(restr.doseT100).toBe(6.8); // média SMP 5,4 → 6,8
+    const ok = solo.calagem({ ...a, phAgua: '5.8' });
+    expect(ok.indicada).toBe(false);
+    expect(solo.doseSmp(4.2).t).toBe(21);
+  });
+  it('adubação por cultura e expectativa', () => {
+    const r = solo.adubacao({ ...a, hal: '6', culturaRec: 'Soja', expectativa: '4', cultivo: '1º cultivo' })!;
+    expect(r.classeP).toBe('Baixo');
+    expect(r.p).toBe(95 + 15);
+    expect(r.k).toBe(105 + 25); // K médio
+    expect(r.n).toBeNull();
+    const m = solo.adubacao({ ...a, hal: '6', culturaRec: 'Milho', expectativa: '8', anterior: 'Leguminosa' })!;
+    expect(m.n).toBe(50 + 2 * 15);
+    expect(m.p).toBe(140 + 30);
+    const sil = solo.adubacao({ ...a, hal: '6', culturaRec: 'Milho para silagem', expectativa: '14', anterior: 'Gramínea' })!;
+    expect(sil.n).toBe(150 + 30); // MO 3,2 → 140–150, máx.; +15/t acima de 12
+  });
+  it('formulações: dose pelo P e complemento com KCl e ureia', () => {
+    const pl = solo.planejarFormulacao({ n: 80, p: 100, k: 80 }, { nome: '05-20-20', n: 5, p: 20, k: 20, precoKg: 3 }, 4, 3.5);
+    expect(pl.doseHa).toBe(500);
+    expect(pl.forneceK).toBe(100);
+    expect(pl.complementoK).toBe(0);
+    expect(pl.complementoN).toBeCloseTo((80 - 25) / 0.45);
+    expect(pl.custoHa).toBeCloseTo(500 * 3 + ((80 - 25) / 0.45) * 3.5);
+    expect(solo.lerFormula('02-20-20')).toEqual({ n: 2, p: 20, k: 20 });
   });
 });

@@ -14,7 +14,10 @@ export interface Secao {
   colunas: Coluna[];
   linhas: Celula[][];
   vazio?: string;
+  /** Nível de cor por célula: 1 vermelho, 2 laranja, 3 amarelo, 4 verde-claro, 5 verde-escuro. */
+  cores?: (number | null | undefined)[][];
 }
+export const CORES_NIVEL: Record<number, [string, string]> = { 1: ['#E74C3C', '#FFFFFF'], 2: ['#F39C12', '#1B1B1B'], 3: ['#F7DC6F', '#1B1B1B'], 4: ['#A9DFBF', '#1B1B1B'], 5: ['#1E8449', '#FFFFFF'] };
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const letra = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : letra(Math.floor(i / 26) - 1) + String.fromCharCode(65 + (i % 26)));
@@ -23,6 +26,11 @@ const serial = (iso: string) => (Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1
 
 function planilha(sec: Secao) {
   const estilo: Record<TipoColuna, number> = { texto: 0, numero: 2, dinheiro: 3, data: 4 };
+  // células coloridas: estilos 5–9 (texto) e 10–14 (número) com o preenchimento do nível
+  const comCor = (s0: number, k: number, i: number) => {
+    const nv = sec.cores?.[k]?.[i];
+    return nv ? (s0 === 2 ? 9 + nv : 4 + nv) : s0;
+  };
   const linhas = [
     `<row r="1">${sec.colunas.map((c, i) => `<c r="${letra(i)}1" t="inlineStr" s="1"><is><t>${esc(c.titulo)}</t></is></c>`).join('')}</row>`,
     ...sec.linhas.map((l, k) => {
@@ -33,8 +41,8 @@ function planilha(sec: Secao) {
           const tipo = sec.colunas[i]?.tipo ?? 'texto';
           if (v === null || v === undefined || v === '') return '';
           if (tipo === 'data' && typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) return `<c r="${ref}" s="4"><v>${serial(v)}</v></c>`;
-          if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${ref}" s="${estilo[tipo]}"><v>${v}</v></c>`;
-          return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${esc(String(v))}</t></is></c>`;
+          if (typeof v === 'number' && Number.isFinite(v)) return `<c r="${ref}" s="${comCor(estilo[tipo] === 2 ? 2 : estilo[tipo], k, i)}"><v>${v}</v></c>`;
+          return `<c r="${ref}" t="inlineStr" s="${comCor(0, k, i)}"><is><t xml:space="preserve">${esc(String(v))}</t></is></c>`;
         })
         .join('')}</row>`;
     }),
@@ -71,7 +79,7 @@ export function gerarXlsx(secoes: Secao[]): Blob {
     ),
     // estilos: 0 padrão, 1 cabeçalho em negrito, 2 número, 3 moeda, 4 data
     'xl/styles.xml': strToU8(
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="5"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="4" applyNumberFormat="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/></cellXfs></styleSheet>`,
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${[1, 2, 3, 4, 5].map((nv) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${CORES_NIVEL[nv][0].slice(1)}"/></patternFill></fill>`).join('')}</fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="15"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="4" applyNumberFormat="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/>${[1, 2, 3, 4, 5].map((nv) => `<xf fillId="${nv + 1}" applyFill="1"/>`).join('')}${[1, 2, 3, 4, 5].map((nv) => `<xf numFmtId="4" fillId="${nv + 1}" applyFill="1" applyNumberFormat="1"/>`).join('')}</cellXfs></styleSheet>`,
     ),
   };
   secoes.forEach((s, i) => (arquivos[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(planilha(s))));
@@ -106,7 +114,7 @@ export function imprimirRelatorio(titulo: string, subtitulo: string, secoes: Sec
       (s) => `<section><h2>${esc(s.titulo)}</h2>${
         s.linhas.length
           ? `<table><thead><tr>${s.colunas.map((c) => `<th class="${c.tipo && c.tipo !== 'texto' && c.tipo !== 'data' ? 'n' : ''}">${esc(c.titulo)}</th>`).join('')}</tr></thead><tbody>${s.linhas
-              .map((l) => `<tr>${s.colunas.map((c, i) => `<td class="${c.tipo && c.tipo !== 'texto' && c.tipo !== 'data' ? 'n' : ''}">${esc(String(formatar(l[i], c)))}</td>`).join('')}</tr>`)
+              .map((l, k) => `<tr>${s.colunas.map((c, i) => { const nv = s.cores?.[k]?.[i]; const cor = nv ? ` style="background:${CORES_NIVEL[nv][0]};color:${CORES_NIVEL[nv][1]};-webkit-print-color-adjust:exact;print-color-adjust:exact"` : ''; return `<td class="${c.tipo && c.tipo !== 'texto' && c.tipo !== 'data' ? 'n' : ''}"${cor}>${esc(String(formatar(l[i], c)))}</td>`; }).join('')}</tr>`)
               .join('')}</tbody></table>`
           : `<p class="vazio">${esc(s.vazio ?? 'Sem registros.')}</p>`
       }</section>`,
