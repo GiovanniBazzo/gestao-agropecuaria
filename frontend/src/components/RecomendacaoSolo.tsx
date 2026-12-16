@@ -117,6 +117,7 @@ export function RecomendacaoSolo({ r, camadas }: { r: Rec; camadas?: Rec[] }) {
                   <th className="c">Manutenção</th>
                   <th className="c">Reposição</th>
                   <th className="c">Total (kg/ha)</th>
+                  <th>Referência</th>
                 </tr>
               </thead>
               <tbody>
@@ -133,6 +134,10 @@ export function RecomendacaoSolo({ r, camadas }: { r: Rec; camadas?: Rec[] }) {
                         {d.ate ? 'até ' : ''}
                         {fmt(d.total, 0)}
                       </strong>
+                    </td>
+                    <td className="small">
+                      {refTexto(d.ref)}
+                      {d.explicacao && <div className="muted">{d.explicacao}</div>}
                     </td>
                   </tr>
                 ))}

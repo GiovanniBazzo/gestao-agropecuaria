@@ -880,14 +880,18 @@ describe('adubação: correção, manutenção, reposição e cultura anterior',
     const seg = solo.adubacao({ ...a, estrategia: 'Correção total', cultivo: '2º cultivo' })!;
     expect(seg.detalheP).toMatchObject({ tipo: 'Manutenção', total: 60 });
   });
-  it('muito alto: não aplicar no 1º cultivo, ou reposição pela Tabela 6.1.3', () => {
+  it('muito alto: reposição automática pela Tabela 6.1.3, ou não aplicar', () => {
     const ma = { ...a, p: '40', k: '300' };
-    const r = solo.adubacao(ma)!;
+    const r = solo.adubacao({ ...ma, muitoAlto: 'Não aplicar' })!;
     expect([r.p, r.k]).toEqual([0, 0]); // a expectativa não soma em teor muito alto
-    const rep = solo.adubacao({ ...ma, muitoAlto: 'Reposição (Tabela 6.1.3)' })!;
+    const rep = solo.adubacao(ma)!;
     expect(rep.detalheP).toMatchObject({ tipo: 'Reposição', total: 14 * 4 });
     expect(rep.detalheK).toMatchObject({ total: 20 * 4 });
     expect(rep.refs.some((x) => x.tabela === '6.1.3')).toBe(true);
+    expect(rep.detalheP.ref?.tabela).toBe('6.1.3');
+    const alto = solo.adubacao({ ...a, p: '15', k: '200' })!;
+    expect(alto.detalheP).toMatchObject({ tipo: 'Manutenção', total: 60 });
+    expect(alto.detalheP.ref?.tabela).toBe('6.1.2');
   });
   it('correção total evitada em solo arenoso ou de CTC baixa', () => {
     const r = solo.adubacao({ ...a, argila: '15', estrategia: 'Correção total' })!;

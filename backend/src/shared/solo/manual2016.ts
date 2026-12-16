@@ -217,3 +217,16 @@ export const EXPORTACAO = {
 export const GRAOS: CulturaManual[] = ['Soja', 'Milho', 'Trigo', 'Feijão', 'Aveia branca', 'Aveia preta'];
 /** Estratégias de correção de P e K — Tabela 6.1.4, p. 108, e texto p. 104–110. */
 export const ESTRATEGIA = { ref: { tabela: '6.1.4', pagina: 108 } };
+
+/** Adubação de manutenção dos grãos (kg/ha de P₂O₅ e K₂O) na expectativa de referência — Tabela 6.1.2, p. 106. */
+export const MANUTENCAO = {
+  ref: { tabela: '6.1.2', pagina: 106 },
+  porCultura: {
+    Soja: { p: 45, k: 75, referencia: 3, incP: 15, incK: 25 },
+    Milho: { p: 90, k: 60, referencia: 6, incP: 15, incK: 10 },
+    Trigo: { p: 45, k: 30, referencia: 3, incP: 15, incK: 10 },
+    Feijão: { p: 30, k: 40, referencia: 2, incP: 15, incK: 20 },
+    'Aveia branca': { p: 45, k: 30, referencia: 3, incP: 15, incK: 10 },
+    'Aveia preta': { p: 45, k: 30, referencia: 3, incP: 15, incK: 10 },
+  } as Partial<Record<CulturaManual, { p: number; k: number; referencia: number; incP: number; incK: number }>>,
+};

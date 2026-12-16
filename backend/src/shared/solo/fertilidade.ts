@@ -16,6 +16,7 @@ import {
   CULTURAS_MANUAL,
   CORRECAO_TOTAL,
   EXPORTACAO,
+  MANUTENCAO,
   GRAOS,
   ESTRATEGIA,
   type Classe,
@@ -275,6 +276,8 @@ export interface NutrienteRecomendado {
   total: number;
   ate: boolean; // valor máximo ("até"), muito alto no 2º cultivo
   explicacao: string;
+  /** Tabela do manual usada para este nutriente. */
+  ref: Ref | null;
 }
 
 /**
@@ -285,6 +288,7 @@ export interface NutrienteRecomendado {
  * A manutenção cresce com a expectativa acima da referência; a correção não.
  */
 function nutriente(
+  cultura: CulturaManual,
   nome: 'P₂O₅' | 'K₂O',
   classe: Classe | null,
   t: (typeof CULTURAS_MANUAL)[CulturaManual],
@@ -295,20 +299,23 @@ function nutriente(
   total: boolean,
   reposicao: { kgT: number; exp: number } | null,
 ): NutrienteRecomendado {
-  const vazio: NutrienteRecomendado = { nutriente: nome, classe, tipo: null, correcao: 0, manutencao: 0, reposicao: 0, total: 0, ate: false, explicacao: '' };
+  const vazio: NutrienteRecomendado = { nutriente: nome, classe, tipo: null, correcao: 0, manutencao: 0, reposicao: 0, total: 0, ate: false, explicacao: '', ref: null };
   if (!classe) return vazio;
-  const manut = tab.primeiro[IDX.Alto] + extra * incremento; // manutenção = valor da classe Alto (Tabela 6.1.2)
+  // manutenção: Tabela 6.1.2 nos grãos (igual à classe Alto da tabela da cultura); nas demais culturas, a classe Alto
+  const m612 = MANUTENCAO.porCultura[cultura];
+  const manut = m612 ? (nome === 'P₂O₅' ? m612.p : m612.k) + extra * incremento : tab.primeiro[IDX.Alto] + extra * incremento;
+  const refManut: Ref = m612 ? MANUTENCAO.ref : t.ref;
   if (classe === 'Muito alto') {
     if (reposicao) {
       const rep = reposicao.kgT * reposicao.exp;
-      return { ...vazio, tipo: 'Reposição', reposicao: rep, total: rep, explicacao: `Reposição do exportado: ${reposicao.kgT} kg/t × ${reposicao.exp} t (Tabela 6.1.3, p. 107).` };
+      return { ...vazio, tipo: 'Reposição', reposicao: rep, total: rep, ref: EXPORTACAO.ref, explicacao: `Teor muito alto: repõe o que os grãos exportam, ${reposicao.kgT} kg/t × ${reposicao.exp} t.` };
     }
     const v = segundo ? tab.segundo[IDX['Muito alto']] + extra * incremento : 0;
     return segundo
-      ? { ...vazio, tipo: 'Manutenção', manutencao: v, total: v, ate: true, explicacao: 'Muito alto no 2º cultivo: até a dose de manutenção.' }
-      : { ...vazio, tipo: 'Não aplicar', explicacao: 'Muito alto: não aplicar no 1º cultivo (ou 20–30 kg/ha na semeadura, p. 109–110).' };
+      ? { ...vazio, tipo: 'Manutenção', manutencao: v, total: v, ate: true, ref: t.ref, explicacao: 'Muito alto no 2º cultivo: até a dose de manutenção.' }
+      : { ...vazio, tipo: 'Não aplicar', ref: ESTRATEGIA.ref, explicacao: 'Muito alto: não aplicar no 1º cultivo (ou 20–30 kg/ha na semeadura, p. 109–110).' };
   }
-  if (classe === 'Alto') return { ...vazio, tipo: 'Manutenção', manutencao: manut, total: manut, explicacao: 'Teor alto: só manutenção.' };
+  if (classe === 'Alto') return { ...vazio, tipo: 'Manutenção', manutencao: manut, total: manut, ref: refManut, explicacao: 'Teor alto: só manutenção (repõe o que a cultura retira).' };
   if (total) {
     const corr = segundo ? 0 : (classe === 'Médio' ? (nome === 'P₂O₅' ? CORRECAO_TOTAL.p.Médio : CORRECAO_TOTAL.k.Médio) : nome === 'P₂O₅' ? CORRECAO_TOTAL.p[classe] : CORRECAO_TOTAL.k[classe]);
     return {
@@ -317,6 +324,7 @@ function nutriente(
       correcao: corr,
       manutencao: manut,
       total: corr + manut,
+      ref: segundo ? refManut : CORRECAO_TOTAL.ref,
       explicacao: segundo ? 'Correção total feita no 1º cultivo: agora só manutenção.' : `Correção total de ${corr} kg/ha (Tabela 6.1.1, p. 105) + manutenção de ${Math.round(manut)} kg/ha.`,
     };
   }
@@ -328,6 +336,7 @@ function nutriente(
     correcao: corr,
     manutencao: manut,
     total: v,
+    ref: t.ref,
     explicacao: corr > 0 ? `Correção gradual (${segundo ? '1/3' : classe === 'Médio' ? 'total' : '2/3'} da correção) + manutenção, Tabela ${t.ref.tabela}.` : 'Manutenção.',
   };
 }
@@ -358,11 +367,13 @@ export function adubacao(r: Rec): RecomendacaoAdubacao | null {
     notas.push('Argila < 20% ou CTC < 7,5: correção total não recomendada (p. 104); usada a correção gradual.');
   }
   const exportacao = EXPORTACAO.porCultura[cultura];
-  const repo = r.muitoAlto === 'Reposição (Tabela 6.1.3)' && exportacao ? exportacao : null;
-  if (r.muitoAlto === 'Reposição (Tabela 6.1.3)' && !exportacao) notas.push('Reposição pela Tabela 6.1.3 não se aplica a esta cultura.');
-  const np = nutriente('P₂O₅', cp, t, t.p, t.incremento.p, extra, segundo, total, repo ? { kgT: repo.p, exp } : null);
-  const nk = nutriente('K₂O', ck, t, t.k, t.incremento.k, extra, segundo, total, repo ? { kgT: repo.k, exp } : null);
+  // muito alto: reposição automática pela Tabela 6.1.3 (só grãos), a menos que o produtor escolha não aplicar
+  const repo = r.muitoAlto !== 'Não aplicar' && exportacao ? exportacao : null;
+  if ((cp === 'Muito alto' || ck === 'Muito alto') && !exportacao) notas.push('Teor muito alto: a Tabela 6.1.3 (reposição) não se aplica a esta cultura; usada a tabela da cultura.');
+  const np = nutriente(cultura, 'P₂O₅', cp, t, t.p, t.incremento.p, extra, segundo, total, repo ? { kgT: repo.p, exp } : null);
+  const nk = nutriente(cultura, 'K₂O', ck, t, t.k, t.incremento.k, extra, segundo, total, repo ? { kgT: repo.k, exp } : null);
   if (total) refs.push(CORRECAO_TOTAL.ref);
+  if (MANUTENCAO.porCultura[cultura] && [np, nk].some((x) => x.manutencao > 0)) refs.push(MANUTENCAO.ref);
   if (repo && (cp === 'Muito alto' || ck === 'Muito alto')) refs.push(EXPORTACAO.ref);
   refs.push(ESTRATEGIA.ref);
   if (!cp) notas.push('Fósforo sem interpretação: informe P e argila.');
