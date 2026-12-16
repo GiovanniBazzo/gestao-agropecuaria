@@ -40,7 +40,8 @@ const t4 = await add('areas', { nome: 'Potreiro do Açude', posse: 'Própria', u
 
 const trator = await add('maquinas', { nome: 'Trator JD 6110', tipo: 'Trator', modelo: 'John Deere 6110J', ano: '2019', horimetro: '5320' });
 const colhe = await add('maquinas', { nome: 'Colheitadeira S550', tipo: 'Colheitadeira', modelo: 'John Deere S550', ano: '2016', horimetro: '3100' });
-await add('maquinas', { nome: 'Pulverizador 3000', tipo: 'Pulverizador', modelo: 'Jacto Uniport 3030', ano: '2020' });
+const pulv = await add('maquinas', { nome: 'Pulverizador 3000', tipo: 'Pulverizador autopropelido', modelo: 'Jacto Uniport 3030', ano: '2020' });
+const plantadeira = await add('maquinas', { nome: 'Plantadeira 13 linhas', tipo: 'Plantadeira', modelo: 'Stara Absoluta', ano: '2018' });
 
 const proxima = (dias) => { const d = new Date(); d.setDate(d.getDate() + dias); return d.toISOString().slice(0, 10); };
 const compra = (data, safra, categoria, fornecedor, itens, cultura = '') =>
@@ -68,10 +69,11 @@ for (const [safra, ano, sc] of [['2024/25', 2024, 58], ['2025/26', 2025, 66]]) {
       cultivares: JSON.stringify([{ cultivar: milho ? 'P3016' : 'NS 5445', sementesMetro: milho ? '3.2' : '13', pms: milho ? '330' : '175' }]),
       tratamentos: milho ? '' : JSON.stringify([{ produto: 'Standak Top', precoKg: '0.95' }]),
       fertilizantes: JSON.stringify([{ produto: milho ? '08-20-20' : '02-20-20', dose: milho ? '8' : '6', unidade: 'sc/ha' }]),
+      maquinasOp: JSON.stringify([{ maquina: trator.id, implemento: plantadeira.id, litros: String(Math.round(Number(area) * 4.5)) }]),
     });
     if (!pl.id) throw new Error('plantio: ' + JSON.stringify(pl));
     await add('aplicacoes', { data: `${ano}-09-25`, safra, talhao: t.id, tipo: 'Dessecação', produto: 'Glifosato 480', cultura: cult, abrangencia: 'Área total', doseNum: '3', unidade: 'L', calda: '100', tanque: '3000', maquina: trator.id, operador: 'Joel' });
-    await add('aplicacoes', { data: `${ano}-12-10`, safra, talhao: t.id, tipo: 'Primeiro tratamento', produto: 'Fox Xpro', cultura: cult, abrangencia: 'Área total', doseNum: '0.5', unidade: 'L', calda: '120', tanque: '3000', maquina: trator.id, operador: 'Joel', ...(ano === 2025 ? { proximaData: proxima(milho ? -2 : t === t1 ? 0 : 6) } : { semProxima: 'Sem próxima aplicação prevista' }) });
+    await add('aplicacoes', { data: `${ano}-12-10`, safra, talhao: t.id, tipo: 'Primeiro tratamento', produto: 'Fox Xpro', cultura: cult, abrangencia: 'Área total', doseNum: '0.5', unidade: 'L', calda: '120', tanque: '3000', operador: 'Joel', maquinasOp: JSON.stringify([{ maquina: pulv.id, litros: String(Math.round(Number(area) * 0.8)) }]), ...(ano === 2025 ? { proximaData: proxima(milho ? -2 : t === t1 ? 0 : 6) } : { semProxima: 'Sem próxima aplicação prevista' }) });
     const total = (Number(area) * (milho ? sc * 2.6 : sc)) * 60;
     for (let i = 0; i < 3; i++) {
       const kg = Math.round(total / 3);

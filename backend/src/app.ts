@@ -216,6 +216,23 @@ app.get(
       });
       lista = await store.records(farm.id);
     }
+    // aplicações: custo de cada produto pelo custo atual do estoque (aquisição líquida de descontos)
+    {
+      const db: Db = Object.fromEntries(SECTION_KEYS.map((k) => [k, []]));
+      for (const r of lista) if (SECTIONS[r.section]) db[r.section].push({ ...r.data, id: r.id });
+      const mudou: { r: StoredRecord; data: Rec }[] = [];
+      for (const r of lista.filter((x) => x.section === 'aplicacoes')) {
+        const novo = normalizeRecord('aplicacoes', { ...r.data, id: r.id }, db);
+        delete novo.id;
+        if (novo.custo !== r.data.custo || novo.produtos !== r.data.produtos) mudou.push({ r, data: { ...r.data, produtos: novo.produtos ?? '', custo: novo.custo ?? '', custoHa: novo.custoHa ?? '', produto: novo.produto ?? r.data.produto } });
+      }
+      if (mudou.length) {
+        await store.transaction(async () => {
+          for (const m of mudou) await store.updateRecord(farm.id, m.r.id, Object.fromEntries(Object.entries(m.data).filter(([, v]) => v !== '')) as Rec, m.r.version);
+        });
+        lista = await store.records(farm.id);
+      }
+    }
     const out: Record<string, Rec[]> = Object.fromEntries(SECTION_KEYS.map((k) => [k, []]));
     for (const r of lista) if (SECTIONS[r.section]) out[r.section].push(toClient(r));
     res.json(out);

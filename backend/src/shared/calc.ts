@@ -788,12 +788,13 @@ export interface ProdutoAplicacao {
   precoFonte: string; // 'compra' quando veio de Compra X Preço
   quantidade: string; // total na área
   custo: string;
-  reentrada: string; // horas (intervalo de reentrada do produto)
+  reentrada: string; // horas (registros antigos)
+  qtdTanque: string; // quantidade colocada em cada tanque (modo por tanque)
   carencia: string; // dias (intervalo de segurança)
 }
 /** Produtos de uma aplicação. Registros antigos (um produto) viram uma lista de um item. */
 export function produtosAplicacao(r: Rec): ProdutoAplicacao[] {
-  const vazio = { tipoAplicacao: '', classe: '', produto: '', dose: '', unidade: '', preco: '', precoFonte: '', quantidade: '', custo: '', reentrada: '', carencia: '' };
+  const vazio = { tipoAplicacao: '', classe: '', produto: '', dose: '', unidade: '', preco: '', precoFonte: '', quantidade: '', custo: '', reentrada: '', carencia: '', qtdTanque: '' };
   if (has(r.produtos)) return listaJSON(r.produtos).map((x) => ({ ...vazio, ...x }));
   if (!has(r.produto) && !has(r.doseNum) && !has(r.sacasCob)) return [];
   const dose = !has(r.doseNum) && has(r.sacasCob) ? String(n(r.sacasCob) * (n(r.pesoCob) || 50)) : (r.doseNum ?? '');
@@ -960,6 +961,14 @@ export function automaticCosts(db: Db): Rec[] {
       });
     });
   }
+  // combustível das máquinas usadas em plantios, aplicações e colheitas
+  for (const sec of SECOES_OPERACAO)
+    for (const r of db[sec] ?? []) {
+      if (!r.safra || !r.talhao || !has(r.cultura)) continue;
+      const d = dieselOperacao(db, r);
+      if (!(d.custo > 0) || !(d.area > 0)) continue;
+      out.push({ id: `auto-diesel-${sec}-${r.id}`, auto: '1', data: r.data, safra: r.safra, talhao: r.talhao, cultura: r.cultura, fase: sec === 'colheitas' ? 'Colheita' : sec === 'plantios' ? 'Plantio' : 'Vegetativo', categoria: 'Combustível', produto: `Diesel — ${sec === 'plantios' ? 'plantio' : sec === 'colheitas' ? 'colheita' : 'aplicação'}`, unidade: 'L', dose: String(d.litros / d.area), area: String(d.area), preco: String(d.custo / d.litros) });
+    }
   const key = (r: Rec) =>
     [r.data, r.safra, r.talhao, r.cultura?.toLowerCase(), r.categoria, r.produto?.toLowerCase()].join('|');
   const manual = new Set((db.custos ?? []).map(key));
@@ -1224,6 +1233,65 @@ export function estoqueAlimentos(db: Db, ignorar?: string): SaldoAlimento[] {
   return [...m.values()].map(({ valor, ...e }) => ({ ...e, saldo: e.entrada - e.consumo - e.perdas, custoKg: e.entrada ? valor / e.entrada : 0 })).sort((a, b) => a.produto.localeCompare(b.produto, 'pt-BR'));
 }
 
+
+// ---------------- Máquinas e diesel nas operações ----------------
+export interface MaquinaOp {
+  maquina: string; // id (trator, colheitadeira, autopropelido…)
+  implemento: string; // id (plantadeira, pulverizador de arrasto/três pontos…)
+  litros: string; // diesel consumido pela máquina motorizada
+  tipoDiesel: string; // S10 / S500
+}
+export const maquinasDaOperacao = (r: Rec): MaquinaOp[] => listaJSON(r.maquinasOp).map((x) => ({ maquina: x.maquina ?? '', implemento: x.implemento ?? '', litros: x.litros ?? '', tipoDiesel: x.tipoDiesel || 'S10' }));
+/** Preço médio do diesel (R$/L) nas compras: mesma safra e tipo quando houver, senão todas. */
+export function precoDiesel(db: Db, safra?: string, tipo?: string): number {
+  const compras = db.diesel ?? [];
+  for (const f of [(r: Rec) => r.safra === safra && r.tipo === tipo, (r: Rec) => r.safra === safra, (r: Rec) => r.tipo === tipo, () => true]) {
+    const xs = compras.filter(f);
+    const l = sum(xs, 'litros');
+    if (l > 0) return xs.reduce((a, r) => a + n(r.litros) * n(r.preco), 0) / l;
+  }
+  return 0;
+}
+/** Área da operação: a informada no registro ou a do talhão. */
+const areaOperacao = (db: Db, r: Rec) => n(r.area) || n((db.areas ?? []).find((a) => a.id === r.talhao)?.area);
+export function dieselOperacao(db: Db, r: Rec) {
+  const linhas = maquinasDaOperacao(r);
+  const litros = linhas.reduce((a, m) => a + n(m.litros), 0);
+  const custo = linhas.reduce((a, m) => a + n(m.litros) * precoDiesel(db, r.safra, m.tipoDiesel), 0);
+  const area = areaOperacao(db, r);
+  return { litros, custo, litrosHa: area ? litros / area : 0, custoHa: area ? custo / area : 0, area };
+}
+export const SECOES_OPERACAO = ['plantios', 'aplicacoes', 'colheitas'] as const;
+/** Uso de cada máquina nas operações (histórico e consumo). */
+export function usosDeMaquinas(db: Db) {
+  const out: { maquina: string; implemento: string; data: string; secao: string; operacao: string; talhao: string; litros: number; id: string }[] = [];
+  for (const sec of SECOES_OPERACAO)
+    for (const r of db[sec] ?? [])
+      for (const m of maquinasDaOperacao(r))
+        out.push({ maquina: m.maquina, implemento: m.implemento, data: r.data, secao: sec, operacao: sec === 'plantios' ? 'Plantio' : sec === 'colheitas' ? 'Colheita' : `Aplicação · ${r.tipo ?? ''}`, talhao: r.talhao, litros: n(m.litros), id: r.id ?? '' });
+  return out.sort((a, b) => b.data.localeCompare(a.data));
+}
+
+// ---------------- Aplicação por tanque ----------------
+/** Plano de tanques: hectares por tanque, tanques cheios e o último tanque (parcial). */
+export function planoTanques(r: Rec) {
+  const calda = n(r.calda);
+  const tanque = n(r.tanque);
+  const area = n(r.area);
+  if (!(calda > 0) || !(tanque > 0)) return null;
+  const haPorTanque = tanque / calda;
+  const cheios = area ? Math.floor(area / haPorTanque + 1e-9) : 0;
+  const resto = area ? area - cheios * haPorTanque : 0;
+  return {
+    haPorTanque,
+    tanques: area ? Math.ceil(area / haPorTanque - 1e-9) : 0,
+    cheios,
+    ultimoHa: resto > 1e-6 ? resto : 0,
+    ultimoCalda: resto > 1e-6 ? resto * calda : 0,
+    caldaTotal: area * calda,
+  };
+}
+
 // ---------------- Financeiro ----------------
 export function financeTotals(rows: Rec[]) {
   const real = rows.filter((r) => r.status === 'Realizado');
@@ -1242,11 +1310,12 @@ export function financeTotals(rows: Rec[]) {
 // ---------------- Diesel ----------------
 export function dieselSummary(db: Db) {
   const keys = new Set<string>();
-  for (const r of [...(db.diesel ?? []), ...(db.abastecimentos ?? [])]) keys.add(`${r.safra}|${r.tipo}`);
+  const ops = SECOES_OPERACAO.flatMap((sec) => (db[sec] ?? []).flatMap((r) => maquinasDaOperacao(r).filter((m) => n(m.litros) > 0).map((m) => ({ safra: r.safra, tipo: m.tipoDiesel, litros: m.litros }) as Rec)));
+  for (const r of [...(db.diesel ?? []), ...(db.abastecimentos ?? []), ...ops]) keys.add(`${r.safra}|${r.tipo}`);
   return [...keys].sort().map((k) => {
     const [safra, tipo] = k.split('|');
     const compras = (db.diesel ?? []).filter((r) => r.safra === safra && r.tipo === tipo);
-    const usos = (db.abastecimentos ?? []).filter((r) => r.safra === safra && r.tipo === tipo);
+    const usos = [...(db.abastecimentos ?? []), ...ops].filter((r) => r.safra === safra && r.tipo === tipo);
     const comprado = sum(compras, 'litros');
     const consumido = sum(usos, 'litros');
     const gasto = compras.reduce((s, r) => s + n(r.litros) * n(r.preco), 0);

@@ -6,6 +6,7 @@ import {
   estoqueInsumos,
   listaJSON,
   produtosAplicacao,
+  pulverizacao,
   textoSaldo,
   unidadeExtenso,
   qtdExtenso,
@@ -51,6 +52,7 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
   const tiposUsados = (db.aplicacoes ?? []).flatMap((a) => produtosAplicacao(a).map((p) => p.tipoAplicacao)).filter(Boolean);
   const tipos = [...new Set([...TIPOS_APLICACAO, ...tiposUsados])];
   const area = n(rec.area);
+  const porTanque = rec.modoDose === 'Quantidade por tanque' && pulverizacao(rec);
   const calc = listaJSON(rec.produtos);
   const mudar = (i: number, patch: Record<string, string>) =>
     salvar(
@@ -63,8 +65,12 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
             // unidade e classificação vêm do produto comprado
             if (est.unidade === 'kg' && !['kg', 'g'].includes(y.unidade)) y.unidade = 'kg';
             if (est.unidade === 'L' && !['L', 'mL'].includes(y.unidade)) y.unidade = 'L';
-            const c = est.classificacoes.map((k) => CLASSE_DA_COMPRA[low(k)]).find(Boolean);
-            if (c && !y.classe) y.classe = c;
+            const c = est.classificacoes.map((k) => CLASSE_DA_COMPRA[low(k)] ?? (/^ts/i.test(k) ? 'Outros' : '')).find(Boolean);
+            y.classe = c ?? '';
+            // tipo de aplicação pela categoria da compra
+            if (est.categoria === 'Fertilizantes') y.tipoAplicacao = est.unidade === 'kg' ? 'Fertilizantes sólidos' : 'Fertilizantes líquidos';
+            else if (est.categoria === 'Defensivos agrícolas' && !/biol/i.test(y.tipoAplicacao)) y.tipoAplicacao = 'Defensivos agrícolas';
+            else if (est.categoria === 'Inoculantes') y.tipoAplicacao = 'Produtos biológicos';
           }
         }
         if ('tipoAplicacao' in patch) y.unidade = /sólidos|corretivos/i.test(patch.tipoAplicacao) ? 'kg' : y.unidade || 'L';
@@ -87,10 +93,16 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
         const est = estoque.find((e) => low(e.produto) === low(p.produto));
         const unidades = est?.unidade === 'kg' ? ['kg', 'g'] : est?.unidade === 'L' ? ['L', 'mL'] : UNIDADES_DOSE_APLICACAO;
         const c = calc[i];
-        const qtd = n(p.dose) * area;
+        // no modo por tanque, a dose por hectare é a calculada (para conferir com a bula)
+        const dose = porTanque ? n(c?.dose) : n(p.dose);
+        const qtd = dose * area;
         return (
           <div className="linha-insumo" key={i}>
             <div className="linha-campos">
+              <label className="mini largo">
+                <span>Produto (nome comercial)</span>
+                <Combo aria-label={`Produto ${i + 1}`} value={p.produto ?? ''} onChange={(v) => mudar(i, { produto: v })} opcoes={opcoes.map((e) => ({ valor: e.produto, detalhe: `saldo ${textoSaldo(e, e.saldo)}` }))} />
+              </label>
               <label className="mini">
                 <span>Tipo de aplicação</span>
                 <Combo aria-label={`Tipo de aplicação do produto ${i + 1}`} value={p.tipoAplicacao ?? ''} onChange={(v) => mudar(i, { tipoAplicacao: v })} opcoes={tipos} />
@@ -106,14 +118,18 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
                   </select>
                 </label>
               )}
-              <label className="mini largo">
-                <span>Produto (nome comercial)</span>
-                <Combo aria-label={`Produto ${i + 1}`} value={p.produto ?? ''} onChange={(v) => mudar(i, { produto: v })} opcoes={opcoes.map((e) => ({ valor: e.produto, detalhe: `saldo ${textoSaldo(e, e.saldo)}` }))} />
-              </label>
-              <label className="mini">
-                <span>Dose por hectare</span>
-                <input aria-label={`Dose do produto ${i + 1}`} type="number" inputMode="decimal" min={0} step="any" value={p.dose ?? ''} onChange={(e) => mudar(i, { dose: e.target.value })} />
-              </label>
+
+              {porTanque ? (
+                <label className="mini">
+                  <span>Quantidade por tanque</span>
+                  <input aria-label={`Quantidade por tanque do produto ${i + 1}`} type="number" inputMode="decimal" min={0} step="any" value={p.qtdTanque ?? ''} onChange={(e) => mudar(i, { qtdTanque: e.target.value })} />
+                </label>
+              ) : (
+                <label className="mini">
+                  <span>Dose por hectare</span>
+                  <input aria-label={`Dose do produto ${i + 1}`} type="number" inputMode="decimal" min={0} step="any" value={p.dose ?? ''} onChange={(e) => mudar(i, { dose: e.target.value })} />
+                </label>
+              )}
               <label className="mini">
                 <span>Unidade</span>
                 <select aria-label={`Unidade do produto ${i + 1}`} value={p.unidade ?? ''} onChange={(e) => mudar(i, { unidade: e.target.value })}>
@@ -130,16 +146,19 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
                   <input aria-label={`Preço do produto ${i + 1}`} type="number" inputMode="decimal" min={0} step="any" value={p.preco ?? ''} onChange={(e) => mudar(i, { preco: e.target.value })} />
                 </label>
               )}
-              <label className="mini">
-                <span>Carência (dias)</span>
-                <input aria-label={`Carência do produto ${i + 1}`} type="number" min={0} step="any" value={p.carencia ?? ''} onChange={(e) => mudar(i, { carencia: e.target.value })} />
-              </label>
+              {!/s[óo]lido|corretiv/i.test(p.tipoAplicacao ?? '') && (
+                <label className="mini">
+                  <span>Carência (dias)</span>
+                  <input aria-label={`Carência do produto ${i + 1}`} type="number" min={0} step="any" value={p.carencia ?? ''} onChange={(e) => mudar(i, { carencia: e.target.value })} />
+                </label>
+              )}
               <button type="button" className="btn texto" disabled={lista.length === 1} onClick={() => salvar(lista.filter((_, j) => j !== i))}>
                 Remover
               </button>
             </div>
             {qtd > 0 && (
               <p className="item-resumo">
+                {porTanque && <>Dose calculada: <strong>{qtdExtenso(dose, p.unidade, 3)} por hectare</strong> (confira com a bula) · </>}
                 {qtdExtenso(qtd, p.unidade, 3)} no total
                 {c && n(c.preco) > 0 && (
                   <>

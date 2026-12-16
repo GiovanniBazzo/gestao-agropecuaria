@@ -1736,3 +1736,6 @@ tr.linha-detalhe > td { background: var(--nevoa); padding: 10px 12px; }
 ul.lista-ind { margin: 8px 0 0; padding-left: 18px; font-size: var(--t-sm); columns: 2 280px; }
 .cartao-ind p { margin: 0; }
 td.acoes { white-space: nowrap; }
+
+.plano-tanques { display: grid; gap: 6px; }
+.plano-tanques table { margin-top: 4px; }

@@ -1,6 +1,6 @@
 // Validação e normalização de registros — roda no navegador (feedback imediato)
 // e na API (fonte de verdade).
-import { SECTIONS, REF_TARGET, MICRONUTRIENTES, LEGADO_PLANTIO, UNIDADES_DOSE_FERTILIZANTE, TIPO_DA_CATEGORIA, unidadesDaCategoria, origemTravada, type Rec } from './sections.ts';
+import { SECTIONS, REF_TARGET, pulverizacao, MAQUINAS_MOTORIZADAS, MICRONUTRIENTES, LEGADO_PLANTIO, UNIDADES_DOSE_FERTILIZANTE, TIPO_DA_CATEGORIA, unidadesDaCategoria, origemTravada, type Rec } from './sections.ts';
 import {
   type Db,
   n,
@@ -196,6 +196,14 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     if (est) r.produto = est.produto;
     if (!has(r.preco) && est?.custoKg) r.preco = String(round(est.custoKg, 4));
   }
+  if ((section === 'plantios' || section === 'aplicacoes' || section === 'colheitas') && has(input.maquinasOp)) {
+    const ms = listaJSON(String(input.maquinasOp))
+      .map((m) => ({ maquina: String(m.maquina ?? ''), implemento: String(m.implemento ?? ''), litros: dec(m.litros), tipoDiesel: m.tipoDiesel || 'S10' }))
+      .filter((m) => m.maquina || m.implemento || m.litros)
+      .map((m) => Object.fromEntries(Object.entries(m).filter(([, x]) => x !== '')));
+    if (ms.length) r.maquinasOp = JSON.stringify(ms);
+    else delete r.maquinasOp;
+  }
   if (section === 'clima' && r.data && !r.safra) r.safra = safraDaData(r.data);
   if (section === 'ajustes') {
     const e = estoqueInsumos(db).find((x) => x.chave === r.insumo);
@@ -262,20 +270,26 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     // todos os produtos da entrada: preço de Compra X Preço (ou o informado), quantidade e custo de cada um
     const lista = produtosAplicacao({ ...r, sacasCob: input.sacasCob ?? '', pesoCob: input.pesoCob ?? '' })
       .map((p) => {
-        const dose = dec(p.dose);
+        // modo por tanque: a quantidade colocada no tanque vira dose por hectare (tanque ÷ calda = hectares por tanque)
+        const porTanque = r.modoDose === 'Quantidade por tanque' && n(r.calda) > 0 && n(r.tanque) > 0 && has(p.qtdTanque);
+        const dose = porTanque ? String(round(n(dec(p.qtdTanque)) / (n(r.tanque) / n(r.calda)), 6)) : dec(p.dose);
         const pc = precoInsumo(db, p.produto, p.unidade, r.safra);
         const preco = pc !== null ? String(round(pc, 4)) : dec(p.preco);
         const qtd = n(dose) * n(r.area);
         const item: Record<string, string> = {
           tipoAplicacao: String(p.tipoAplicacao ?? '').trim(), classe: /defensiv/i.test(p.tipoAplicacao) ? String(p.classe ?? '') : '', produto: String(p.produto ?? '').trim(),
           dose, unidade: String(p.unidade ?? ''), preco, precoFonte: pc !== null ? 'compra' : '', quantidade: qtd ? String(round(qtd, 3)) : '',
-          custo: qtd && n(preco) ? String(round(qtd * n(preco), 2)) : '', reentrada: dec(p.reentrada), carencia: dec(p.carencia),
+          custo: qtd && n(preco) ? String(round(qtd * n(preco), 2)) : '', reentrada: dec(p.reentrada), carencia: /s[óo]lido|corretiv/i.test(p.tipoAplicacao ?? '') ? '' : dec(p.carencia),
+          qtdTanque: porTanque ? dec(p.qtdTanque) : '',
         };
         return Object.fromEntries(Object.entries(item).filter(([, v]) => v !== ''));
       })
       .filter((p) => p.produto || p.dose);
     if (lista.length) r.produtos = JSON.stringify(lista);
     else delete r.produtos;
+    // aplicação só de sólidos (ureia, KCl, NPK, corretivo): sem calda, tanque e condições de pulverização
+    if (lista.length && !pulverizacao({ produtos: JSON.stringify(lista) })) for (const k of ['calda', 'tanque', 'temperatura', 'umidadeAr', 'vento', 'modoDose']) delete r[k];
+    else if (!r.modoDose) r.modoDose = 'Dose por hectare';
     for (const k of ['doseNum', 'unidade', 'preco', 'precoFonte', 'quantidadeTotal']) delete r[k];
     r.produto = lista.map((p) => p.produto).filter(Boolean).join(' + ');
     const c = lista.reduce((a, p) => a + n(p.custo), 0);
@@ -396,6 +410,24 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
   if (r.talhao && has(r.area) && section !== 'areas') {
     const t = (db.areas ?? []).find((a) => a.id === r.talhao);
     if (t && n(r.area) > n(t.area) + 1e-9) e.area = `Maior que a área do talhão (${t.area} ha).`;
+  }
+
+  // máquinas da operação: cadastradas, sem repetir, implemento puxado por uma máquina com motor
+  if (has(r.maquinasOp)) {
+    const ms = listaJSON(r.maquinasOp);
+    const maq = new Map((db.maquinas ?? []).map((m) => [m.id, m]));
+    const vistos = new Set<string>();
+    for (const m of ms) {
+      if (e.maquinasOp) break;
+      const a = maq.get(m.maquina);
+      if (!m.maquina) e.maquinasOp = 'Escolha a máquina de cada linha.';
+      else if (!a) e.maquinasOp = 'Máquina não encontrada no cadastro.';
+      else if (vistos.has(m.maquina)) e.maquinasOp = `${a.nome} aparece duas vezes: o diesel seria contado em dobro.`;
+      else if (!MAQUINAS_MOTORIZADAS.includes(a.tipo)) e.maquinasOp = `${a.nome} é um implemento: escolha o trator (ou a máquina com motor) e coloque-o como implemento.`;
+      else if (m.implemento && !maq.has(m.implemento)) e.maquinasOp = 'Implemento não encontrado no cadastro.';
+      else if (has(m.litros) && !(n(m.litros) >= 0)) e.maquinasOp = 'Informe os litros de diesel.';
+      vistos.add(m.maquina);
+    }
   }
 
   switch (section) {
@@ -533,6 +565,7 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       break;
     }
     case 'aplicacoes': {
+      if (r.modoDose === 'Quantidade por tanque' && pulverizacao(r) && (!(n(r.calda) > 0) || !(n(r.tanque) > 0))) e.calda = 'Para calcular por tanque, informe a calda por hectare e a calda preparada no tanque.';
       if (r.abrangencia === 'Área parcial' && !(n(r.area) > 0)) e.area = 'Informe quantos hectares foram aplicados.';
       const estoque = estoqueInsumos(db, r.id);
       const usado = new Map<string, number>(); // mesmo produto em duas linhas soma

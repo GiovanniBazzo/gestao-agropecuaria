@@ -55,6 +55,8 @@ import {
 import { normalizeRecord, validateRecord, referencesTo, conferirEstoqueCompra } from './validate.ts';
 import type { Rec } from './sections.ts';
 import * as solo from './solo/fertilidade.ts';
+import { planoTanques, dieselOperacao, dieselSummary as resumoDiesel } from './calc.ts';
+import { pulverizacao } from './sections.ts';
 import { situacaoVaca, producaoPorDia, quedasProducao, carenciasAtivas, resultadoLeite, criaDoParto } from './leite.ts';
 
 describe('safras', () => {
@@ -801,5 +803,39 @@ describe('Compra X Preço: nota, desconto, embalagens e inoculantes', () => {
     const f = JSON.parse(fert.itens)[0];
     expect(f.classificacao).toBeUndefined();
     expect(f.total).toBe('1400');
+  });
+});
+
+describe('aplicações por tanque, sólidos e diesel das operações', () => {
+  const db: Record<string, Rec[]> = {
+    areas: [{ id: 't', nome: 'T', area: '25' }],
+    maquinas: [{ id: 'tr', nome: 'Trator', tipo: 'Trator' }, { id: 'pv', nome: 'Pulv. arrasto', tipo: 'Pulverizador de arrasto' }],
+    diesel: [{ id: 'd', data: '2025-09-01', safra: '2025/26', tipo: 'S10', litros: '1000', preco: '6' }],
+  };
+  it('quantidade por tanque vira dose por hectare e plano de tanques', () => {
+    const r = normalizeRecord('aplicacoes', { data: '2025-11-01', safra: '2025/26', talhao: 't', cultura: 'Soja', tipo: 'V4', abrangencia: 'Área total', modoDose: 'Quantidade por tanque', calda: '100', tanque: '2000',
+      produtos: JSON.stringify([{ tipoAplicacao: 'Defensivos agrícolas', produto: 'X', qtdTanque: '10', unidade: 'L', preco: '50' }]) }, db);
+    const p = JSON.parse(r.produtos)[0];
+    expect(p.dose).toBe('0.5'); // 2000 L ÷ 100 L/ha = 20 ha por tanque; 10 L ÷ 20 ha
+    expect(p.quantidade).toBe('12.5');
+    expect(planoTanques(r)).toMatchObject({ haPorTanque: 20, tanques: 2, cheios: 1, ultimoHa: 5, ultimoCalda: 500 });
+  });
+  it('só sólidos: sem calda, tanque, clima e carência', () => {
+    const r = normalizeRecord('aplicacoes', { data: '2025-11-01', safra: '2025/26', talhao: 't', cultura: 'Milho', tipo: 'Adubação de cobertura', abrangencia: 'Área total', calda: '100', vento: '5',
+      produtos: JSON.stringify([{ tipoAplicacao: 'Fertilizantes sólidos', produto: 'Ureia', dose: '200', unidade: 'kg', preco: '3', carencia: '10' }]) }, db);
+    expect(r.calda).toBeUndefined();
+    expect(r.vento).toBeUndefined();
+    expect(JSON.parse(r.produtos)[0].carencia).toBeUndefined();
+    expect(pulverizacao(r)).toBe(false);
+  });
+  it('diesel da operação: custo por hectare, estoque e custo de produção sem duplicar', () => {
+    const op = { id: 'a1', data: '2025-11-01', safra: '2025/26', talhao: 't', cultura: 'Soja', tipo: 'V4', area: '25', maquinasOp: JSON.stringify([{ maquina: 'tr', implemento: 'pv', litros: '50' }]) };
+    const d = dieselOperacao(db, op);
+    expect(d).toMatchObject({ litros: 50, custo: 300, litrosHa: 2, custoHa: 12 });
+    const base = { ...db, aplicacoes: [op] };
+    expect(resumoDiesel(base)[0]).toMatchObject({ comprado: 1000, consumido: 50, saldo: 950 });
+    expect(automaticCosts(base).filter((c) => c.categoria === 'Combustível').map((c) => custoTotal(c))).toEqual([300]);
+    expect(validateRecord('aplicacoes', { ...op, maquinasOp: JSON.stringify([{ maquina: 'pv', litros: '5' }]) }, db).maquinasOp).toMatch(/implemento/);
+    expect(validateRecord('aplicacoes', { ...op, maquinasOp: JSON.stringify([{ maquina: 'tr' }, { maquina: 'tr' }]) }, db).maquinasOp).toMatch(/duas vezes/);
   });
 });

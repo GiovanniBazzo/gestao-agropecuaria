@@ -44,6 +44,7 @@ import {
   type Rec,
 } from '@agro/shared';
 import { ProdutosAplicacaoEditor } from './ProdutosAplicacao.tsx';
+import { MaquinasEditor, PlanoTanquesPainel } from './Operacoes.tsx';
 import { SoloTabelas } from './SoloTabelas.tsx';
 import { RecomendacaoSolo, formulacoesDoEstoque } from './RecomendacaoSolo.tsx';
 import { Combo, type OpcaoCombo } from './Combo.tsx';
@@ -280,6 +281,7 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
           <div key={i}>{campos}</div>
         );
       })}
+      {section === 'aplicacoes' && <PlanoTanquesPainel r={preview} />}
       {section === 'analisesSolo' && (
         <section className="form-etapa">
           <h3>Interpretação (Manual RS/SC 2016)</h3>
@@ -402,6 +404,8 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
       return <FotosEditor field={f} value={value} onChange={onChange} />;
     case 'documentos':
       return <DocumentosEditor field={f} value={value} error={error} onChange={onChange} />;
+    case 'maquinasOp':
+      return <MaquinasEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} />;
     case 'produtosAplicacao':
       return <ProdutosAplicacaoEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} />;
     case 'cultivares':

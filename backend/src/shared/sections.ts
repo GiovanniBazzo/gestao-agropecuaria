@@ -25,7 +25,8 @@ export type FieldType =
   | 'insumo' // produto do estoque (chave do saldo)
   | 'fotos' // várias fotos padronizadas (JSON)
   | 'documentos' // documentos anexados (JSON)
-  | 'produtosAplicacao'; // produtos de uma entrada de aplicação (JSON)
+  | 'produtosAplicacao' // produtos de uma entrada de aplicação (JSON)
+  | 'maquinasOp'; // máquinas, implementos e diesel de uma operação (JSON)
 
 export interface Field {
   name: string;
@@ -284,6 +285,32 @@ export const CATEGORIAS_LEITE = ['Terneira', 'Terneiro', 'Novilha', 'Vaca em lac
 export const EVENTOS_REPRODUTIVOS = ['Cio', 'Inseminação artificial', 'Monta natural', 'Diagnóstico de gestação', 'Parto', 'Aborto', 'Secagem'];
 export const MANEJOS_LEITE = ['Vacinação', 'Vermifugação', 'Tratamento', 'Mastite clínica', 'Mastite subclínica', 'Outro'];
 
+export const TIPOS_MAQUINA = [
+  'Trator',
+  'Colheitadeira',
+  'Pulverizador autopropelido',
+  'Pulverizador hidráulico de três pontos',
+  'Pulverizador de arrasto',
+  'Pulverizador',
+  'Plantadeira',
+  'Veículo',
+  'Implemento',
+  'Outro',
+];
+/** Máquinas com motor próprio (consomem diesel); as demais são implementos ligados a um trator. */
+export const MAQUINAS_MOTORIZADAS = ['Trator', 'Colheitadeira', 'Pulverizador autopropelido', 'Pulverizador', 'Veículo'];
+/** A aplicação é uma pulverização? Só fertilizantes sólidos e corretivos dispensam calda, tanque e clima. */
+export function pulverizacao(r: Rec) {
+  let ps: { tipoAplicacao?: string }[] = [];
+  try {
+    ps = JSON.parse(r.produtos || '[]');
+  } catch {
+    ps = [];
+  }
+  if (!ps.length) return true;
+  return !ps.every((p) => /s[óo]lido|corretiv/i.test(p.tipoAplicacao ?? ''));
+}
+
 const isTrigo = (r: Rec) => /trigo/i.test(r.cultura ?? '');
 
 const list: Section[] = [
@@ -326,6 +353,7 @@ const list: Section[] = [
       f('cultivares', 'Cultivares', 'cultivares', true),
       f('tratamentos', 'Tratamento de sementes (R$ por kg de semente tratada)', 'tratamentos'),
       f('fertilizantes', 'Fertilizantes de base', 'fertilizantes', false, undefined, { grupo: 'Fertilização' }),
+      f('maquinasOp', 'Máquinas e consumo de diesel', 'maquinasOp', false, undefined, { grupo: 'Máquinas e consumo de diesel' }),
       f('custoSementes', 'Custo das sementes (R$)', 'number', false, undefined, { computed: true }),
       f('custoTratamento', 'Custo do tratamento de sementes (R$)', 'number', false, undefined, { computed: true }),
       f('custoFertilizantes', 'Custo dos fertilizantes (R$)', 'number', false, undefined, { computed: true }),
@@ -353,13 +381,15 @@ const list: Section[] = [
       f('abrangencia', 'Abrangência', 'select', true, ['Área total', 'Área parcial']),
       f('area', 'Hectares aplicados', 'positive', false, undefined, { showIf: (r) => r.abrangencia === 'Área parcial' }),
       f('produtos', 'Produtos aplicados', 'produtosAplicacao', true),
-      f('calda', 'Calda (L/ha)', 'number'),
-      f('tanque', 'Capacidade do tanque (L)', 'positive'),
+      f('modoDose', 'Preenchimento das doses', 'select', false, ['Dose por hectare', 'Quantidade por tanque'], { showIf: (r) => pulverizacao(r) }),
+      f('calda', 'Calda (L/ha)', 'number', false, undefined, { showIf: (r) => pulverizacao(r) }),
+      f('tanque', 'Calda preparada por tanque (L)', 'positive', false, undefined, { showIf: (r) => pulverizacao(r), hint: 'Capacidade do tanque ou o volume parcial abastecido' }),
       f('operador', 'Operador / aplicador'),
-      f('maquina', 'Máquina', 'machine'),
-      f('temperatura', 'Temperatura (°C)', 'number'),
-      f('umidadeAr', 'Umidade relativa (%)', 'number'),
-      f('vento', 'Vento (km/h)', 'number'),
+      f('maquina', 'Máquina (registro antigo)', 'machine', false, undefined, { showIf: (r) => !!r.maquina }),
+      f('temperatura', 'Temperatura (°C)', 'number', false, undefined, { showIf: (r) => pulverizacao(r) }),
+      f('umidadeAr', 'Umidade relativa (%)', 'number', false, undefined, { showIf: (r) => pulverizacao(r) }),
+      f('vento', 'Vento (km/h)', 'number', false, undefined, { showIf: (r) => pulverizacao(r) }),
+      f('maquinasOp', 'Máquinas e consumo de diesel', 'maquinasOp'),
       f('semProxima', 'Próxima aplicação', 'select', false, ['Com data prevista', 'Sem próxima aplicação prevista']),
       f('proximaEntrada', 'Próxima entrada prevista', 'text', false, undefined, { sugestoes: 'entradas', showIf: (r) => r.semProxima !== 'Sem próxima aplicação prevista', hint: 'Ex.: V6, Segundo tratamento' }),
       f('proximaData', 'Data da próxima aplicação', 'date', false, undefined, { showIf: (r) => r.semProxima !== 'Sem próxima aplicação prevista', hint: 'Data planejada da entrada (diferente da carência dos produtos)' }),
@@ -445,6 +475,7 @@ const list: Section[] = [
       f('ms', 'Matéria seca (%)', 'number', false, undefined, { showIf: (r) => /silagem/i.test(r.cultura ?? '') }),
       f('placa', 'Placa'),
       f('destino', 'Destino'),
+      f('maquinasOp', 'Máquinas e consumo de diesel', 'maquinasOp'),
       f('obs', 'Observações', 'textarea'),
     ],
     columns: ['data', 'talhao', 'cultura', 'area', 'nota', 'kg'],
@@ -914,7 +945,7 @@ const list: Section[] = [
     labelField: 'nome',
     fields: [
       f('nome', 'Identificação', 'text', true),
-      f('tipo', 'Tipo', 'select', true, ['Trator', 'Colheitadeira', 'Pulverizador', 'Plantadeira', 'Veículo', 'Implemento', 'Outro']),
+      f('tipo', 'Tipo', 'select', true, TIPOS_MAQUINA),
       f('modelo', 'Marca / modelo'),
       f('ano', 'Ano', 'year'),
       f('horimetro', 'Horímetro atual (h)', 'number'),
