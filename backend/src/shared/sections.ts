@@ -46,6 +46,8 @@ export interface Field {
   sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente' | 'pluviometros' | 'entradas' | 'tiposAplicacao' | 'lotes' | 'alimentos' | 'lotesLeite' | 'formulacoes';
   /** Etapa do formulário em que o campo aparece (ex.: Identificação, Sementes). */
   grupo?: string;
+  /** Data de término: o calendário abre no mês da data deste campo, que também é o mínimo. */
+  inicioDe?: string;
 }
 
 export type Rec = Record<string, string> & { id?: string };
@@ -89,6 +91,7 @@ export const CATEGORIAS_INSUMO = [
   'Sementes',
   'Fertilizantes',
   'Biológicos',
+  'Fertilizantes foliares',
   'Defensivos agrícolas',
   'Herbicidas',
   'Fungicidas',
@@ -201,7 +204,7 @@ export const CULTURAS = ['Soja', 'Milho', 'Milho para silagem', 'Trigo', 'Feijã
 export const CATEGORIAS_COMPRA = ['Sementes', 'Fertilizantes', 'Defensivos agrícolas', 'Inoculantes'];
 /** Unidades de comercialização de cada categoria de compra. */
 export const UNIDADES_SEMENTE = ['sc', 'big bag', 't', 'kg'];
-export const UNIDADES_FERTILIZANTE = ['kg', 'sc', 'big bag', 't'];
+export const UNIDADES_FERTILIZANTE = ['kg', 'sc', 'big bag', 't', 'L'];
 export const UNIDADES_DEFENSIVO = ['L', 'kg', 'mL', 'g', 'un', 'dose'];
 export const UNIDADES_INOCULANTE = ['L', 'mL', 'kg', 'g', 'dose'];
 export const UNIDADES_COMPRA = ['kg', 'g', 't', 'sc', 'big bag', 'L', 'mL', 'un', 'dose'];
@@ -234,8 +237,22 @@ export const ENTRADAS_APLICACAO = [
   'Adubação de cobertura',
   'Outras entradas',
 ];
-export const TIPOS_APLICACAO = ['Fertilizantes sólidos', 'Fertilizantes líquidos', 'Defensivos agrícolas', 'Produtos biológicos', 'Corretivos de solo', 'Outros'];
-export const CLASSES_DEFENSIVO = ['Herbicida', 'Fungicida', 'Inseticida', 'Acaricida', 'Nematicida', 'Outros'];
+export const TIPOS_APLICACAO = ['Fertilizantes sólidos', 'Fertilizantes líquidos', 'Fertilizantes foliares', 'Defensivos agrícolas', 'Adjuvantes', 'Produtos biológicos', 'Corretivos de solo', 'Outros'];
+export const CLASSES_DEFENSIVO = ['Herbicida', 'Fungicida', 'Inseticida', 'Acaricida', 'Nematicida', 'Adjuvante', 'Outros'];
+/** Classificação da compra → tipo de aplicação e classe (para preencher a aplicação sozinha). */
+export function tipoPelaClassificacao(classificacao?: string, categoria?: string, unidade?: string): { tipo: string; classe: string } | null {
+  const c = (classificacao ?? '').toLowerCase();
+  if (/foliar/.test(c)) return { tipo: 'Fertilizantes foliares', classe: '' };
+  if (/adjuv/.test(c)) return { tipo: 'Adjuvantes', classe: 'Adjuvante' };
+  if (/biol|inocul|bioestim/.test(c) || categoria === 'Inoculantes') return { tipo: 'Produtos biológicos', classe: '' };
+  if (/corretiv|calc[aá]rio|gesso/.test(c)) return { tipo: 'Corretivos de solo', classe: '' };
+  const def: Record<string, string> = { herbicida: 'Herbicida', fungicida: 'Fungicida', inseticida: 'Inseticida', acaricida: 'Acaricida', nematicida: 'Nematicida' };
+  for (const [k, v] of Object.entries(def)) if (c.startsWith(k)) return { tipo: 'Defensivos agrícolas', classe: v };
+  if (/^ts|tratamento de sementes/.test(c)) return { tipo: 'Defensivos agrícolas', classe: 'Outros' };
+  if (categoria === 'Fertilizantes') return { tipo: unidade === 'L' ? 'Fertilizantes líquidos' : 'Fertilizantes sólidos', classe: '' };
+  if (categoria === 'Defensivos agrícolas') return { tipo: 'Defensivos agrícolas', classe: classificacao ? 'Outros' : '' };
+  return null;
+}
 /** Unidades de dose por hectare na aplicação. */
 export const UNIDADES_DOSE_APLICACAO = ['L', 'mL', 'kg', 'g'];
 export const OPERACOES_APLICACAO = [
@@ -348,7 +365,7 @@ const list: Section[] = [
     labelField: 'cultura',
     fields: [
       f('data', 'Data de início do plantio', 'date', true, undefined, { grupo: 'Identificação' }),
-      f('dataFim', 'Data de término do plantio', 'date', false, undefined, { hint: 'Deixe em branco enquanto o plantio estiver em andamento' }),
+      f('dataFim', 'Data de término do plantio', 'date', false, undefined, { hint: 'Deixe em branco enquanto o plantio estiver em andamento', inicioDe: 'data' }),
       f('safra', 'Safra', 'safra', true),
       f('talhao', 'Talhão', 'area', true),
       f('cultura', 'Cultura', 'cultura', true),

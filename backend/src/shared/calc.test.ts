@@ -56,7 +56,8 @@ import { normalizeRecord, validateRecord, referencesTo, conferirEstoqueCompra } 
 import type { Rec } from './sections.ts';
 import * as solo from './solo/fertilidade.ts';
 import { planoTanques, dieselOperacao, dieselSummary as resumoDiesel } from './calc.ts';
-import { pulverizacao } from './sections.ts';
+import { pulverizacao, tipoPelaClassificacao } from './sections.ts';
+import { categoriaCustoAplicacao } from './calc.ts';
 import { situacaoVaca, producaoPorDia, quedasProducao, carenciasAtivas, resultadoLeite, criaDoParto } from './leite.ts';
 
 describe('safras', () => {
@@ -911,5 +912,22 @@ describe('coleta com várias profundidades', () => {
     const pd = solo.amostraReferencia([{ ...c010, sistema: 'Plantio direto consolidado' }, c1020])!;
     expect(pd.rec.profundidade).toBe('0–10 cm');
     expect(pd.camada1020?.id).toBe('b');
+  });
+});
+
+describe('adjuvantes, foliares e classificação automática', () => {
+  it('adjuvante não exige princípio ativo', () => {
+    const r = normalizeRecord('precos', { data: '2026-08-01', categoria: 'Defensivos agrícolas', tipo: 'Compra', itens: JSON.stringify([{ produto: 'Óleo mineral', quantidade: '4', unidade: 'L', tamEmb: '5', preco: '120', classificacao: 'Adjuvantes' }]) }, {});
+    expect(validateRecord('precos', r, {}).itens).toBeUndefined();
+    const sem = normalizeRecord('precos', { data: '2026-08-01', categoria: 'Defensivos agrícolas', tipo: 'Compra', itens: JSON.stringify([{ produto: 'Herbix', quantidade: '4', unidade: 'L', preco: '120', classificacao: 'Herbicidas' }]) }, {});
+    expect(validateRecord('precos', sem, {}).itens).toMatch(/princípio ativo/);
+  });
+  it('tipo e classe pela classificação da compra; foliar com custo próprio', () => {
+    expect(tipoPelaClassificacao('Fertilizantes foliares', 'Defensivos agrícolas', 'L')).toEqual({ tipo: 'Fertilizantes foliares', classe: '' });
+    expect(tipoPelaClassificacao('Adjuvantes', 'Defensivos agrícolas')).toEqual({ tipo: 'Adjuvantes', classe: 'Adjuvante' });
+    expect(tipoPelaClassificacao('Fungicidas', 'Defensivos agrícolas')).toEqual({ tipo: 'Defensivos agrícolas', classe: 'Fungicida' });
+    expect(tipoPelaClassificacao(undefined, 'Fertilizantes', 'L')?.tipo).toBe('Fertilizantes líquidos');
+    expect(categoriaCustoAplicacao({ tipoAplicacao: 'Fertilizantes foliares', classe: '' })).toBe('Fertilizantes foliares');
+    expect(categoriaCustoAplicacao({ tipoAplicacao: 'Adjuvantes', classe: 'Adjuvante' })).toBe('Adjuvantes');
   });
 });

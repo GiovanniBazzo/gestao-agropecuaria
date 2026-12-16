@@ -282,7 +282,7 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
         const preco = pc !== null ? String(round(pc, 4)) : dec(p.preco);
         const qtd = n(dose) * n(r.area);
         const item: Record<string, string> = {
-          tipoAplicacao: String(p.tipoAplicacao ?? '').trim(), classe: /defensiv/i.test(p.tipoAplicacao) ? String(p.classe ?? '') : '', produto: String(p.produto ?? '').trim(),
+          tipoAplicacao: String(p.tipoAplicacao ?? '').trim(), classe: /defensiv|adjuv/i.test(p.tipoAplicacao) ? String(p.classe ?? '') : '', produto: String(p.produto ?? '').trim(),
           dose, unidade: String(p.unidade ?? ''), preco, precoFonte: pc !== null ? 'compra' : '', quantidade: qtd ? String(round(qtd, 3)) : '',
           custo: qtd && n(preco) ? String(round(qtd * n(preco), 2)) : '', reentrada: dec(p.reentrada), carencia: /s[óo]lido|corretiv/i.test(p.tipoAplicacao ?? '') ? '' : dec(p.carencia),
           qtdTanque: porTanque ? dec(p.qtdTanque) : '',
@@ -521,7 +521,7 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
         else if (!(n(i.preco) > 0)) e.itens = `${i.produto}: informe o preço unitário.`;
         else if (has(i.validade) && !DATE.test(i.validade!)) e.itens = `${i.produto}: validade inválida.`;
         else if (n(i.desconto) > n(i.quantidade) * n(i.preco) + 1e-9) e.itens = `${i.produto}: desconto maior que o valor do produto.`;
-        else if (cat === 'Defensivos agrícolas' && !has(i.principioAtivo)) e.itens = `${i.produto}: informe o princípio ativo (produto ainda sem cadastro).`;
+        else if (cat === 'Defensivos agrícolas' && !has(i.principioAtivo) && !/adjuv|foliar|biol|bioestim|inocul/i.test(i.classificacao ?? '')) e.itens = `${i.produto}: informe o princípio ativo (produto ainda sem cadastro).`;
         else if (cat === 'Inoculantes' && !has(i.microrganismos)) e.itens = `${i.produto}: informe os microrganismos e estirpes.`;
         else if (cat === 'Sementes' && !(n(i.sementesEmb) > 0)) e.itens = `${i.produto}: informe as sementes por embalagem ou o PMS.`;
         else if (cat === 'Sementes' && has(i.pms) && !(n(i.pms) > 0)) e.itens = `${i.produto}: PMS inválido.`;

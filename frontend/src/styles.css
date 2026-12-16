@@ -1745,3 +1745,24 @@ td.acoes { white-space: nowrap; }
 .coleta-grade td.com-erro input { border-color: var(--alerta); box-shadow: 0 0 0 2px var(--alerta-claro); }
 .coleta-grade th .btn.texto { padding: 0 4px; margin-left: 4px; color: var(--alerta); }
 .chip-prof { display: inline-flex; align-items: center; gap: 4px; margin: 2px 6px; padding: 2px 8px; border: 1px solid var(--linha); border-radius: 999px; font-size: var(--t-xs); white-space: nowrap; }
+
+/* rolagem horizontal das tabelas em qualquer altura */
+.barra-rolagem { position: sticky; bottom: 0; z-index: 20; overflow-x: auto; overflow-y: hidden; height: 16px; margin-top: -2px; background: rgba(255, 255, 255, 0.92); border-top: 1px solid var(--linha); scrollbar-width: auto; scrollbar-color: var(--mata-clara) var(--nevoa); }
+.barra-rolagem > div { height: 1px; }
+.barra-rolagem::-webkit-scrollbar { height: 12px; }
+.barra-rolagem::-webkit-scrollbar-track { background: var(--nevoa); }
+.barra-rolagem::-webkit-scrollbar-thumb { background: var(--mata-clara); border-radius: 6px; }
+.tabela-wrap.rolavel { cursor: grab; }
+.tabela-wrap.rolavel input, .tabela-wrap.rolavel button, .tabela-wrap.rolavel a, .tabela-wrap.rolavel select { cursor: auto; }
+.tabela-wrap.arrastando { cursor: grabbing; user-select: none; }
+.tabela-wrap { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+
+/* tabelas de aplicações e plantios: colunas centralizadas, produtos e cultivares em tópicos */
+.tabela-aplicacoes th, .tabela-aplicacoes td, .tabela-plantios th, .tabela-plantios td { text-align: center; vertical-align: middle; padding: 6px 8px; }
+.tabela-aplicacoes td.col-lista, .tabela-aplicacoes th.col-lista, .tabela-plantios td.col-lista, .tabela-plantios th.col-lista,
+.tabela-aplicacoes td.col-ind, .tabela-plantios td.col-ind, .tabela-aplicacoes th:nth-last-child(2), .tabela-plantios th:nth-last-child(2) { text-align: left; }
+.tabela-aplicacoes td.acoes, .tabela-plantios td.acoes { text-align: right; }
+ul.lista-celula { margin: 0; padding-left: 14px; font-size: var(--t-xs); line-height: 1.35; min-width: 150px; max-width: 240px; }
+ul.lista-celula li { margin: 0; overflow-wrap: anywhere; }
+td.col-ind .ind { font-size: var(--t-xs); line-height: 1.3; }
+table.tabela-aplicacoes th.n, table.tabela-aplicacoes td.n, table.tabela-plantios th.n, table.tabela-plantios td.n { text-align: center; }

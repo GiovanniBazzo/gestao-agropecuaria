@@ -835,6 +835,8 @@ export function produtosAplicacao(r: Rec): ProdutoAplicacao[] {
 }
 /** Categoria de custo do produto aplicado (separa os custos por tipo de produto). */
 export function categoriaCustoAplicacao(p: Pick<ProdutoAplicacao, 'tipoAplicacao' | 'classe'>): string {
+  if (/foliar/i.test(p.tipoAplicacao)) return 'Fertilizantes foliares';
+  if (/adjuv/i.test(p.tipoAplicacao) || /adjuv/i.test(p.classe)) return 'Adjuvantes';
   if (/fertiliz/i.test(p.tipoAplicacao)) return 'Fertilizantes';
   if (/biol/i.test(p.tipoAplicacao)) return 'Biológicos';
   if (/corretiv/i.test(p.tipoAplicacao)) return 'Corretivos';

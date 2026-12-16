@@ -19,6 +19,8 @@ import { Compras, Aplicacoes } from './pages/Agricultura.tsx';
 import { Lixeira } from './pages/Lixeira.tsx';
 import { Leite, FichaVaca } from './pages/Leite.tsx';
 import { Fertilidade, FichaAnalise } from './pages/Fertilidade.tsx';
+import { instalarRolagemTabelas } from './rolagemTabelas.ts';
+instalarRolagemTabelas();
 import { ColetaSolo } from './pages/ColetaSolo.tsx';
 
 const qc = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });

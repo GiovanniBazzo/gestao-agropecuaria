@@ -407,8 +407,9 @@ export function FertilidadeDoTalhao({ ids, link }: { ids: Set<string>; link?: bo
   const [param, setParam] = useState('p');
   const [comp, setComp] = useState<string[]>([]);
   if (!analises.length) return <Panel title="Fertilidade do solo"><p className="muted small">Nenhuma análise de solo neste talhão. {link && <Link to="/fertilidade">Cadastrar análise</Link>}</p></Panel>;
-  const atual = grupos.find((g) => g.chave === sel) ?? grupos[0];
-  const c0 = atual.camadas[0];
+  // coletas começam fechadas: as tabelas só aparecem ao clicar em "Abrir coleta"
+  const atual = grupos.find((g) => g.chave === sel) ?? null;
+  const c0 = atual?.camadas[0];
   const profundidades = [...new Set(analises.map((a) => a.profundidade))];
   const escolhidas = analises.filter((a) => comp.includes(a.id!));
   const urlColeta = (chave: string) => `/fertilidade/coleta/${encodeURIComponent(chave)}`;
@@ -419,7 +420,6 @@ export function FertilidadeDoTalhao({ ids, link }: { ids: Set<string>; link?: bo
           <table className="tabela-solo">
             <thead>
               <tr>
-                <th />
                 <th className="c">Data da coleta</th>
                 <th className="c">Safra</th>
                 <th className="c">Amostra</th>
@@ -431,10 +431,7 @@ export function FertilidadeDoTalhao({ ids, link }: { ids: Set<string>; link?: bo
             </thead>
             <tbody>
               {grupos.map((g) => (
-                <tr key={g.chave} className={g.chave === atual.chave ? 'editando' : ''}>
-                  <td>
-                    <input type="radio" name={'coleta-' + [...ids][0]} aria-label="Ver esta coleta" checked={g.chave === atual.chave} onChange={() => setSel(g.chave)} />
-                  </td>
+                <tr key={g.chave} className={g.chave === atual?.chave ? 'editando' : ''}>
                   <td className="c">{fmtDate(g.camadas[0].data)}</td>
                   <td className="c">{g.camadas[0].safra}</td>
                   <td className="c">{g.camadas[0].amostra}</td>
@@ -449,8 +446,11 @@ export function FertilidadeDoTalhao({ ids, link }: { ids: Set<string>; link?: bo
                   <td>{g.camadas[0].laboratorio || '—'}</td>
                   <td className="c">{g.camadas[0].situacao || 'Em revisão'}</td>
                   <td className="acoes">
+                    <button type="button" className="btn texto" aria-expanded={g.chave === atual?.chave} onClick={() => setSel(g.chave === atual?.chave ? '' : g.chave)}>
+                      {g.chave === atual?.chave ? 'Fechar coleta' : 'Abrir coleta'}
+                    </button>
                     <Link className="btn texto" to={urlColeta(g.chave)}>
-                      Abrir coleta
+                      Editar
                     </Link>
                   </td>
                 </tr>
@@ -459,12 +459,16 @@ export function FertilidadeDoTalhao({ ids, link }: { ids: Set<string>; link?: bo
           </table>
         </div>
       </Panel>
-      <Panel title={`Interpretação (Manual RS/SC 2016) — ${fmtDate(c0.data)} · ${c0.amostra}`} aside={<Link to={urlColeta(atual.chave)} className="muted small">Abrir coleta completa</Link>}>
-        <SoloTabelasMulti camadas={atual.camadas} />
-      </Panel>
-      <Panel title="Recomendação de calagem e adubação">
-        <RecomendacaoSolo r={c0} camadas={atual.camadas} />
-      </Panel>
+      {atual && c0 && (
+        <>
+          <Panel title={`Interpretação (Manual RS/SC 2016) — ${fmtDate(c0.data)} · ${c0.amostra}`} aside={<button type="button" className="btn texto" onClick={() => setSel('')}>Fechar coleta</button>}>
+            <SoloTabelasMulti camadas={atual.camadas} />
+          </Panel>
+          <Panel title="Recomendação de calagem e adubação">
+            <RecomendacaoSolo r={c0} camadas={atual.camadas} />
+          </Panel>
+        </>
+      )}
       <Panel title="Evolução ao longo das safras" aside={
         <select aria-label="Parâmetro" value={param} onChange={(e) => setParam(e.target.value)}>
           {PARAMETROS.map(([c, nome]) => <option key={c} value={c}>{nome}</option>)}

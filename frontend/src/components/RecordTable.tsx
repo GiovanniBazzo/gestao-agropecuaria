@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
-import { SECTIONS, REF_TARGET, unidadeExtenso, indicadores, categoriaCompra, baseInsumo, qtdExtenso, itensCompra, microsDe, listaJSON, fmtDate, money, fmt, n, type Field, type Rec } from '@agro/shared';
+import { SECTIONS, REF_TARGET, produtosAplicacao, unidadeExtenso, indicadores, categoriaCompra, baseInsumo, qtdExtenso, itensCompra, microsDe, listaJSON, fmtDate, money, fmt, n, type Field, type Rec } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { Empty } from './ui.tsx';
@@ -207,7 +207,7 @@ export function RecordTable(props: {
                   />
                 </th>
                 {cols.map((c) => (
-                  <th key={c.name} className={isNum(c) ? 'n' : ''}>
+                  <th key={c.name} className={(isNum(c) ? 'n' : '') + ((section === 'aplicacoes' && c.name === 'produto') || c.type === 'cultivares' ? ' col-lista' : '')}>
                     {c.label.replace(/\s*\(.*\)$/, '')}
                   </th>
                 ))}
@@ -229,13 +229,20 @@ export function RecordTable(props: {
                     <input type="checkbox" aria-label="Selecionar registro" checked={marcados.has(r.id!)} onChange={(e) => marcar(r.id!, e.target.checked)} />
                   </td>
                   {cols.map((c, i) => (
-                    <td key={c.name} className={isNum(c) ? 'n' : ''}>
+                    <td key={c.name} className={(isNum(c) ? 'n' : '') + ((section === 'aplicacoes' && c.name === 'produto') || c.type === 'cultivares' ? ' col-lista' : '')}>
                       {i === 0 && props.onOpen ? (
                         <button className="btn texto" style={{ padding: 0 }} onClick={() => props.onOpen!(r)}>
                           {format(c, r) || '—'}
                         </button>
                       ) : c.name === 'status' || c.name === 'situacao' ? (
                         <span className={'etiqueta ' + tone(r[c.name])}>{r[c.name]}</span>
+                      ) : (section === 'aplicacoes' && c.name === 'produto') || c.type === 'cultivares' ? (
+                        <ul className="lista-celula">
+                          {(section === 'aplicacoes' ? produtosAplicacao(r).map((p) => p.produto) : listaJSON(r.cultivares).map((x) => x.cultivar)).filter(Boolean).map((x, k) => (
+                            <li key={k}>{x}</li>
+                          ))}
+                          {c.type === 'cultivares' && !listaJSON(r.cultivares).length && r.cultivar && <li>{r.cultivar}</li>}
+                        </ul>
                       ) : c.type === 'photo' ? (
                         r[c.name] ? <img src={r[c.name]} alt="" className="miniatura" loading="lazy" /> : <span className="miniatura vazia" aria-hidden />
                       ) : (

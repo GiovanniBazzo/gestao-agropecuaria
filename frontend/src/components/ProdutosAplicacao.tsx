@@ -7,6 +7,7 @@ import {
   listaJSON,
   produtosAplicacao,
   pulverizacao,
+  tipoPelaClassificacao,
   textoSaldo,
   unidadeExtenso,
   qtdExtenso,
@@ -28,9 +29,13 @@ function combina(e: SaldoInsumo, tipo: string) {
     case 'Fertilizantes sólidos':
       return e.categoria === 'Fertilizantes' && e.unidade === 'kg';
     case 'Fertilizantes líquidos':
-      return (e.categoria === 'Fertilizantes' && e.unidade === 'L') || /foliar/.test(cls);
+      return e.categoria === 'Fertilizantes' && e.unidade === 'L' && !/foliar/.test(cls);
+    case 'Fertilizantes foliares':
+      return /foliar/.test(cls) || /foliar/i.test(e.produto);
     case 'Defensivos agrícolas':
-      return e.categoria === 'Defensivos agrícolas' && !/biol|inocul|bioestim|foliar/.test(cls);
+      return e.categoria === 'Defensivos agrícolas' && !/biol|inocul|bioestim|foliar|adjuv/.test(cls);
+    case 'Adjuvantes':
+      return /adjuv/.test(cls);
     case 'Produtos biológicos':
       return /biol|inocul|bioestim/.test(cls);
     case 'Corretivos de solo':
@@ -39,13 +44,12 @@ function combina(e: SaldoInsumo, tipo: string) {
       return true;
   }
 }
-const CLASSE_DA_COMPRA: Record<string, string> = { herbicidas: 'Herbicida', fungicidas: 'Fungicida', inseticidas: 'Inseticida', acaricidas: 'Acaricida', nematicidas: 'Nematicida' };
 
 export function ProdutosAplicacaoEditor(props: { field: Field; value: string; error?: string; onChange: (v: string) => void; rec: Rec }) {
   const { db } = useApp();
   const { rec } = props;
   const lidos: Record<string, string>[] = props.value ? listaJSON(props.value) : (produtosAplicacao(rec) as unknown as Record<string, string>[]);
-  const vazio: Record<string, string> = { tipoAplicacao: 'Defensivos agrícolas', classe: '', produto: '', dose: '', unidade: 'L' };
+  const vazio: Record<string, string> = { tipoAplicacao: '', classe: '', produto: '', dose: '', unidade: 'L' };
   const lista = lidos.length ? lidos : [vazio];
   const salvar = (xs: Record<string, string>[]) => props.onChange(JSON.stringify(xs));
   const estoque = estoqueInsumos(db, rec.id);
@@ -65,12 +69,10 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
             // unidade e classificação vêm do produto comprado
             if (est.unidade === 'kg' && !['kg', 'g'].includes(y.unidade)) y.unidade = 'kg';
             if (est.unidade === 'L' && !['L', 'mL'].includes(y.unidade)) y.unidade = 'L';
-            const c = est.classificacoes.map((k) => CLASSE_DA_COMPRA[low(k)] ?? (/^ts/i.test(k) ? 'Outros' : '')).find(Boolean);
-            y.classe = c ?? '';
-            // tipo de aplicação pela categoria da compra
-            if (est.categoria === 'Fertilizantes') y.tipoAplicacao = est.unidade === 'kg' ? 'Fertilizantes sólidos' : 'Fertilizantes líquidos';
-            else if (est.categoria === 'Defensivos agrícolas' && !/biol/i.test(y.tipoAplicacao)) y.tipoAplicacao = 'Defensivos agrícolas';
-            else if (est.categoria === 'Inoculantes') y.tipoAplicacao = 'Produtos biológicos';
+            // tipo de aplicação e classificação vêm do cadastro da compra (sem chutar "defensivo")
+            const t = tipoPelaClassificacao(est.classificacoes[0], est.categoria, est.unidade);
+            y.tipoAplicacao = t?.tipo ?? 'Outros';
+            y.classe = t?.classe ?? '';
           }
         }
         if ('tipoAplicacao' in patch) y.unidade = /sólidos|corretivos/i.test(patch.tipoAplicacao) ? 'kg' : y.unidade || 'L';
@@ -107,12 +109,12 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
                 <span>Tipo de aplicação</span>
                 <Combo aria-label={`Tipo de aplicação do produto ${i + 1}`} value={p.tipoAplicacao ?? ''} onChange={(v) => mudar(i, { tipoAplicacao: v })} opcoes={tipos} />
               </label>
-              {/defensiv/i.test(p.tipoAplicacao ?? '') && (
+              {/defensiv|adjuv/i.test(p.tipoAplicacao ?? '') && (
                 <label className="mini">
                   <span>Classificação</span>
                   <select aria-label={`Classificação do produto ${i + 1}`} value={p.classe ?? ''} onChange={(e) => mudar(i, { classe: e.target.value })}>
                     <option value="">Selecione</option>
-                    {CLASSES_DEFENSIVO.map((c2) => (
+                    {[...new Set([...CLASSES_DEFENSIVO, ...estoque.flatMap((e) => e.classificacoes)])].map((c2) => (
                       <option key={c2}>{c2}</option>
                     ))}
                   </select>
@@ -173,7 +175,7 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
         );
       })}
       <div className="linhas-rodape">
-        <button type="button" className="btn" onClick={() => salvar([...lista, { ...vazio, tipoAplicacao: lista.at(-1)?.tipoAplicacao || vazio.tipoAplicacao }])}>
+        <button type="button" className="btn" onClick={() => salvar([...lista, { ...vazio }])}>
           Adicionar outro produto
         </button>
         {total > 0 && (

@@ -468,7 +468,7 @@ export function FieldInput(props: { field: Field; value: string; error?: string;
       input = <textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} />;
       break;
     case 'date':
-      input = <input id={id} type="date" value={value} onChange={(e) => onChange(e.target.value)} />;
+      input = f.inicioDe ? <DataTermino id={id} value={value} onChange={onChange} inicio={ctx.rec[f.inicioDe] ?? ''} /> : <input id={id} type="date" value={value} onChange={(e) => onChange(e.target.value)} />;
       break;
     case 'number':
     case 'positive':
@@ -659,7 +659,7 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
                 <span>{semente ? 'Cultivar' : 'Produto (nome comercial)'}</span>
                 <Combo aria-label={`Produto ${i + 1}`} value={x.produto} onChange={(v) => mudar(i, { produto: v })} opcoes={produtos} />
               </label>
-              {defensivo && texto(i, 'principioAtivo', 'Princípio(s) ativo(s)', x, true)}
+              {defensivo && texto(i, 'principioAtivo', /adjuv/i.test(x.classificacao ?? '') ? 'Composição (opcional)' : /foliar|biol|bioestim|inocul/i.test(x.classificacao ?? '') ? 'Composição / princípio ativo (opcional)' : 'Princípio(s) ativo(s)', x, true)}
               {defensivo && (
                 <label className="mini">
                   <span>Classificação</span>
@@ -894,5 +894,35 @@ function DocumentosEditor(props: { field: Field; value: string; error?: string; 
       />
       {props.error || msg ? <small className="msg">{props.error || msg}</small> : <small className="dica">PDF ou imagem, até 1,2 MB cada.</small>}
     </div>
+  );
+}
+
+/**
+ * Data de término: o calendário abre no mês e ano da data de início (só escolher o dia) e não aceita data anterior.
+ * Enquanto o produtor não escolher, o campo continua em branco (plantio em andamento).
+ */
+function DataTermino(props: { id: string; value: string; inicio: string; onChange: (v: string) => void }) {
+  const [sugerido, setSugerido] = useState('');
+  const mostrado = props.value || sugerido;
+  return (
+    <input
+      id={props.id}
+      type="date"
+      min={props.inicio || undefined}
+      value={mostrado}
+      onFocus={() => {
+        // posiciona o calendário no mês do início sem gravar nada
+        // usa outro dia do mesmo mês, para que escolher o próprio dia de início também registre a data
+        if (!props.value && props.inicio) setSugerido(props.inicio.slice(0, 8) + (props.inicio.slice(8) === '01' ? '02' : '01'));
+      }}
+      onBlur={() => setSugerido('')}
+      onChange={(e) => {
+        setSugerido('');
+        props.onChange(e.target.value);
+      }}
+      onKeyDown={(e) => {
+        if ((e.key === 'Backspace' || e.key === 'Delete') && !props.value) setSugerido('');
+      }}
+    />
   );
 }
