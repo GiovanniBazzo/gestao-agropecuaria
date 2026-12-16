@@ -65,7 +65,7 @@ export function RecordTable(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, q, status, db]);
 
-  const showInd = ['plantios', 'aplicacoes', 'custos', 'colheitas', 'graos', 'precos', 'rebanho', 'forragens', 'alimentacao', 'diesel', 'estoque', 'patrimonio', 'receitas'].includes(section);
+  const showInd = ['plantios', 'aplicacoes', 'custos', 'colheitas', 'graos', 'precos', 'rebanho', 'forragens', 'alimentacao', 'diesel', 'estoque', 'patrimonio', 'receitas', 'financiamentos', 'arrendamentos'].includes(section);
 
   // seleção para excluir vários; "Limpar tabela" exclui todos os registros visíveis (safra e filtros atuais)
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
@@ -132,7 +132,7 @@ export function RecordTable(props: {
             <span className="sr-only">{statusField.label}</span>
             <select value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">Todas as situações</option>
-              {statusField.options!.map((o) => (
+              {(statusField.options ?? [...new Set(rows.map((r) => r[statusField.name]).filter(Boolean))].sort()).map((o) => (
                 <option key={o}>{o}</option>
               ))}
             </select>

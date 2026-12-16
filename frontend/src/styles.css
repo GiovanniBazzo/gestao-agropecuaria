@@ -1784,3 +1784,22 @@ table.tabela-aplicacoes th.n, table.tabela-aplicacoes td.n, table.tabela-plantio
 .soma-tabela.selecionada { background: var(--grao-claro); border-color: var(--grao); }
 .soma-tabela .btn.texto { margin-left: auto; padding: 0; }
 tfoot tr.total-selecionado td { background: var(--grao-claro); font-weight: 600; }
+
+/* financiamentos e arrendamentos */
+.metrica dd.metrica-sub, .metrica.positivo dd.metrica-sub, .metrica.negativo dd.metrica-sub { font-size: 12.5px; font-weight: 500; color: var(--tinta-2); margin-top: 3px; font-variation-settings: normal; line-height: 1.3; }
+.tabela-parcelas input, .tabela-parcelas select { font: inherit; font-size: var(--t-sm); padding: 3px 6px; min-height: 0; height: 30px; border: 1px solid var(--linha-forte); border-radius: var(--r-campo); background-color: var(--papel); }
+.campo .tabela-parcelas input[type=number] { width: 110px; min-height: 0; }
+.campo .tabela-parcelas input[type=date] { width: 140px; min-height: 0; }
+.campo .tabela-parcelas select { width: 120px; min-height: 0; }
+.tabela-parcelas tr.atrasada td { background: var(--alerta-claro); }
+.etiqueta-select.ok { color: var(--ok); font-weight: 600; }
+.etiqueta-select.alerta { color: var(--alerta); font-weight: 600; }
+.etiqueta-select.grao { color: var(--grao); font-weight: 600; }
+.linha-antecipacao { display: grid; grid-template-columns: 150px 140px 1fr auto; gap: 6px; align-items: center; }
+@media (max-width: 600px) { .linha-antecipacao { grid-template-columns: 1fr 1fr; } }
+.positivo-txt { color: var(--ok); }
+.negativo-txt { color: var(--alerta); }
+.subtitulo { font-size: var(--t-sm); font-weight: 650; color: var(--tinta-2); margin: 14px 0 6px; text-transform: none; }
+.detalhe-custos { margin-top: 12px; }
+.detalhe-custos summary { cursor: pointer; font-weight: 600; font-size: var(--t-sm); color: var(--mata); }
+@media (min-width: 700px) { .metricas.col-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

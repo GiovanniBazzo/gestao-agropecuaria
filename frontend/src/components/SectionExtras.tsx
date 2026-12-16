@@ -29,7 +29,7 @@ import { SaldoInsumos } from './SaldoInsumos.tsx';
 import { ChuvasPainel } from './Chuvas.tsx';
 import { UsoMaquinas } from './Operacoes.tsx';
 import { EstoqueAlimentos, ProducaoSilagem } from './Alimentos.tsx';
-import { FinanceiroPainel, PatrimonioResumo, ReceitasPainel } from './Administracao.tsx';
+import { FinanceiroPainel, PatrimonioResumo, ReceitasPainel, FinanciamentosPainel } from './Administracao.tsx';
 
 const groupSum = (rows: Rec[], key: string, value: (r: Rec) => number) => {
   const m = new Map<string, number>();
@@ -113,6 +113,8 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
       return <PatrimonioResumo rows={rows} />;
     case 'receitas':
       return <ReceitasPainel rows={rows} />;
+    case 'financiamentos':
+      return <FinanciamentosPainel rows={rows} />;
     case 'diesel':
     case 'abastecimentos': {
       const d = dieselSummary(db);

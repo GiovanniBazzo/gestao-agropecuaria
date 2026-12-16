@@ -7,7 +7,8 @@ import {
   listaJSON,
   planejarPlantio,
   plantioNovo,
-  results,
+  resultadoTalhao,
+  custoArrendamento,
   sacas,
   scHa,
   geoStats,
@@ -80,7 +81,8 @@ export function relatorioTalhao(db: Record<string, Rec[]>, talhao: Rec, precoSac
   }
   const grupos = harvestGroups(colh);
   const custos = allCosts(db).filter(doTalhao).sort(porData);
-  const res = results(db, (c) => n(precoSaca[culturaPadrao(c)] ?? precoSaca[c])).filter((r) => ids.has(r.talhao));
+  const res = resultadoTalhao(db, ids, (c) => n(precoSaca[culturaPadrao(c)] ?? precoSaca[c]));
+  const arrend = (db.arrendamentos ?? []).filter(doTalhao).sort((a, b) => (a.safra ?? '').localeCompare(b.safra ?? ''));
 
   return [
     {
@@ -157,12 +159,37 @@ export function relatorioTalhao(db: Record<string, Rec[]>, talhao: Rec, precoSac
     {
       titulo: 'Resultado financeiro',
       colunas: [
-        { titulo: 'Safra' }, { titulo: 'Cultura' }, { titulo: 'Área (ha)', tipo: 'numero' }, { titulo: 'Produção (sc)', tipo: 'numero' }, { titulo: 'sc/ha', tipo: 'numero' },
-        { titulo: 'Custo total', tipo: 'dinheiro' }, { titulo: 'Custo/ha', tipo: 'dinheiro' }, { titulo: 'Custo/saca', tipo: 'dinheiro' }, { titulo: 'Preço da saca', tipo: 'dinheiro' },
-        { titulo: 'Receita bruta', tipo: 'dinheiro' }, { titulo: 'Lucro', tipo: 'dinheiro' }, { titulo: 'Margem (%)', tipo: 'numero', casas: 1 }, { titulo: 'sc/ha para cobrir custos', tipo: 'numero' },
+        { titulo: 'Safra' }, { titulo: 'Cultura' }, { titulo: 'Situação' }, { titulo: 'Área (ha)', tipo: 'numero' }, { titulo: 'Colhidas (sc)', tipo: 'numero' }, { titulo: 'sc/ha', tipo: 'numero' },
+        { titulo: 'Entregues (sc)', tipo: 'numero' }, { titulo: 'Contratadas (sc)', tipo: 'numero' }, { titulo: 'Armazenadas (sc)', tipo: 'numero' }, { titulo: 'Preço médio da saca', tipo: 'dinheiro' },
+        { titulo: 'Custo operacional', tipo: 'dinheiro' }, { titulo: 'Arrendamento', tipo: 'dinheiro' }, { titulo: 'Custo total', tipo: 'dinheiro' }, { titulo: 'Custo/ha', tipo: 'dinheiro' }, { titulo: 'Custo/saca', tipo: 'dinheiro' },
+        { titulo: 'Receita realizada', tipo: 'dinheiro' }, { titulo: 'Receita contratada', tipo: 'dinheiro' }, { titulo: 'Receita estimada', tipo: 'dinheiro' }, { titulo: 'Receita total', tipo: 'dinheiro' },
+        { titulo: 'Lucro/prejuízo', tipo: 'dinheiro' }, { titulo: 'Lucro/ha', tipo: 'dinheiro' }, { titulo: 'Margem (%)', tipo: 'numero', casas: 1 }, { titulo: 'sc/ha para cobrir custos', tipo: 'numero' },
       ],
-      linhas: res.map((r) => [r.safra, r.cultura, r.area, r.sacas, r.scHa, r.custo, r.custoHa, r.custoSaca || null, r.preco || null, r.preco ? r.receita : null, r.preco ? r.lucro : null, r.margem, r.scHaNecessaria || null]),
+      linhas: res.map((r) => [
+        r.safra, r.cultura, r.situacao, r.area, r.sacasColhidas, r.scHa, r.sacasEntregues, r.sacasContratadas, r.sacasArmazenadas, r.precoMedio || r.precoEstimado || null,
+        r.custoOperacional, r.custoArrendamento || null, r.custo, r.custoHa, r.custoSaca || null, r.receitaRealizada || null, r.receitaContratada || null, r.receitaEstimada || null, r.receita || null,
+        r.colhido ? r.lucro : null, r.colhido ? r.lucroHa : null, r.margem, r.scHaNecessaria || null,
+      ]),
+      cores: res.map((r) => r.colhido ? Array.from({ length: 23 }, (_, i) => (i === 19 || i === 20 ? (r.lucro >= 0 ? 5 : 1) : null)) : []),
       vazio: 'Sem resultados (lance plantios, custos ou colheitas).',
+    },
+    {
+      titulo: 'Custos por categoria',
+      colunas: [{ titulo: 'Safra' }, { titulo: 'Cultura' }, { titulo: 'Categoria' }, { titulo: 'Valor', tipo: 'dinheiro' }, { titulo: 'R$/ha', tipo: 'dinheiro' }, { titulo: '% do custo', tipo: 'numero', casas: 1 }],
+      linhas: res.flatMap((r) => r.porCategoria.map((c) => [r.safra, r.cultura, c.categoria, c.valor, r.area ? c.valor / r.area : null, r.custo ? (c.valor / r.custo) * 100 : null])),
+      vazio: 'Sem custos.',
+    },
+    {
+      titulo: 'Arrendamentos',
+      colunas: [
+        { titulo: 'Safra' }, { titulo: 'Proprietário' }, { titulo: 'Início', tipo: 'data' }, { titulo: 'Término', tipo: 'data' }, { titulo: 'Modalidade' }, { titulo: 'Área (ha)', tipo: 'numero' },
+        { titulo: 'Sacas', tipo: 'numero' }, { titulo: 'Valor da saca', tipo: 'dinheiro' }, { titulo: 'Custo/ha', tipo: 'dinheiro' }, { titulo: 'Custo total', tipo: 'dinheiro' }, { titulo: 'Pago', tipo: 'dinheiro' }, { titulo: 'Pendente', tipo: 'dinheiro' }, { titulo: 'Situação' },
+      ],
+      linhas: arrend.map((a) => {
+        const c = custoArrendamento(a, db);
+        return [a.safra, a.proprietario, a.inicio, a.fim, a.modalidade, c.area, c.sacas || null, n(a.precoSaca) || null, c.porHa, c.total, n(a.pago), Math.max(0, c.total - n(a.pago)), a.situacao];
+      }),
+      vazio: 'Sem arrendamentos.',
     },
   ];
 }

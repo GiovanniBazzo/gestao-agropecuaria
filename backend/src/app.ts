@@ -19,6 +19,10 @@ import {
   naturezaFinanceira,
   estoqueInsumos,
   origemTravada,
+  origemDoRegistro,
+  ORIGENS_PARCELA,
+  listaJSON,
+  today,
   ORIGENS_DO_MODULO,
   type Db,
   type Rec,
@@ -247,7 +251,7 @@ async function sincronizarFinanceiro(farmId: string, section: string, rec: Rec |
   const prefixos = ORIGENS_DO_MODULO[section];
   if (!prefixos) return;
   const desejados = rec ? lancamentosDe(section, { ...rec, id }, db) : [];
-  const existentes = (db.financeiro ?? []).filter((f) => prefixos.some((p) => f.origem === `${p}:${id}`));
+  const existentes = (db.financeiro ?? []).filter((f) => prefixos.some((p) => origemDoRegistro(f.origem, p, id)));
   for (const l of desejados) {
     const atual = existentes.find((f) => f.origem === l.origem);
     if (!atual) {
@@ -258,7 +262,13 @@ async function sincronizarFinanceiro(farmId: string, section: string, rec: Rec |
     const st = byId.get(atual.id!);
     if (!st) continue;
     const dados: Rec = { ...st.data, tipo: l.tipo, categoria: l.categoria, descricao: l.descricao, valor: String(l.valor), atividade: l.atividade, safra: l.safra, cultura: l.cultura };
-    if (dados.status === 'Realizado') dados.data ||= l.data;
+    if (l.travarSituacao) {
+      // parcelas: situação e datas seguem a parcela na origem
+      dados.status = l.status;
+      if (l.vencimento) dados.vencimento = l.vencimento;
+      if (l.status === 'Realizado') dados.data = l.data;
+      else delete dados.data;
+    } else if (dados.status === 'Realizado') dados.data ||= l.data;
     else dados.vencimento ||= l.data;
     dados.natureza = naturezaFinanceira(dados);
     if (JSON.stringify(dados) !== JSON.stringify(st.data)) await store.updateRecord(farmId, atual.id!, dados, st.version);
@@ -290,10 +300,48 @@ async function afterSave(farmId: string, section: string, rec: Rec, isNew: boole
     });
   }
   if (section === 'pesagens' && rec.animal) await syncAnimalWeight(farmId, rec.animal, db, byId);
+  if (section === 'colheitas') await recalcularArrendamentos(farmId, (a) => a.talhao === rec.talhao && a.safra === rec.safra);
   if (section === 'eventosLeite' && isNew) {
     const cria = criaDoParto(rec, db.vacas.find((v) => v.id === rec.vaca));
     if (cria) await store.insertRecord(farmId, 'vacas', cria);
   }
+}
+/** Arrendamentos pela % da produção mudam com a colheita: recalcula valor, parcelas pendentes e financeiro. */
+async function recalcularArrendamentos(farmId: string, filtro: (r: Rec) => boolean) {
+  const { db, byId } = await loadDb(farmId);
+  for (const a of (db.arrendamentos ?? []).filter((x) => x.modalidade === '% da produção' && filtro(x))) {
+    const st = byId.get(a.id!);
+    if (!st) continue;
+    const novo = normalizeRecord('arrendamentos', a, db);
+    delete novo.id;
+    if (JSON.stringify(novo) === JSON.stringify(st.data)) continue;
+    const saved = await store.updateRecord(farmId, a.id!, novo, st.version);
+    if (saved && saved !== 'conflict') {
+      const fresh = await loadDb(farmId);
+      await sincronizarFinanceiro(farmId, 'arrendamentos', { ...saved.data, id: a.id! }, a.id!, fresh.db, fresh.byId);
+    }
+  }
+}
+/** Pagamento marcado no financeiro numa parcela de financiamento ou arrendamento: marca a parcela na origem. */
+async function baixaNaOrigem(farm: Farm, origem: string, status: string, data?: string) {
+  const [pref, srcId, num] = origem.split(':');
+  if (!ORIGENS_PARCELA.includes(pref) || !num || num.startsWith('a')) return;
+  const src = await store.record(farm.id, srcId);
+  if (!src || src.section !== pref) return;
+  const ps = listaJSON(src.data.parcelas);
+  const p = ps.find((x) => x.n === num);
+  if (!p) return;
+  const paga = status === 'Realizado';
+  if ((p.situacao === 'Paga') === paga && (!paga || p.dataPagamento === (data || p.dataPagamento))) return;
+  if (paga) Object.assign(p, { situacao: 'Paga', dataPagamento: data || today() });
+  else {
+    p.situacao = 'Pendente';
+    delete p.dataPagamento;
+    delete p.valorPago;
+  }
+  const rec = await prepare(farm, pref, { ...src.data, parcelas: JSON.stringify(ps) }, srcId);
+  const saved = await store.updateRecord(farm.id, srcId, rec, src.version);
+  if (saved && saved !== 'conflict') await afterSave(farm.id, pref, { ...saved.data, id: srcId }, false);
 }
 async function syncAnimalWeight(farmId: string, animalId: string, db: Db, byId: Map<string, StoredRecord>) {
   const last = db.pesagens.filter((p) => p.animal === animalId).sort((a, b) => a.data.localeCompare(b.data)).at(-1);
@@ -344,6 +392,18 @@ app.put(
     }
     const out = await store.transaction(async () => {
       const prevAnimal = cur.data.animal;
+      if (section === 'financeiro' && cur.data.origem) {
+        // parcela: a resposta traz o lançamento já acertado pela origem
+        const pref = cur.data.origem.split(':')[0];
+        if (ORIGENS_PARCELA.includes(pref)) {
+          const rec = await prepare(farm, section, body, id);
+          const saved = await store.updateRecord(farm.id, id, rec, version);
+          if (saved === 'conflict') throw new HttpError(409, 'Este registro foi alterado em outra janela. Recarregue a página e tente de novo.');
+          if (!saved) throw new HttpError(404, 'Registro não encontrado.');
+          await baixaNaOrigem(farm, cur.data.origem, saved.data.status, saved.data.data);
+          return (await store.record(farm.id, id)) ?? saved;
+        }
+      }
       const rec = await prepare(farm, section, body, id);
       const saved = await store.updateRecord(farm.id, id, rec, version);
       if (saved === 'conflict')

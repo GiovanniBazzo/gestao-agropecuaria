@@ -94,6 +94,26 @@ for (const [safra, ano, sc] of [['2024/25', 2024, 58], ['2025/26', 2025, 66]]) {
   await add('operacoes', { data: `${ano}-10-21`, safra, maquina: trator.id, talhao: t1.id, horas: '46', litros: '2100', obs: 'Plantio' });
   await add('operacoes', { data: `${ano + 1}-03-11`, safra, maquina: colhe.id, talhao: t2.id, horas: '62', litros: '3400', obs: 'Colheita' });
 }
+// arrendamento da Sanga Funda (12 sc/ha) e financiamentos com parcelas vencidas já pagas
+const hojeIso = new Date().toISOString().slice(0, 10);
+const pagarVencidas = async (sec, r) => {
+  const ps = JSON.parse(r.parcelas ?? '[]').map((x) => (x.vencimento < hojeIso ? { ...x, situacao: 'Paga', dataPagamento: x.vencimento } : x));
+  return call('PUT', `${F}/records/${sec}/${r.id}`, { ...r, parcelas: JSON.stringify(ps) });
+};
+for (const [safra, ano] of [['2024/25', 2024], ['2025/26', 2025]]) {
+  const arr = await add('arrendamentos', { talhao: t2.id, safra, proprietario: 'Família Rossi', inicio: `${ano}-07-01`, fim: `${ano + 1}-06-30`, modalidade: 'Sacas por hectare', cultura: 'Soja', scHa: '12', precoSaca: '128', formaPagamento: 'Em dinheiro', numParcelas: '2', periodicidade: 'Semestral', primeiroVencimento: `${ano + 1}-05-10` });
+  if (!arr.id) throw new Error('arrendamento: ' + JSON.stringify(arr));
+  await pagarVencidas('arrendamentos', arr);
+}
+for (const fin of [
+  { instituicao: 'Banco do Brasil', contrato: '40/2024-117', tipo: 'Financiamento', categoria: 'Máquinas', linha: 'Moderfrota', finalidade: 'Colheitadeira S550', data: '2024-03-15', valor: '480000', taxa: '8.5', sistema: 'Price (parcelas iguais)', periodicidade: 'Semestral', prazo: '84', carencia: '12' },
+  { instituicao: 'Sicredi', contrato: 'CUS-2025-0931', tipo: 'Financiamento', categoria: 'Custeio agrícola', linha: 'Pronamp custeio', finalidade: 'Custeio da soja 2025/26', data: '2025-08-20', valor: '350000', taxa: '8', periodicidade: 'Pagamento único', prazo: '10' },
+  { instituicao: 'Cresol', contrato: 'EMP-7781', tipo: 'Empréstimo', categoria: 'Implementos', linha: 'Recursos livres', finalidade: 'Plantadeira', data: '2026-02-05', valor: '120000', taxa: '14', sistema: 'SAC (amortização constante)', periodicidade: 'Mensal', prazo: '24', carencia: '3' },
+]) {
+  const r = await add('financiamentos', fin);
+  if (!r.id) throw new Error('financiamento: ' + JSON.stringify(r));
+  await pagarVencidas('financiamentos', r);
+}
 await add('custos', { data: '2025-08-10', safra: '2025/26', talhao: t1.id, cultura: 'Soja', fase: 'Correção do solo', categoria: 'Corretivos', produto: 'Calcário dolomítico', unidade: 't', dose: '2', area: '120', preco: '185' });
 await add('custos', { data: '2025-06-01', safra: '2025/26', talhao: t1.id, cultura: 'Soja', fase: 'Cobertura pré-plantio', categoria: 'Sementes', produto: 'Aveia preta', unidade: 'kg', dose: '60', area: '120', preco: '1.9' });
 

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams } from 'react-router';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { fmt, fmtDate, listaJSON, produtosAplicacao, unidadeExtenso, aplicacaoNoTalhao, talhoesAplicacao, fracaoTalhao, harvestGroups, money, n, sacas, scHa, sum, type Rec } from '@agro/shared';
+import { fmt, fmtDate, listaJSON, produtosAplicacao, unidadeExtenso, aplicacaoNoTalhao, talhoesAplicacao, fracaoTalhao, harvestGroups, money, n, sacas, scHa, sum, resultadoTalhao, culturaPadrao, isValidSafra, type Rec } from '@agro/shared';
+import { ResultadoFinanceiroTalhao } from '../components/ResultadoTalhao.tsx';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { useTela } from '../tela.ts';
@@ -281,7 +282,7 @@ export function Talhoes() {
 
 export function FichaTalhao() {
   const { id } = useParams();
-  const { db, farm, toast } = useApp();
+  const { db, farm, toast, safraFiltro } = useApp();
   const t = (db.areas ?? []).find((a) => a.id === id);
   if (!t) return <Empty title="Talhão não encontrado." />;
   const polys = parseGeo(t);
@@ -291,6 +292,14 @@ export function FichaTalhao() {
   const aplic = (db.aplicacoes ?? []).filter((r) => aplicacaoNoTalhao(r, id!)).sort((a, b) => b.data.localeCompare(a.data));
   const areaAqui = (a: Rec) => talhoesAplicacao(a).find((x) => x.talhao === id)?.area ?? n(a.area);
   const colh = harvestGroups((db.colheitas ?? []).filter((r) => r.talhao === id));
+  const familia = familiaDoTalhao(db.areas ?? [], t.id!);
+  const precoSaca = (farm.propriedade?.precoSaca ?? {}) as Record<string, string>;
+  const resultados = resultadoTalhao(db, familia, (c) => n(precoSaca[culturaPadrao(c)] ?? precoSaca[c]));
+  const safraAtual = [safraFiltro, t.safra, resultados[0]?.safra].find((x) => x && isValidSafra(x) && resultados.some((r) => r.safra === x)) ?? resultados[0]?.safra;
+  const daSafra = resultados.filter((r) => r.safra === safraAtual);
+  const custoSafra = daSafra.reduce((a, r) => a + r.custo, 0);
+  const areaSafra = Math.max(0, ...daSafra.map((r) => r.area)) || n(t.area);
+  const arrendado = t.posse === 'Arrendada' || (db.arrendamentos ?? []).some((a) => familia.has(a.talhao));
 
   return (
     <>
@@ -325,6 +334,9 @@ export function FichaTalhao() {
         items={[
           { label: polys.length ? 'Área medida no mapa' : 'Área (sem mapa)', value: fmt(n(t.area)), unit: 'ha' },
           { label: 'Perímetro', value: polys.length ? fmt(geo.perimetro / 1000, 2) : '—', unit: polys.length ? 'km' : '' },
+          { label: safraAtual ? `Custo por hectare · ${safraAtual}` : 'Custo por hectare', value: safraAtual ? money(areaSafra ? custoSafra / areaSafra : 0) : '—', sub: daSafra.map((r) => r.cultura).join(' + ') || undefined },
+          { label: 'Custo total na safra', value: safraAtual ? money(custoSafra) : '—', sub: daSafra.some((r) => r.custoArrendamento) ? `${money(daSafra.reduce((a, r) => a + r.custoArrendamento, 0))} de arrendamento` : undefined },
+          ...daSafra.filter((r) => r.colhido).slice(0, 1).map((r) => ({ label: `Resultado ${r.situacao.toLowerCase()}`, value: money(r.lucro), tone: (r.lucro >= 0 ? 'positivo' : 'negativo') as 'positivo' | 'negativo', sub: `${money(r.lucroHa)} por ha` })),
           { label: 'Plantios', value: String(plantios.length) },
           { label: 'Aplicações', value: String(aplic.length) },
         ]}
@@ -342,6 +354,7 @@ export function FichaTalhao() {
       <div className="grade" style={{ '--min': '420px' } as CSSProperties}>
         <Panel title="Colheitas">
           {colh.length ? (
+            <div className="tabela-wrap">
             <table>
               <thead>
                 <tr>
@@ -364,12 +377,14 @@ export function FichaTalhao() {
                 ))}
               </tbody>
             </table>
+            </div>
           ) : (
             <p className="muted small">Nenhuma colheita.</p>
           )}
         </Panel>
         <Panel title="Plantios">
           {plantios.length ? (
+            <div className="tabela-wrap">
             <table>
               <thead>
                 <tr>
@@ -394,11 +409,20 @@ export function FichaTalhao() {
                 ))}
               </tbody>
             </table>
+            </div>
           ) : (
             <p className="muted small">Nenhum plantio.</p>
           )}
         </Panel>
       </div>
+      <ResultadoFinanceiroTalhao key={safraAtual} resultados={resultados} safraInicial={safraAtual} />
+      {arrendado && (
+        <>
+          <h2 className="secao-titulo">Arrendamento</h2>
+          {t.posse !== 'Arrendada' && <p className="muted small">Este talhão não está mais marcado como arrendado; os contratos anteriores ficam no histórico.</p>}
+          <ModulePage section="arrendamentos" semTitulo filtro={(r) => familia.has(r.talhao)} defaults={{ talhao: t.id!, safra: t.safra ?? '', formaPagamento: 'Em dinheiro', modalidade: 'Sacas por hectare' }} />
+        </>
+      )}
       <h2 className="secao-titulo">Fertilidade do solo</h2>
       <FertilidadeDoTalhao ids={familiaDoTalhao(db.areas ?? [], t.id!)} link />
       <Panel title="Aplicações">

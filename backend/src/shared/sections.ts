@@ -28,7 +28,9 @@ export type FieldType =
   | 'produtosAplicacao' // produtos de uma entrada de aplicação (JSON)
   | 'maquinasOp' // máquinas, implementos e diesel de uma operação (JSON)
   | 'inoculantes' // inoculantes do plantio (JSON)
-  | 'talhoesAplicacao'; // talhões de uma aplicação, cada um com área total ou parcial (JSON)
+  | 'talhoesAplicacao' // talhões de uma aplicação, cada um com área total ou parcial (JSON)
+  | 'parcelas' // parcelas com vencimento, valor e pagamento (JSON)
+  | 'antecipacoes'; // amortizações antecipadas de um financiamento (JSON)
 
 export interface Field {
   name: string;
@@ -122,6 +124,7 @@ export const CATEGORIAS_FINANCEIRO = [
   'Prestação e contratação de serviços',
   'Receitas passivas',
   'Venda de leite',
+  'Financiamentos e empréstimos',
   'Outras receitas e despesas',
 ];
 /** Categorias que definem sozinhas se o lançamento é receita ou despesa. */
@@ -188,6 +191,14 @@ export const FONTES_RECEITA_PASSIVA = [
   'Outras receitas recorrentes',
 ];
 export const PERIODICIDADES = ['Mensal', 'Trimestral', 'Semestral', 'Anual'];
+
+export const CATEGORIAS_FINANCIAMENTO = ['Custeio agrícola', 'Custeio pecuário', 'Investimentos', 'Máquinas', 'Implementos', 'Imóveis', 'Outros'];
+export const SISTEMAS_AMORTIZACAO = ['Price (parcelas iguais)', 'SAC (amortização constante)'];
+export const PERIODICIDADES_FINANCIAMENTO = ['Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual', 'Pagamento único'];
+export const MODALIDADES_ARRENDAMENTO = ['Sacas por hectare', 'Sacas pela área total', 'R$ por hectare', 'Valor fixo (R$)', '% da produção'];
+export const PAGAMENTO_ARRENDAMENTO = ['Em dinheiro', 'Em grãos (entrega direta)'];
+const arrSacas = (r: Rec) => ['Sacas por hectare', 'Sacas pela área total', '% da produção'].includes(r.modalidade ?? '');
+const finUnico = (r: Rec) => r.periodicidade === 'Pagamento único';
 
 export const FASES_CUSTO = [
   'Cobertura pré-plantio',
@@ -293,7 +304,9 @@ export const LEGADO_PLANTIO: [string, string][] = [
 ];
 
 /** Lançamento financeiro gerado por outro módulo: valor e categoria vêm da origem. */
-export const ORIGENS_FINANCEIRO = ['vendasLeite', 'precos', 'graos', 'diesel', 'manutencoes', 'rebanho-compra', 'rebanho-venda', 'patrimonio-compra', 'patrimonio-venda'];
+export const ORIGENS_FINANCEIRO = ['vendasLeite', 'precos', 'graos', 'diesel', 'manutencoes', 'rebanho-compra', 'rebanho-venda', 'patrimonio-compra', 'patrimonio-venda', 'financiamentos', 'arrendamentos'];
+/** Parcelas de financiamentos e arrendamentos: pagar no financeiro marca a parcela na origem. */
+export const ORIGENS_PARCELA = ['financiamentos', 'arrendamentos'];
 export const origemTravada = (origem?: string) => !!origem && ORIGENS_FINANCEIRO.includes(origem.split(':')[0]);
 
 export const PROFUNDIDADES_SOLO = ['0–10 cm', '10–20 cm', '0–20 cm', '20–40 cm', 'Outra'];
@@ -336,6 +349,7 @@ export const UNIDADES_INOCULACAO = ['mL/50 kg', 'g/50 kg', 'L/ha', 'mL/ha', 'dos
 
 const salvaSemente = (r: Rec) => r.salvarSementes === 'Sim';
 
+const n0 = (v?: string) => Number(v || 0) || 0;
 const isTrigo = (r: Rec) => /trigo/i.test(r.cultura ?? '');
 
 const list: Section[] = [
@@ -539,6 +553,42 @@ const list: Section[] = [
       f('obs', 'Observações', 'textarea'),
     ],
     columns: ['data', 'cultura', 'comprador', 'kg', 'preco', 'status'],
+  },
+  {
+    key: 'arrendamentos',
+    title: 'Arrendamentos',
+    desc: 'Áreas arrendadas de terceiros, por talhão e safra. O custo entra no custo de produção do talhão e as parcelas vão para as contas a pagar, sem lançar duas vezes.',
+    group: 'agricultura',
+    sector: 'agricultura',
+    labelField: 'proprietario',
+    fields: [
+      f('talhao', 'Talhão arrendado', 'area', true, undefined, { grupo: 'Contrato' }),
+      f('safra', 'Safra', 'safra', true),
+      f('proprietario', 'Proprietário da área', 'text', true),
+      f('inicio', 'Início do contrato', 'date', true),
+      f('fim', 'Término do contrato', 'date', false, undefined, { inicioDe: 'inicio' }),
+      f('area', 'Área arrendada (ha)', 'positive', false, undefined, { hint: 'Vazio = área do talhão' }),
+      f('modalidade', 'Modalidade de pagamento', 'select', true, MODALIDADES_ARRENDAMENTO, { grupo: 'Valor' }),
+      f('cultura', 'Cultura de referência', 'cultura', false, undefined, { hint: 'Cultura do preço da saca e a que recebe o custo nos resultados' }),
+      f('scHa', 'Sacas por hectare', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'Sacas por hectare' }),
+      f('scTotal', 'Sacas pela área total', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'Sacas pela área total' }),
+      f('reaisHa', 'Valor por hectare (R$)', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'R$ por hectare' }),
+      f('valorFixo', 'Valor fixo do contrato (R$)', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'Valor fixo (R$)' }),
+      f('percentual', 'Percentual da produção (%)', 'positive', true, undefined, { showIf: (r) => r.modalidade === '% da produção', hint: 'Calculado sobre as sacas colhidas no talhão' }),
+      f('precoSaca', 'Valor da saca para o cálculo (R$)', 'positive', true, undefined, { showIf: arrSacas }),
+      f('formaPagamento', 'Forma de pagamento', 'select', true, PAGAMENTO_ARRENDAMENTO, { hint: 'Em grãos: entra no custo, mas não no caixa' }),
+      f('numParcelas', 'Número de parcelas', 'integer', false, undefined, { grupo: 'Vencimentos', hint: 'Padrão: 1' }),
+      f('primeiroVencimento', 'Primeiro vencimento', 'date', true),
+      f('periodicidade', 'Periodicidade das parcelas', 'select', false, PERIODICIDADES, { showIf: (r) => n0(r.numParcelas) > 1 }),
+      f('parcelas', 'Parcelas', 'parcelas'),
+      f('documentos', 'Contrato e documentos', 'documentos', false, undefined, { grupo: 'Documentos' }),
+      f('obs', 'Observações', 'textarea'),
+      f('custoHa', 'Custo por ha (R$)', 'number', false, undefined, { computed: true }),
+      f('custo', 'Custo total (R$)', 'number', false, undefined, { computed: true }),
+      f('pago', 'Pago (R$)', 'number', false, undefined, { computed: true }),
+      f('situacao', 'Situação', 'text', false, undefined, { computed: true }),
+    ],
+    columns: ['safra', 'talhao', 'proprietario', 'modalidade', 'custoHa', 'custo', 'pago', 'situacao'],
   },
   {
     key: 'analisesSolo',
@@ -956,6 +1006,42 @@ const list: Section[] = [
     columns: ['data', 'vencimento', 'tipo', 'categoria', 'descricao', 'valor', 'status'],
   },
   {
+    key: 'financiamentos',
+    title: 'Financiamentos',
+    desc: 'Financiamentos e empréstimos, independentes da safra. As parcelas entram nas contas a pagar; pagar no financeiro dá baixa na parcela. A liberação do crédito não entra como receita, e as compras feitas com ele já estão nos custos.',
+    group: 'administracao',
+    sector: 'financeiro',
+    labelField: 'instituicao',
+    fields: [
+      f('instituicao', 'Instituição financeira', 'text', true, undefined, { grupo: 'Contrato' }),
+      f('contrato', 'Número do contrato'),
+      f('tipo', 'Tipo', 'select', true, ['Financiamento', 'Empréstimo']),
+      f('categoria', 'Classificação', 'select', true, CATEGORIAS_FINANCIAMENTO),
+      f('linha', 'Linha de crédito', 'text', false, undefined, { hint: 'Ex.: Pronaf, Pronamp, Moderfrota, recursos livres' }),
+      f('finalidade', 'Finalidade', 'text', true),
+      f('data', 'Data da contratação', 'date', true, undefined, { grupo: 'Condições' }),
+      f('valor', 'Valor financiado (R$)', 'positive', true),
+      f('taxa', 'Taxa de juros (% ao ano)', 'number', true),
+      f('sistema', 'Sistema de amortização', 'select', true, SISTEMAS_AMORTIZACAO, { showIf: (r) => !finUnico(r) }),
+      f('periodicidade', 'Periodicidade dos pagamentos', 'select', true, PERIODICIDADES_FINANCIAMENTO),
+      f('prazo', 'Prazo total (meses)', 'integer', true),
+      f('carencia', 'Carência (meses)', 'integer', false, undefined, { showIf: (r) => !finUnico(r), hint: 'Os juros da carência são pagos com a primeira parcela' }),
+      f('numParcelas', 'Quantidade de parcelas', 'integer', false, undefined, { showIf: (r) => !finUnico(r), hint: 'Vazio = calculada pelo prazo, carência e periodicidade' }),
+      f('primeiroVencimento', 'Primeiro vencimento', 'date', false, undefined, { hint: 'Vazio = após a carência' }),
+      f('encargos', 'Outros encargos (R$)', 'number', false, undefined, { hint: 'IOF, seguro, tarifas: divididos entre as parcelas' }),
+      f('parcelas', 'Parcelas', 'parcelas', false, undefined, { grupo: 'Parcelas' }),
+      f('antecipacoes', 'Amortizações antecipadas', 'antecipacoes'),
+      f('documentos', 'Contrato e documentos', 'documentos', false, undefined, { grupo: 'Documentos' }),
+      f('obs', 'Observações', 'textarea'),
+      f('saldo', 'Saldo devedor (R$)', 'number', false, undefined, { computed: true }),
+      f('totalPago', 'Total pago (R$)', 'number', false, undefined, { computed: true }),
+      f('totalAPagar', 'Total a pagar (R$)', 'number', false, undefined, { computed: true }),
+      f('proximoVencimento', 'Próximo vencimento', 'date', false, undefined, { computed: true }),
+      f('situacao', 'Situação', 'text', false, undefined, { computed: true }),
+    ],
+    columns: ['instituicao', 'categoria', 'data', 'valor', 'saldo', 'totalAPagar', 'proximoVencimento', 'situacao'],
+  },
+  {
     key: 'estoque',
     title: 'Estoque',
     desc: 'Sementes, fertilizantes e defensivos comprados têm o saldo calculado sozinho (compras menos o usado). Use esta lista para os demais itens.',
@@ -1072,7 +1158,7 @@ const list: Section[] = [
   {
     key: 'contratos',
     title: 'Contratos',
-    desc: 'Arrendamentos e financiamentos. As parcelas devem ser lançadas no financeiro.',
+    desc: 'Outros contratos da propriedade. Financiamentos e arrendamentos têm módulos próprios, com parcelas integradas ao financeiro.',
     group: 'administracao',
     sector: 'financeiro',
     labelField: 'nome',

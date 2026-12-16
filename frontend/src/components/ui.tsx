@@ -33,10 +33,12 @@ export interface Metric {
   value: ReactNode;
   unit?: string;
   tone?: 'positivo' | 'negativo';
+  /** Linha de apoio abaixo do valor. */
+  sub?: ReactNode;
 }
-export function Metrics({ items }: { items: Metric[] }) {
+export function Metrics({ items, colunas }: { items: Metric[]; /** Colunas fixas em telas largas (ex.: 3 para 6 indicadores). */ colunas?: number }) {
   return (
-    <dl className="metricas">
+    <dl className={'metricas' + (colunas ? ' col-' + colunas : '')}>
       {items.map((m) => (
         <div key={m.label} className={'metrica ' + (m.tone ?? '')}>
           <dt>{m.label}</dt>
@@ -44,6 +46,7 @@ export function Metrics({ items }: { items: Metric[] }) {
             {m.value}
             {m.unit && <small>{m.unit}</small>}
           </dd>
+          {m.sub && <dd className="metrica-sub">{m.sub}</dd>}
         </div>
       ))}
     </dl>

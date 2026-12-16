@@ -1,5 +1,5 @@
 // Painéis da administração: financeiro (contas, fluxo de caixa, categorias), patrimônio e receitas passivas.
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { Link } from 'react-router';
 import {
   financeTotals,
@@ -19,6 +19,13 @@ import {
   fmt,
   fmtDate,
   n,
+  has,
+  resumoFinanciamento,
+  parcelasDe,
+  valorParcela,
+  situacaoParcela,
+  evolucaoEndividamento,
+  type Parcela,
   type Rec,
 } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
@@ -448,6 +455,127 @@ export function ReceitasPainel({ rows }: { rows: Rec[] }) {
       <Panel title="Evolução das receitas passivas (recebidas)">
         <BarChart title="Recebido por mês" data={porMes} format={money} />
       </Panel>
+    </>
+  );
+}
+
+// ---------------- Financiamentos ----------------
+export function FinanciamentosPainel({ rows }: { rows: Rec[] }) {
+  const { farm, reload, toast } = useApp();
+  const [pagando, setPagando] = useState('');
+  const hoje = today();
+  const resumos = rows.map((r) => ({ r, x: resumoFinanciamento(r, hoje) }));
+  const ativos = resumos.filter(({ x }) => !x.quitado);
+  const tot = (k: 'saldo' | 'totalPago' | 'totalAPagar' | 'jurosAPagar' | 'valorAtrasado' | 'atrasadas') => resumos.reduce((a, { x }) => a + x[k], 0);
+  const proximas = rows
+    .flatMap((r) => parcelasDe(r).filter((p) => p.situacao !== 'Paga').map((p) => ({ r, p })))
+    .sort((a, b) => a.p.vencimento.localeCompare(b.p.vencimento))
+    .filter(({ p }, i) => p.vencimento < hoje || i < 12);
+  const evolucao = evolucaoEndividamento(rows, hoje);
+  // pagamentos previstos por ano (amortização + juros + encargos)
+  const porAno = new Map<string, number>();
+  for (const r of rows) for (const p of parcelasDe(r)) if (p.situacao !== 'Paga') porAno.set(p.vencimento.slice(0, 4), (porAno.get(p.vencimento.slice(0, 4)) ?? 0) + valorParcela(p));
+  const agrupar = (k: (r: Rec) => string) => {
+    const m = new Map<string, number>();
+    for (const { r, x } of ativos) m.set(k(r) || 'Outros', (m.get(k(r) || 'Outros') ?? 0) + x.saldo);
+    return [...m].map(([label, value]) => ({ label, value })).filter((p) => p.value > 0).sort((a, b) => b.value - a.value);
+  };
+
+  async function pagar(r: Rec, p: Parcela) {
+    const chave = r.id + ':' + p.n;
+    setPagando(chave);
+    try {
+      const ps = parcelasDe(r).map((x) => (x.n === p.n ? { ...x, situacao: 'Paga' as const, dataPagamento: p.vencimento < hoje ? p.vencimento : hoje } : x));
+      await api.update(farm.id, 'financiamentos', r.id!, { ...r, parcelas: JSON.stringify(ps) });
+      await reload();
+      toast(`Parcela ${p.n} paga e lançada no financeiro.`);
+    } catch (e) {
+      toast(e instanceof ApiError ? e.message : 'Não foi possível registrar.', 'erro');
+    } finally {
+      setPagando('');
+    }
+  }
+
+  if (!rows.length) return null;
+  return (
+    <>
+      <Panel title="Resumo dos financiamentos" aside={<span className="muted small">Todas as safras · {ativos.length} ativo(s)</span>}>
+        <Metrics
+          items={[
+            { label: 'Total financiado', value: money(rows.reduce((a, r) => a + n(r.valor), 0)) },
+            { label: 'Total pago', value: money(tot('totalPago')) },
+            { label: 'Total a pagar', value: money(tot('totalAPagar')), sub: `${money(tot('jurosAPagar'))} de juros` },
+            { label: 'Saldo devedor', value: money(tot('saldo')) },
+            { label: 'Parcelas atrasadas', value: String(tot('atrasadas')), sub: tot('atrasadas') ? money(tot('valorAtrasado')) : undefined, tone: tot('atrasadas') ? 'negativo' : undefined },
+          ]}
+        />
+      </Panel>
+      {proximas.length > 0 && (
+        <Panel title="Próximas parcelas">
+          <div className="tabela-wrap">
+            <table className="tabela-detalhe">
+              <thead>
+                <tr>
+                  <th className="c">Vencimento</th>
+                  <th>Financiamento</th>
+                  <th className="c">Parcela</th>
+                  <th className="c">Amortização</th>
+                  <th className="c">Juros e encargos</th>
+                  <th className="c">Valor</th>
+                  <th className="c">Situação</th>
+                  <th className="acoes">
+                    <span className="sr-only">Ações</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {proximas.map(({ r, p }) => {
+                  const sit = situacaoParcela(p, hoje);
+                  return (
+                    <tr key={r.id + p.n}>
+                      <td className="c">{fmtDate(p.vencimento)}</td>
+                      <td>
+                        {r.instituicao} <span className="muted small">· {r.finalidade || r.categoria}</span>
+                      </td>
+                      <td className="c">
+                        {p.n}/{parcelasDe(r).length}
+                      </td>
+                      <td className="c">{has(p.amortizacao) ? money(n(p.amortizacao)) : '—'}</td>
+                      <td className="c">{money(n(p.juros) + n(p.encargos))}</td>
+                      <td className="c">
+                        <strong>{money(valorParcela(p))}</strong>
+                      </td>
+                      <td className="c">
+                        <span className={'etiqueta ' + (sit === 'Atrasada' ? 'alerta' : 'grao')}>{sit}</span>
+                      </td>
+                      <td className="acoes">
+                        <button type="button" className="btn texto" disabled={pagando === r.id + ':' + p.n} onClick={() => pagar(r, p)}>
+                          Registrar pagamento
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Panel>
+      )}
+      <div className="grade" style={{ '--min': '360px' } as CSSProperties}>
+        <Panel title="Evolução do saldo devedor">
+          <LineChart title="Saldo devedor" data={evolucao.map((e) => ({ label: mesTexto(e.mes), value: e.saldo }))} format={moneyCurto} />
+          <p className="muted small">Inclui as parcelas futuras previstas no contrato.</p>
+        </Panel>
+        <Panel title="Pagamentos previstos por ano">
+          <BarChart title="A pagar por ano" data={[...porAno].sort().map(([label, value]) => ({ label, value }))} format={money} />
+        </Panel>
+        <Panel title="Endividamento por classificação">
+          <Donut title="Saldo devedor por classificação" data={agrupar((r) => r.categoria)} format={money} />
+        </Panel>
+        <Panel title="Endividamento por instituição">
+          <BarChart title="Saldo devedor por instituição" data={agrupar((r) => r.instituicao)} format={money} />
+        </Panel>
+      </div>
     </>
   );
 }

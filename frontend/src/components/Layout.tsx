@@ -39,6 +39,7 @@ export const MENU: { title: string; items: Item[] }[] = [
       { to: '/resumo-custos', label: 'Resumo de custos', sector: 'agricultura' },
       m('colheitas'),
       m('graos', 'Grãos'),
+      m('arrendamentos'),
       m('clima'),
     ],
   },
@@ -50,6 +51,7 @@ export const MENU: { title: string; items: Item[] }[] = [
     title: 'Administração',
     items: [
       m('financeiro'),
+      m('financiamentos'),
       m('receitas'),
       m('estoque'),
       m('ajustes'),

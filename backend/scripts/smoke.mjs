@@ -180,10 +180,36 @@ ok(r.status === 201, 'talhão copiado para outra safra');
 r = await call('POST', `/api/farms/${farm.id}/safras/excluir`, { safra: '2030/31' });
 ok(r.status === 200 && r.json.removidos === 1 && !r.json.farm.safras.includes('2030/31'), 'exclui safra com seus registros');
 
+// financiamentos e arrendamentos: parcelas nas contas a pagar, pagamento no financeiro marca a parcela
+r = await call('POST', `${F}/financiamentos`, { instituicao: 'Banco Teste', tipo: 'Financiamento', categoria: 'Máquinas', finalidade: 'Trator', data: '2026-01-10', valor: '90000', taxa: '10', periodicidade: 'Anual', prazo: '36', sistema: 'SAC (amortização constante)' });
+ok(r.status === 201 && JSON.parse(r.json.parcelas).length === 3 && r.json.saldo === '90000', 'financiamento gera as parcelas');
+const fin = r.json;
+r = await call('GET', F);
+const parcelasFin = r.json.financeiro.filter((f) => (f.origem ?? '').startsWith(`financiamentos:${fin.id}:`));
+ok(parcelasFin.length === 3 && parcelasFin.every((f) => f.status === 'Pendente' && f.vencimento), 'parcelas vão para as contas a pagar');
+const p1 = parcelasFin.find((f) => f.origem.endsWith(':1'));
+r = await call('PUT', `${F}/financeiro/${p1.id}`, { ...p1, status: 'Realizado', data: '2027-01-09' });
+ok(r.status === 200 && r.json.status === 'Realizado', 'paga a parcela no financeiro');
+r = await call('GET', F);
+const finDepois = r.json.financiamentos.find((x) => x.id === fin.id);
+ok(JSON.parse(finDepois.parcelas)[0].situacao === 'Paga' && finDepois.saldo === '60000', 'parcela marcada como paga no financiamento');
+const tal = r.json.areas.find((x) => x.id === talhao);
+r = await call('POST', `${F}/arrendamentos`, { talhao, safra, proprietario: 'Vizinho', inicio: '2026-07-01', modalidade: 'R$ por hectare', reaisHa: '1000', formaPagamento: 'Em dinheiro', primeiroVencimento: '2027-05-10' });
+ok(r.status === 422 && /arrendado/.test(r.json.fields?.talhao), 'arrendamento só em talhão arrendado');
+await call('PUT', `${F}/areas/${talhao}`, { ...tal, posse: 'Arrendada' });
+r = await call('POST', `${F}/arrendamentos`, { talhao, safra, proprietario: 'Vizinho', inicio: '2026-07-01', modalidade: 'R$ por hectare', reaisHa: '1000', formaPagamento: 'Em dinheiro', primeiroVencimento: '2027-05-10' });
+ok(r.status === 201 && Number(r.json.custo) > 0, 'arrendamento calcula o custo');
+const arr = r.json;
+r = await call('GET', F);
+ok(r.json.financeiro.some((f) => f.origem === `arrendamentos:${arr.id}:1` && f.categoria === 'Arrendamentos'), 'arrendamento nas contas a pagar');
+r = await call('DELETE', `${F}/financiamentos/${fin.id}`);
+r = await call('GET', F);
+ok(!r.json.financeiro.some((f) => (f.origem ?? '').startsWith(`financiamentos:${fin.id}`)), 'excluir o financiamento remove as parcelas do financeiro');
+
 r = await call('GET', `/api/farms/${farm.id}/backup`);
 const backup = r.json;
 r = await call('POST', `/api/farms/${farm.id}/restore`, backup);
-ok(r.status === 200 && r.json.count === 32, "backup e restauração (" + JSON.stringify(r.json) + ")");
+ok(r.status === 200 && r.json.count === 34, "backup e restauração (" + JSON.stringify(r.json) + ")");
 r = await call('GET', F);
 const filha = r.json.rebanho.find((a) => a.idAnimal === 'C1');
 ok(r.json.rebanho.some((a) => a.id === filha.mae), 'vínculos preservados na restauração');

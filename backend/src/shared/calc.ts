@@ -1,5 +1,6 @@
 // Regras de negócio e cálculos, portados do app original.
 import { CULTURAS, CATEGORIAS_FINANCEIRO, CATEGORIAS_INVESTIMENTO, DEPRECIACAO_PADRAO, VALORIZA, type Rec } from './sections.ts';
+import { custoArrendamento, culturaArrendamento, parcelasDe, valorParcela, valorPagoParcela, antecipacoesDe, resumoFinanciamento, totalParcelas, situacaoParcela } from './financas.ts';
 
 export type Db = Record<string, Rec[]>;
 
@@ -1073,6 +1074,14 @@ export function automaticCosts(db: Db): Rec[] {
       }
       out.push({ id: `auto-diesel-${sec}-${r.id}`, auto: '1', data: r.data, safra: r.safra, talhao: r.talhao, cultura: r.cultura, fase: sec === 'colheitas' ? 'Colheita' : sec === 'plantios' ? 'Plantio' : 'Vegetativo', categoria: 'Combustível', produto: `Diesel — ${sec === 'plantios' ? 'plantio' : sec === 'colheitas' ? 'colheita' : 'aplicação'}`, unidade: 'L', dose: String(d.litros / d.area), area: String(d.area), preco: String(d.custo / d.litros) });
     }
+  // arrendamento: custo da área na safra, na cultura de referência (ou na do plantio)
+  for (const r of db.arrendamentos ?? []) {
+    if (!r.safra || !r.talhao) continue;
+    const c = custoArrendamento(r, db);
+    const cultura = culturaArrendamento(r, db);
+    if (!(c.total > 0) || !(c.area > 0) || !cultura) continue;
+    out.push({ id: 'auto-arr-' + r.id, auto: '1', data: r.inicio || '', safra: r.safra, talhao: r.talhao, cultura, fase: 'Plantio', categoria: 'Arrendamento', produto: `Arrendamento — ${r.proprietario ?? ''}`.trim(), unidade: 'ha', dose: '1', area: String(c.area), preco: String(c.total / c.area) });
+  }
   const key = (r: Rec) =>
     [r.data, r.safra, r.talhao, r.cultura?.toLowerCase(), r.categoria, r.produto?.toLowerCase()].join('|');
   const manual = new Set((db.custos ?? []).map(key));
@@ -1512,6 +1521,7 @@ export const breakEven = (custoHa: number, precoSaca: number) => (precoSaca > 0 
 /** Natureza do lançamento: produção/operação, investimento em bens ou receita passiva. */
 export function naturezaFinanceira(r: Rec): string {
   if (r.categoria === 'Receitas passivas' || (r.origem ?? '').startsWith('receitas:')) return 'Receita passiva';
+  if (r.categoria === 'Financiamentos e empréstimos' || (r.origem ?? '').startsWith('financiamentos:')) return 'Financiamento';
   if (CATEGORIAS_INVESTIMENTO.includes(r.categoria ?? '') || /^patrimonio-/.test(r.origem ?? '')) return 'Investimento';
   return 'Operacional';
 }
@@ -1543,6 +1553,9 @@ export interface LancamentoOrigem {
   cultura: string;
   /** Situação inicial: depois o produtor marca pagamentos e recebimentos no financeiro. */
   status: 'Realizado' | 'Pendente';
+  /** Parcelas: a situação vem sempre da origem (pagar no financeiro marca a parcela). */
+  travarSituacao?: boolean;
+  vencimento?: string;
 }
 /** Prefixos de origem que cada módulo gera no financeiro. */
 export const ORIGENS_DO_MODULO: Record<string, string[]> = {
@@ -1553,7 +1566,12 @@ export const ORIGENS_DO_MODULO: Record<string, string[]> = {
   manutencoes: ['manutencoes'],
   rebanho: ['rebanho-compra', 'rebanho-venda'],
   patrimonio: ['patrimonio-compra', 'patrimonio-venda'],
+  financiamentos: ['financiamentos'],
+  arrendamentos: ['arrendamentos'],
 };
+/** O lançamento pertence ao registro de origem (`prefixo:id` ou, nas parcelas, `prefixo:id:parcela`). */
+export const origemDoRegistro = (origem: string | undefined, prefixo: string, id: string) => !!origem && (origem === `${prefixo}:${id}` || origem.startsWith(`${prefixo}:${id}:`));
+const ATIVIDADE_FINANCIAMENTO: Record<string, string> = { 'Custeio agrícola': 'Agricultura', 'Custeio pecuário': 'Pecuária' };
 /**
  * Lançamentos financeiros que um registro de compra/venda deve ter. A compra de insumos entra aqui;
  * o consumo nos talhões não (vai para custos/resultados), evitando contar duas vezes.
@@ -1596,6 +1614,33 @@ export function lancamentosDe(section: string, r: Rec, db: Db): LancamentoOrigem
         out.push({ ...base, origem: `rebanho-venda:${id}`, tipo: 'Receita', categoria: 'Compra e venda de gado', valor: n(r.venda), data: r.saida, safra: safraDaData(r.saida), atividade: 'Pecuária', descricao: `Venda de ${r.idAnimal}${r.lote ? ' · ' + r.lote : ''}` });
       return out;
     }
+    case 'financiamentos': {
+      const ps = parcelasDe(r);
+      const N = Math.max(ps.length, totalParcelas(r));
+      const atividade = ATIVIDADE_FINANCIAMENTO[r.categoria ?? ''] ?? 'Geral';
+      const nome = [r.instituicao, r.contrato ? 'contrato ' + r.contrato : ''].filter(Boolean).join(' · ');
+      const out: LancamentoOrigem[] = ps
+        .filter((p) => p.vencimento && valorParcela(p) > 0)
+        .map((p) => ({ ...base, safra: '', origem: `financiamentos:${id}:${p.n}`, tipo: 'Despesa', categoria: 'Financiamentos e empréstimos', atividade,
+          valor: round(p.situacao === 'Paga' ? valorPagoParcela(p) : valorParcela(p), 2), data: p.situacao === 'Paga' ? p.dataPagamento || p.vencimento : p.vencimento, vencimento: p.vencimento,
+          descricao: `Parcela ${p.n}/${N} · ${nome}`, status: p.situacao === 'Paga' ? 'Realizado' : 'Pendente', travarSituacao: true }));
+      antecipacoesDe(r).forEach((x, i) => {
+        if (x.data && n(x.valor) > 0)
+          out.push({ ...base, safra: '', origem: `financiamentos:${id}:a${i + 1}`, tipo: 'Despesa', categoria: 'Financiamentos e empréstimos', atividade, valor: round(n(x.valor), 2), data: x.data, descricao: `Amortização antecipada · ${nome}`, status: 'Realizado', travarSituacao: true });
+      });
+      return out;
+    }
+    case 'arrendamentos': {
+      if (r.formaPagamento !== 'Em dinheiro') return [];
+      const ps = parcelasDe(r);
+      const cultura = culturaArrendamento(r, db);
+      const talhao = (db.areas ?? []).find((a) => a.id === r.talhao)?.nome ?? '';
+      return ps
+        .filter((p) => p.vencimento && valorParcela(p) > 0)
+        .map((p) => ({ ...base, origem: `arrendamentos:${id}:${p.n}`, tipo: 'Despesa', categoria: 'Arrendamentos', atividade: 'Agricultura', cultura: culturaPadrao(cultura),
+          valor: round(p.situacao === 'Paga' ? valorPagoParcela(p) : valorParcela(p), 2), data: p.situacao === 'Paga' ? p.dataPagamento || p.vencimento : p.vencimento, vencimento: p.vencimento,
+          descricao: [`Arrendamento${ps.length > 1 ? ` · parcela ${p.n}/${ps.length}` : ''}`, talhao, r.proprietario].filter(Boolean).join(' · '), status: p.situacao === 'Paga' ? 'Realizado' : 'Pendente', travarSituacao: true }));
+    }
     case 'patrimonio': {
       if (r.tipo === 'Dívida') return [];
       const out: LancamentoOrigem[] = [];
@@ -1626,6 +1671,7 @@ export const registroFinanceiro = (l: LancamentoOrigem): Rec => ({
   cultura: l.cultura,
   status: l.status,
   ...(l.status === 'Realizado' ? { data: l.data } : { vencimento: l.data }),
+  ...(l.vencimento ? { vencimento: l.vencimento } : {}),
 });
 
 /** Entradas e saídas por mês: realizadas (data de pagamento) e previstas (vencimento das pendentes). */
@@ -1692,9 +1738,9 @@ export function resumoPatrimonio(rows: Rec[]) {
 }
 
 // ---------------- Receitas passivas ----------------
-const MESES_PERIODO: Record<string, number> = { Mensal: 1, Trimestral: 3, Semestral: 6, Anual: 12 };
+const MESES_PERIODO: Record<string, number> = { Mensal: 1, Bimestral: 2, Trimestral: 3, Semestral: 6, Anual: 12 };
 export const mesesDoPeriodo = (p?: string) => MESES_PERIODO[p ?? ''] ?? 1;
-function somarMeses(iso: string, meses: number) {
+export function somarMeses(iso: string, meses: number) {
   const [y, m, d] = iso.split('-').map(Number);
   const alvo = new Date(Date.UTC(y, m - 1 + meses, 1));
   const ultimo = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1, 0)).getUTCDate();
@@ -1750,6 +1796,16 @@ export function alertas(db: Db, nomes: (section: string, id?: string) => string,
     for (const o of ocorrenciasReceita(r, hoje))
       if (o.data < hoje && o.data >= addDays(hoje, -60) && !(db.financeiro ?? []).some((f) => f.origem === chaveRecebimento(r, o.data)))
         out.push({ tipo: 'conta', texto: `Receita passiva a confirmar: ${r.descricao} (${fmtDate(o.data)}, ${money(o.valor)})`, section: 'receitas', id: r.id });
+  // parcelas de financiamentos e arrendamentos que vencem nos próximos 15 dias (as vencidas aparecem como contas vencidas)
+  const ate15 = addDays(hoje, 15);
+  for (const sec of ['financiamentos', 'arrendamentos'])
+    for (const r of db[sec] ?? [])
+      for (const p of parcelasDe(r))
+        if (p.situacao !== 'Paga' && p.vencimento >= hoje && p.vencimento <= ate15)
+          out.push({ tipo: 'conta', texto: `Parcela ${p.n} ${sec === 'financiamentos' ? 'do financiamento ' + (r.instituicao ?? '') : 'do arrendamento de ' + nomes('areas', r.talhao)} vence em ${fmtDate(p.vencimento)} (${money(valorParcela(p))})`, section: sec, id: r.id });
+  for (const r of db.arrendamentos ?? [])
+    if (r.fim && r.fim >= hoje && r.fim <= addDays(hoje, 60))
+      out.push({ tipo: 'agenda', texto: `Contrato de arrendamento de ${nomes('areas', r.talhao)} (${r.proprietario}) termina em ${fmtDate(r.fim)}`, section: 'arrendamentos', id: r.id });
   for (const e of db.estoque ?? []) {
     if (has(e.minimo) && n(e.quantidade) <= n(e.minimo))
       out.push({ tipo: 'estoque', texto: `${e.produto}: ${fmt(n(e.quantidade))} ${e.unidade} (mínimo ${fmt(n(e.minimo))})`, section: 'estoque', id: e.id });
@@ -1855,6 +1911,25 @@ export function indicadores(section: string, r: Rec, db: Db): string[] {
     }
     case 'financeiro':
       return [r.natureza || naturezaFinanceira(r), r.origem && !r.origem.startsWith('receitas:') ? 'automático' : ''].filter(Boolean);
+    case 'financiamentos': {
+      const x = resumoFinanciamento(r);
+      const ps = parcelasDe(r);
+      const out = [`${ps.filter((p) => p.situacao === 'Paga').length} de ${ps.length} parcela(s) paga(s)`, `pago ${money(x.totalPago)}`];
+      if (x.atrasadas) out.push(`${x.atrasadas} atrasada(s): ${money(x.valorAtrasado)}`);
+      if (x.proximo) out.push(`próxima ${fmtDate(x.proximo.vencimento)}: ${money(valorParcela(x.proximo))}`);
+      return out;
+    }
+    case 'arrendamentos': {
+      const c = custoArrendamento(r, db);
+      const out: string[] = [];
+      if (c.sacas) out.push(`${fmt(c.sacas, 1)} sc`);
+      if (c.aguardandoColheita) out.push('valor sai após a colheita');
+      const ps = parcelasDe(r);
+      const atras = ps.filter((p) => situacaoParcela(p) === 'Atrasada').length;
+      if (atras) out.push(`${atras} parcela(s) atrasada(s)`);
+      if (r.formaPagamento !== 'Em dinheiro') out.push('pago em grãos');
+      return out;
+    }
     case 'estoque':
       return has(r.minimo) && n(r.quantidade) <= n(r.minimo) ? ['abaixo do mínimo'] : [];
     default:

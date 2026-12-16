@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useParams, Navigate } from 'react-router';
+import { useParams, Navigate, useNavigate } from 'react-router';
 import { SECTIONS, type Rec } from '@agro/shared';
 import { useApp, hasSafra } from '../state.tsx';
-import { PageHeader, Panel, printPage } from '../components/ui.tsx';
+import { PageHeader, Panel, Tabs, printPage } from '../components/ui.tsx';
 import { RecordForm } from '../components/RecordForm.tsx';
 import { RecordTable } from '../components/RecordTable.tsx';
 import { SectionExtras } from '../components/SectionExtras.tsx';
@@ -78,6 +78,7 @@ export function ModulePage(props: {
         }
       />
       )}
+      {!props.semTitulo && ABAS_FINANCEIRO.some(([k]) => k === section) && <AbasFinanceiro atual={section} />}
       <div className="print-only" style={{ marginBottom: 12 }}>
         <strong>{farm.nome}</strong> · {s.title} {safraTxt && `· ${safraTxt}`} · emitido em {new Date().toLocaleDateString('pt-BR')}
       </div>
@@ -123,4 +124,16 @@ export function ModulePage(props: {
       <SectionExtras section={section} rows={list} />
     </>
   );
+}
+
+/** Financeiro, financiamentos e receitas passivas: abas do mesmo módulo. */
+const ABAS_FINANCEIRO: [string, string][] = [
+  ['financeiro', 'Lançamentos'],
+  ['financiamentos', 'Financiamentos'],
+  ['receitas', 'Receitas passivas'],
+];
+function AbasFinanceiro({ atual }: { atual: string }) {
+  const navigate = useNavigate();
+  const { rows } = useApp();
+  return <Tabs label="Financeiro" value={atual} onChange={(k) => navigate('/m/' + k)} options={ABAS_FINANCEIRO.map(([k, l]) => [k, l, rows(k).length])} />;
 }

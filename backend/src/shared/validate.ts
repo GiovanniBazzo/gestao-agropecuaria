@@ -49,6 +49,21 @@ import {
   type MarcoReceita,
 } from './calc.ts';
 import { GESTACAO_DIAS, PERIODO_SECO_DIAS } from './leite.ts';
+import { gerarParcelasFinanciamento, parcelasArrendamento, resumoFinanciamento, custoArrendamento, valorParcela, valorPagoParcela, situacaoParcela, type Parcela } from './financas.ts';
+
+/** Limpa a lista de parcelas vinda do formulário. */
+function limparParcelas(v?: string): Parcela[] {
+  return listaJSON(v)
+    .map((p, i) => {
+      const out: Parcela = { n: String(i + 1), vencimento: String(p.vencimento ?? '').trim(), valor: dec(p.valor), situacao: p.situacao === 'Paga' ? 'Paga' : 'Pendente' };
+      for (const k of ['amortizacao', 'juros', 'encargos', 'valorPago'] as const) if (has(p[k])) out[k] = dec(p[k]);
+      if (out.situacao === 'Paga') out.dataPagamento = String(p.dataPagamento ?? '').trim() || out.vencimento;
+      if (has(out.amortizacao) || has(out.juros) || has(out.encargos)) out.valor = String(round(valorParcela(out), 2));
+      return out;
+    })
+    .filter((p) => p.vencimento || has(p.valor));
+}
+const PARAMS_FINANCIAMENTO = ['valor', 'taxa', 'sistema', 'periodicidade', 'prazo', 'carencia', 'numParcelas', 'primeiroVencimento', 'encargos', 'data', 'antecipacoes'];
 
 export type Errors = Record<string, string>;
 
@@ -242,6 +257,50 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     r.historico = JSON.stringify(hist);
     delete r.reajusteDesde;
     if (r.situacao !== 'Encerrada') delete r.fim;
+  }
+
+  if (section === 'financiamentos') {
+    if (r.periodicidade === 'Pagamento único') for (const k of ['sistema', 'carencia', 'numParcelas']) delete r[k];
+    const antecip = listaJSON(r.antecipacoes)
+      .map((x) => ({ data: String(x.data ?? '').trim(), valor: dec(x.valor), ...(has(x.obs) ? { obs: String(x.obs).trim() } : {}) }))
+      .filter((x) => x.data || has(x.valor));
+    if (antecip.length) r.antecipacoes = JSON.stringify(antecip);
+    else delete r.antecipacoes;
+    let ps = limparParcelas(r.parcelas);
+    // sem parcelas, ou condições do contrato alteradas sem nenhuma parcela paga: gera de novo
+    const mudou = anterior && PARAMS_FINANCIAMENTO.some((k) => (anterior[k] ?? '') !== (r[k] ?? ''));
+    if (!ps.length || (mudou && !ps.some((p) => p.situacao === 'Paga'))) ps = gerarParcelasFinanciamento({ ...r, parcelas: '' });
+    if (ps.length) r.parcelas = JSON.stringify(ps);
+    else delete r.parcelas;
+    const x = resumoFinanciamento(r);
+    r.saldo = String(x.saldo);
+    r.totalPago = String(x.totalPago);
+    r.totalAPagar = String(x.totalAPagar);
+    if (x.proximo) r.proximoVencimento = x.proximo.vencimento;
+    else delete r.proximoVencimento;
+    r.situacao = x.quitado ? 'Quitado' : x.atrasadas ? 'Em atraso' : 'Ativo';
+  }
+  if (section === 'arrendamentos') {
+    const campos: Record<string, string> = { 'Sacas por hectare': 'scHa', 'Sacas pela área total': 'scTotal', 'R$ por hectare': 'reaisHa', 'Valor fixo (R$)': 'valorFixo', '% da produção': 'percentual' };
+    for (const [mod, k] of Object.entries(campos)) if (r.modalidade !== mod) delete r[k];
+    if (!['Sacas por hectare', 'Sacas pela área total', '% da produção'].includes(r.modalidade ?? '')) delete r.precoSaca;
+    if (!(n(r.numParcelas) > 1)) delete r.periodicidade;
+    const limpas = limparParcelas(r.parcelas);
+    const ps = parcelasArrendamento({ ...r, parcelas: JSON.stringify(limpas) }, db);
+    if (ps.length && ps.every((p) => p.vencimento)) r.parcelas = JSON.stringify(ps);
+    else delete r.parcelas;
+    const c = custoArrendamento(r, db);
+    r.custo = String(c.total);
+    r.custoHa = String(c.porHa);
+    const pago = ps.filter((p) => p.situacao === 'Paga').reduce((a, p) => a + valorPagoParcela(p), 0);
+    r.pago = String(round(pago, 2));
+    r.situacao = c.aguardandoColheita
+      ? 'Aguardando colheita'
+      : ps.length && ps.every((p) => p.situacao === 'Paga')
+        ? 'Pago'
+        : ps.some((p) => situacaoParcela(p) === 'Atrasada')
+          ? 'Em atraso'
+          : 'Pendente';
   }
 
   if (section === 'plantios' && plantioNovo(r)) {
@@ -515,6 +574,49 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       if (r.situacao === 'Aprovada' && !has(r.responsavel)) e.responsavel = 'Informe o responsável técnico que aprovou.';
       if (others.some((x) => x.talhao === r.talhao && x.data === r.data && lower(x.amostra) === lower(r.amostra) && x.profundidade === r.profundidade))
         e.amostra = 'Já existe essa amostra e profundidade nesta data e talhão.';
+      break;
+    }
+    case 'financiamentos': {
+      if (has(r.taxa) && n(r.taxa) > 100) e.taxa = 'Informe a taxa em % ao ano (ex.: 8,5).';
+      if (has(r.prazo) && !(n(r.prazo) > 0)) e.prazo = 'Informe o prazo em meses.';
+      if (has(r.carencia) && n(r.carencia) >= n(r.prazo)) e.carencia = 'A carência precisa ser menor que o prazo.';
+      if (has(r.numParcelas) && !(n(r.numParcelas) > 0)) e.numParcelas = 'Informe pelo menos 1 parcela.';
+      if (r.primeiroVencimento && r.data && r.primeiroVencimento <= r.data) e.primeiroVencimento = 'Depois da data da contratação.';
+      const ps = listaJSON(r.parcelas) as unknown as Parcela[];
+      if (!ps.length && !e.prazo) e.parcelas = 'Não foi possível gerar as parcelas: confira prazo, carência e periodicidade.';
+      for (const p of ps) {
+        if (e.parcelas) break;
+        if (!DATE.test(p.vencimento)) e.parcelas = `Informe o vencimento da parcela ${p.n}.`;
+        else if (!(valorParcela(p) > 0)) e.parcelas = `Informe o valor da parcela ${p.n}.`;
+        else if (p.situacao === 'Paga' && !DATE.test(p.dataPagamento ?? '')) e.parcelas = `Informe a data de pagamento da parcela ${p.n}.`;
+      }
+      const antecip = listaJSON(r.antecipacoes);
+      for (const x of antecip) {
+        if (e.antecipacoes) break;
+        if (!DATE.test(x.data)) e.antecipacoes = 'Informe a data de cada amortização antecipada.';
+        else if (r.data && x.data < r.data) e.antecipacoes = 'Amortização antes da contratação.';
+        else if (!(n(x.valor) > 0)) e.antecipacoes = 'Informe o valor de cada amortização antecipada.';
+      }
+      if (!e.antecipacoes && antecip.reduce((a, x) => a + n(x.valor), 0) > n(r.valor) + 0.01) e.antecipacoes = 'As amortizações passam do valor financiado.';
+      break;
+    }
+    case 'arrendamentos': {
+      const t = (db.areas ?? []).find((a) => a.id === r.talhao);
+      if (t && t.posse !== 'Arrendada' && !e.talhao) e.talhao = `${t.nome} não está marcado como arrendado. Mude o tipo de posse do talhão para Arrendada.`;
+      if (r.fim && r.inicio && r.fim < r.inicio) e.fim = 'Antes do início do contrato.';
+      if (has(r.percentual) && n(r.percentual) > 100) e.percentual = 'Informe até 100%.';
+      if (has(r.numParcelas) && !(n(r.numParcelas) >= 1)) e.numParcelas = 'Informe pelo menos 1 parcela.';
+      for (const p of listaJSON(r.parcelas) as unknown as Parcela[]) {
+        if (e.parcelas) break;
+        if (!DATE.test(p.vencimento)) e.parcelas = `Informe o vencimento da parcela ${p.n}.`;
+        else if (p.situacao === 'Paga' && !DATE.test(p.dataPagamento ?? '')) e.parcelas = `Informe a data de pagamento da parcela ${p.n}.`;
+      }
+      // a mesma área não pode ser arrendada duas vezes na safra além da área do talhão
+      if (t && r.safra) {
+        const outros = others.filter((x) => x.talhao === r.talhao && x.safra === r.safra);
+        const soma = outros.reduce((a, x) => a + (n(x.area) || n(t.area)), 0) + (n(r.area) || n(t.area));
+        if (outros.length && soma > n(t.area) + 1e-6 && !e.area) e.area = `Os arrendamentos deste talhão na safra somam ${fmt(soma)} ha, mais que os ${fmt(n(t.area))} ha do talhão.`;
+      }
       break;
     }
     case 'receitas':

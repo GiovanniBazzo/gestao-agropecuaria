@@ -47,6 +47,7 @@ import {
 import { ProdutosAplicacaoEditor } from './ProdutosAplicacao.tsx';
 import { MaquinasEditor, PlanoTanquesPainel } from './Operacoes.tsx';
 import { TalhoesAplicacaoEditor } from './TalhoesAplicacao.tsx';
+import { ParcelasEditor, AntecipacoesEditor } from './Parcelas.tsx';
 import { SoloTabelas } from './SoloTabelas.tsx';
 import { RecomendacaoSolo, formulacoesDoEstoque } from './RecomendacaoSolo.tsx';
 import { Combo, type OpcaoCombo } from './Combo.tsx';
@@ -247,7 +248,7 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
     if (!etapas.length || (f.grupo && f.grupo !== etapas[etapas.length - 1].titulo)) etapas.push({ titulo: f.grupo ?? '', campos: [] });
     etapas[etapas.length - 1].campos.push(f);
   }
-  const ctx = { rec: { ...rec, ...preview, id: rec.id ?? '' }, plano };
+  const ctx = { rec: { ...rec, ...preview, id: rec.id ?? '' }, plano, section };
   // análise de solo: a célula de cada parâmetro ganha a cor da classe enquanto é preenchida
   const niveis: Record<string, number> = {};
   if (section === 'analisesSolo') for (const [k, x] of Object.entries(solo.interpretar(preview))) if (x.classe) niveis[k] = solo.NIVEL[x.classe];
@@ -346,7 +347,7 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
   );
 }
 
-export type Ctx = { rec: Rec; plano: PlanoPlantio | null };
+export type Ctx = { rec: Rec; plano: PlanoPlantio | null; section?: string };
 /** Opções das listas com digitação livre (lotes, alimentos, entradas, pontos de chuva, categorias…). */
 function opcoesSugestao(tipo: NonNullable<Field['sugestoes']>, db: Record<string, Rec[]>, propriedade: Record<string, unknown>, rec?: Rec): (string | OpcaoCombo)[] {
   const uniq = (xs: (string | undefined)[]) => [...new Set(xs.map((x) => x?.trim() ?? '').filter(Boolean))];
@@ -418,6 +419,10 @@ export function FieldInput(props: { field: Field; value: string; error?: string;
       return <FotosEditor field={f} value={value} onChange={onChange} />;
     case 'documentos':
       return <DocumentosEditor field={f} value={value} error={error} onChange={onChange} />;
+    case 'parcelas':
+      return <ParcelasEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} section={ctx.section ?? ''} />;
+    case 'antecipacoes':
+      return <AntecipacoesEditor field={f} value={value} error={error} onChange={onChange} />;
     case 'talhoesAplicacao':
       return <TalhoesAplicacaoEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} />;
     case 'maquinasOp':
