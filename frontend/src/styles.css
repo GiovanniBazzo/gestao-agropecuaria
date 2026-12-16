@@ -1767,9 +1767,20 @@ ul.lista-celula li { margin: 0; overflow-wrap: anywhere; }
 td.col-ind .ind { font-size: var(--t-xs); line-height: 1.3; }
 table.tabela-aplicacoes th.n, table.tabela-aplicacoes td.n, table.tabela-plantios th.n, table.tabela-plantios td.n { text-align: center; }
 
-.talhoes-aplicacao { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px; }
-.talhao-op { padding: 8px 10px; border: 1px solid var(--linha); border-radius: var(--r-campo); background: var(--papel); display: grid; gap: 6px; }
-.talhao-op.marcado { border-color: var(--mata-clara); background: var(--ok-claro); }
-.talhao-op-nome { display: flex; gap: 8px; align-items: center; cursor: pointer; }
-.talhao-op-area { display: flex; gap: 6px; }
-.talhao-op-area select, .talhao-op-area input { flex: 1; min-width: 0; padding: 6px 8px; }
+.talhoes-aplicacao { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(215px, 100%), 1fr)); gap: 4px 6px; align-items: start; }
+.talhao-op { padding: 3px 8px; border: 1px solid var(--linha); border-radius: 6px; background: var(--papel); display: grid; gap: 3px; min-height: 30px; align-content: center; }
+.talhao-op.marcado { border-color: var(--mata-clara); background: var(--ok-claro); box-shadow: inset 3px 0 0 var(--mata-clara); }
+.talhao-op-nome { display: flex; gap: 6px; align-items: center; cursor: pointer; min-width: 0; font-size: var(--t-sm); line-height: 1.2; }
+.campo .talhao-op-nome input[type=checkbox] { width: 14px; height: 14px; min-height: 0; padding: 0; margin: 0; flex: none; accent-color: var(--mata-clara); }
+.talhao-op-nome .nome { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.talhao-op-nome .ha { flex: none; font-size: var(--t-xs); color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+.talhao-op-area { display: flex; gap: 4px; padding-left: 20px; }
+.campo .talhao-op-area select, .campo .talhao-op-area input { flex: 1; min-width: 0; padding: 2px 6px; height: 26px; min-height: 0; font-size: var(--t-xs); background-position: right 6px center; }
+.campo .talhao-op-area select { padding-right: 22px !important; }
+@media (max-width: 600px) { .talhoes-aplicacao { grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); } .talhao-op { min-height: 34px; } .campo .talhao-op-area select, .campo .talhao-op-area input { font-size: 16px; height: 32px; min-height: 0; } .talhao-op-area { padding-left: 0; } }
+
+/* soma dos valores: total geral ou dos registros selecionados */
+.soma-tabela { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 0 0 8px; padding: 6px 12px; border: 1px solid var(--linha); border-radius: var(--r-campo); background: var(--nevoa); font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.soma-tabela.selecionada { background: var(--grao-claro); border-color: var(--grao); }
+.soma-tabela .btn.texto { margin-left: auto; padding: 0; }
+tfoot tr.total-selecionado td { background: var(--grao-claro); font-weight: 600; }

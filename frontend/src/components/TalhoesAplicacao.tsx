@@ -24,7 +24,9 @@ export function TalhoesAplicacaoEditor(props: { field: Field; value: string; err
             *
           </span>
         </span>
-        <strong className="num">{fmt(total, 2)} ha no total</strong>
+        <strong className="num">
+          {escolhidos.length} talhão(ões) · {fmt(total, 2)} ha
+        </strong>
       </div>
       <div className="talhoes-aplicacao">
         {todos.map((t) => {
@@ -37,9 +39,10 @@ export function TalhoesAplicacaoEditor(props: { field: Field; value: string; err
                   checked={!!x}
                   onChange={(e) => salvar(e.target.checked ? [...escolhidos, { talhao: t.id!, abrangencia: 'Área total', area: '' }] : escolhidos.filter((y) => y.talhao !== t.id))}
                 />
-                <span>
-                  <strong>{t.nome}</strong> <span className="muted small">{fmt(n(t.area))} ha</span>
+                <span className="nome" title={t.nome}>
+                  {t.nome}
                 </span>
+                <span className="ha">{fmt(n(t.area))} ha</span>
               </label>
               {x && (
                 <div className="talhao-op-area">

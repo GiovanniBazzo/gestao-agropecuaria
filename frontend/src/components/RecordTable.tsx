@@ -107,6 +107,18 @@ export function RecordTable(props: {
       return x;
     });
   const moneyCols = section === 'rebanho' ? [] : cols.filter((c) => isMoney(c) || ['kg', 'litros', 'horas', 'mm'].includes(c.name));
+  // soma: dos registros marcados (respeitando busca e filtros) ou, sem seleção, de tudo o que aparece na tabela
+  const linhasSel = filtered.filter((r) => marcados.has(r.id!));
+  const somaTexto = (rs: Rec[]) =>
+    moneyCols.flatMap((c) => {
+      const nome = c.label.replace(/\s*\(.*\)$/, '');
+      if (section === 'financeiro' && c.name === 'valor') {
+        const rec = sumCol(rs.filter((r) => r.tipo === 'Receita'), 'valor');
+        const desp = sumCol(rs.filter((r) => r.tipo !== 'Receita'), 'valor');
+        return [`Receitas ${money(rec)}`, `Despesas ${money(desp)}`, `Saldo ${money(rec - desp)}`];
+      }
+      return [`${nome}: ${isMoney(c) ? money(sumCol(rs, c.name)) : fmt(sumCol(rs, c.name))}`];
+    });
 
   return (
     <>
@@ -142,6 +154,20 @@ export function RecordTable(props: {
           )}
         </span>
       </div>
+      {moneyCols.length > 0 && filtered.length > 0 && (
+        <div className={'soma-tabela' + (linhasSel.length ? ' selecionada' : '')} aria-live="polite">
+          <strong>{linhasSel.length ? `${linhasSel.length} selecionado(s)` : `Total geral · ${filtered.length} registro(s)`}</strong>
+          <span>{somaTexto(linhasSel.length ? linhasSel : filtered).join(' · ')}</span>
+          {linhasSel.length > 0 && (
+            <>
+              <span className="muted small">Total geral: {somaTexto(filtered).join(' · ')}</span>
+              <button type="button" className="btn texto" onClick={() => setMarcados(new Set())}>
+                Limpar seleção
+              </button>
+            </>
+          )}
+        </div>
+      )}
       {confirmar && (
         <div className="dialogo-fundo" role="presentation" onClick={() => !excluindo && setConfirmar(null)}>
           <div className="dialogo" role="alertdialog" aria-modal="true" aria-labelledby="excluir-titulo" onClick={(e) => e.stopPropagation()}>
@@ -313,6 +339,18 @@ export function RecordTable(props: {
                   {showInd && <td />}
                   <td className="acoes" />
                 </tr>
+                {linhasSel.length > 0 && (
+                  <tr className="total-selecionado">
+                    <td className="sel no-print" />
+                    {cols.map((c, i) => (
+                      <td key={c.name} className={isNum(c) ? 'n' : ''}>
+                        {i === 0 ? `Selecionados (${linhasSel.length})` : moneyCols.includes(c) ? (isMoney(c) ? money(sumCol(linhasSel, c.name)) : fmt(sumCol(linhasSel, c.name))) : ''}
+                      </td>
+                    ))}
+                    {showInd && <td />}
+                    <td className="acoes" />
+                  </tr>
+                )}
               </tfoot>
             )}
           </table>
