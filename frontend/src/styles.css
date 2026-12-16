@@ -1719,3 +1719,20 @@ h2.secao-titulo { margin: 22px 0 10px; font-size: var(--t-lg); color: var(--mata
   .rapida td.c input { width: 64px; font-size: 16px; }
   .rapida th, .rapida td { padding: 6px 4px; }
 }
+
+/* tabelas de compras e estoque: números centralizados, nomes à esquerda, sem quebras exageradas */
+.tabela-saldo th, .tabela-saldo td { vertical-align: middle; font-size: var(--t-sm); }
+.tabela-saldo th.n, .tabela-saldo td.n { text-align: center; }
+.tabela-saldo td:first-child { text-align: left; min-width: 200px; }
+.tabela-saldo td.n strong, .tabela-saldo td.n { white-space: nowrap; }
+.tabela-saldo td.n small { white-space: nowrap; }
+.tabela-saldo input.minimo { width: 96px; text-align: center; padding: 6px; font-size: var(--t-sm); }
+.tabela-precos th.n, .tabela-precos td.n { text-align: center; }
+table td.col-ind { max-width: 260px; }
+td.col-ind .ind { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+tr.linha-detalhe > td { background: var(--nevoa); padding: 10px 12px; }
+.tabela-detalhe { font-size: var(--t-sm); background: var(--papel); }
+.tabela-detalhe th.c, .tabela-detalhe td.c { text-align: center; vertical-align: middle; white-space: nowrap; }
+ul.lista-ind { margin: 8px 0 0; padding-left: 18px; font-size: var(--t-sm); columns: 2 280px; }
+.cartao-ind p { margin: 0; }
+td.acoes { white-space: nowrap; }

@@ -42,10 +42,10 @@ ok(r.status === 422 && r.json.fields.area, 'área maior que o talhão');
 
 // V2: compra de sementes em sacas de 60 mil, fertilizante com composição, plantio com baixa de estoque
 r = await call('POST', `${F}/precos`, { data: '2026-09-01', safra, categoria: 'Sementes', tipo: 'Compra', fornecedor: 'Sementes X',
-  itens: JSON.stringify([{ produto: 'BMX Zeus', quantidade: '70', unidade: 'sc', preco: '300', pms: '200' }]) });
+  itens: JSON.stringify([{ produto: 'BMX Zeus', quantidade: '70', unidade: 'sc', preco: '300', pms: '200', sementesEmb: '60000' }]) });
 ok(r.status === 422 && r.json.fields.cultura, 'compra de sementes exige a cultura');
 r = await call('POST', `${F}/precos`, { data: '2026-09-01', safra, categoria: 'Sementes', tipo: 'Compra', cultura: 'Soja', fornecedor: 'Sementes X',
-  itens: JSON.stringify([{ produto: 'BMX Zeus', quantidade: '70', unidade: 'sc', preco: '300', pms: '200' }]) });
+  itens: JSON.stringify([{ produto: 'BMX Zeus', quantidade: '70', unidade: 'sc', preco: '300', pms: '200', sementesEmb: '60000' }]) });
 const compraSemente = r.json.id;
 ok(r.status === 201 && JSON.parse(r.json.itens)[0].sementesEmb === '60000' && r.json.valor === '21000', 'compra de sementes: saca de 60 mil');
 r = await call('POST', `${F}/precos`, { data: '2026-09-01', safra, categoria: 'Fertilizantes', tipo: 'Compra',
@@ -67,7 +67,7 @@ r = await call('DELETE', `${F}/precos/${compraSemente}`);
 ok(r.status === 409, 'compra já usada não pode ser excluída');
 
 r = await call('POST', `${F}/precos`, { data: '2026-09-01', safra, categoria: 'Defensivos agrícolas', tipo: 'Compra', cultura: 'Soja',
-  itens: JSON.stringify([{ produto: 'Fox Xpro', quantidade: '20', unidade: 'L', preco: '200' }, { produto: 'Glifosato', quantidade: '100', unidade: 'L', preco: '25' }]) });
+  itens: JSON.stringify([{ produto: 'Fox Xpro', quantidade: '20', unidade: 'L', preco: '200', principioAtivo: 'Bixafem' }, { produto: 'Glifosato', quantidade: '100', unidade: 'L', preco: '25', principioAtivo: 'Glifosato' }]) });
 ok(r.status === 201 && r.json.valor === '6500' && JSON.parse(r.json.itens).length === 2, 'compra com vários produtos');
 r = await call('POST', `${F}/aplicacoes`, { data: '2026-11-20', safra, talhao, cultura: 'Soja', tipo: 'Primeiro tratamento', produto: 'fox xpro', abrangencia: 'Área parcial', area: '10', doseNum: '0.5', unidade: 'L' });
 ok(r.status === 201 && JSON.parse(r.json.produtos)[0].precoFonte === 'compra' && r.json.custo === '1000' && r.json.custoHa === '100' && JSON.parse(r.json.produtos)[0].quantidade === '5', 'aplicação busca o preço da compra');

@@ -180,6 +180,13 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
       const next = { ...r, [name]: v };
       // plantio: ao escolher o talhão, a área semeada vem preenchida (se não foi alterada à mão)
       if (section === 'plantios' && name === 'talhao' && (!r.area || r.area === areaDe(r.talhao))) next.area = areaDe(v);
+      // compra de sementes: ao trocar a cultura, a saca padrão acompanha (soja 125 mil, milho 60 mil), se não foi alterada à mão
+      if (section === 'precos' && name === 'cultura' && r.itens) {
+        const xs = itensCompra({ itens: r.itens }).map((x) =>
+          x.unidade === 'sc' && (!x.sementesEmb || n(x.sementesEmb) === sementesPorEmbalagemPadrao('sc', x.pms, r.cultura)) ? { ...x, sementesEmb: String(sementesPorEmbalagemPadrao('sc', x.pms, v)) } : x,
+        );
+        next.itens = JSON.stringify(xs);
+      }
       return next;
     });
     if (errors[name]) setErrors((e) => ({ ...e, [name]: '' }));
@@ -376,7 +383,7 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
       break;
     }
     case 'itens':
-      return <ItensEditor field={f} value={value} error={error} onChange={onChange} categoria={categoriaCompra(ctx.rec)} />;
+      return <ItensEditor field={f} value={value} error={error} onChange={onChange} categoria={categoriaCompra(ctx.rec)} cultura={ctx.rec.cultura} />;
     case 'insumo': {
       const lista = estoqueInsumos(db, ctx.rec.id).filter((e) => e.saldo > 1e-6 || e.chave === value);
       input = (
@@ -560,27 +567,45 @@ const ITEM_VAZIO: ItemCompra = { produto: '', quantidade: '', unidade: '', preco
  * Vários produtos numa compra. Sementes: embalagem (saca, big bag, t), sementes por embalagem e PMS;
  * fertilizantes: kg por embalagem e composição; o total de cada produto é quantidade × preço.
  */
-function ItensEditor(props: { field: Field; value: string; error?: string; onChange: (v: string) => void; categoria: string }) {
+function ItensEditor(props: { field: Field; value: string; error?: string; onChange: (v: string) => void; categoria: string; cultura?: string }) {
   const { db } = useApp();
   const cat = props.categoria;
   const semente = cat === 'Sementes';
   const adubo = cat === 'Fertilizantes';
+  const defensivo = cat === 'Defensivos agrícolas';
+  const inoculante = cat === 'Inoculantes';
+  const comEmbalagem = defensivo || inoculante;
+  const comDesconto = semente || adubo;
   const itens = props.value ? itensCompra({ itens: props.value }) : [];
   const lista = itens.length ? itens : [ITEM_VAZIO];
   const salvar = (xs: ItemCompra[]) => props.onChange(JSON.stringify(xs));
+  // cadastro dos produtos: o que já foi informado em compras anteriores (princípio ativo, classificação, microrganismos)
+  const anteriores = linhasCompra(db).filter((l) => l.categoria === cat);
+  const catalogo = (p: string) => [...anteriores].reverse().find((l) => l.produto.trim().toLowerCase() === p.trim().toLowerCase());
   const mudar = (i: number, patch: Partial<ItemCompra>) =>
     salvar(
       lista.map((x, j) => {
         if (j !== i) return x;
         const y = { ...x, ...patch };
         // embalagem padrão ao trocar a unidade (ou o PMS, quando a embalagem é por peso); continua editável
-        if (semente && ('unidade' in patch || ('pms' in patch && y.unidade !== 'sc'))) y.sementesEmb = String(sementesPorEmbalagemPadrao(y.unidade, y.pms) || '');
+        if (semente && ('unidade' in patch || ('pms' in patch && y.unidade !== 'sc'))) y.sementesEmb = String(sementesPorEmbalagemPadrao(y.unidade, y.pms, props.cultura) || '');
         if (adubo && 'unidade' in patch) y.kgEmb = y.unidade === 'sc' || y.unidade === 'big bag' ? String(kgPorEmbalagemPadrao(y.unidade)) : '';
+        // produto conhecido: preenche e atualiza o cadastro ao trocar de produto
+        if ('produto' in patch) {
+          const c = catalogo(patch.produto ?? '');
+          if (c) {
+            if (defensivo) Object.assign(y, { principioAtivo: c.principioAtivo ?? '', classificacao: c.classificacao ?? '' });
+            if (inoculante) y.microrganismos = c.microrganismos ?? '';
+            if (adubo) Object.assign(y, { n: c.n ?? '', p: c.p ?? '', k: c.k ?? '', s: c.s ?? '', micros: c.micros ?? [] });
+            if (comEmbalagem && !y.unidade) Object.assign(y, { unidade: c.unidade, tamEmb: c.tamEmb ?? '' });
+          }
+        }
         return y;
       }),
     );
-  const total = (x: ItemCompra) => n(x.quantidade) * n(x.preco);
-  const produtos = [...new Set(linhasCompra(db).filter((l) => l.categoria === cat).map((l) => l.produto.trim()).filter(Boolean))];
+  const bruto = (x: ItemCompra) => n(x.quantidade) * n(x.preco);
+  const liquido = (x: ItemCompra) => bruto(x) - (comDesconto ? n(x.desconto) : 0);
+  const produtos = [...new Set(anteriores.map((l) => l.produto.trim()).filter(Boolean))];
   const classificacoes = [...new Set([...CLASSIFICACOES_PRODUTO, ...linhasCompra(db).map((l) => l.classificacao?.trim() ?? '')].filter(Boolean))];
   const num = (i: number, k: keyof ItemCompra, rotulo: string, x: ItemCompra, extra: { placeholder?: string } = {}) => (
     <label className="mini">
@@ -597,11 +622,17 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
       />
     </label>
   );
+  const texto = (i: number, k: keyof ItemCompra, rotulo: string, x: ItemCompra, largo = false) => (
+    <label className={'mini' + (largo ? ' largo' : '')}>
+      <span>{rotulo}</span>
+      <input aria-label={`${rotulo} do produto ${i + 1}`} value={(x[k] as string | undefined) ?? ''} onChange={(e) => mudar(i, { [k]: e.target.value })} />
+    </label>
+  );
   return (
     <div className={'campo largo linhas' + (props.error ? ' erro' : '')}>
       <div className="linhas-topo">
         <span className="linhas-titulo">
-          {semente ? 'Sementes compradas' : adubo ? 'Fertilizantes comprados' : props.field.label}
+          {semente ? 'Sementes compradas' : adubo ? 'Fertilizantes comprados' : inoculante ? 'Inoculantes comprados' : props.field.label}
           <span className="obrig" aria-hidden>
             *
           </span>
@@ -609,16 +640,27 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
       </div>
       {lista.map((x, i) => {
         const un = x.unidade ? unidadeExtenso(x.unidade, 1) : 'unidade';
-        const sem = semente ? sementesDoItem(x) : 0;
-        const b = adubo ? baseInsumo(x.unidade, x.kgEmb) : null;
+        // defensivos e inoculantes: líquidos em galão, sólidos em embalagem
+        const liquidoEmb = x.unidade === 'L' || x.unidade === 'mL';
+        const nomeEmb = liquidoEmb ? 'galão' : 'embalagem';
+        const sem = semente ? sementesDoItem(x, props.cultura) : 0;
+        const b = !semente ? baseInsumo(x.unidade, x.kgEmb, comEmbalagem ? x.tamEmb : undefined) : null;
+        const qtdBase = b ? n(x.quantidade) * b.fator : 0;
         return (
           <div className="linha-insumo" key={i}>
             <div className="linha-campos">
               <label className="mini largo">
-                <span>{semente ? 'Cultivar' : 'Produto'}</span>
+                <span>{semente ? 'Cultivar' : 'Produto (nome comercial)'}</span>
                 <Combo aria-label={`Produto ${i + 1}`} value={x.produto} onChange={(v) => mudar(i, { produto: v })} opcoes={produtos} />
               </label>
-              {num(i, 'quantidade', 'Quantidade', x)}
+              {defensivo && texto(i, 'principioAtivo', 'Princípio(s) ativo(s)', x, true)}
+              {defensivo && (
+                <label className="mini">
+                  <span>Classificação</span>
+                  <Combo aria-label={`Classificação do produto ${i + 1}`} value={x.classificacao ?? ''} onChange={(v) => mudar(i, { classificacao: v })} opcoes={classificacoes} />
+                </label>
+              )}
+              {inoculante && texto(i, 'microrganismos', 'Microrganismos e estirpes', x, true)}
               <label className="mini">
                 <span>Unidade</span>
                 <select aria-label={`Unidade do produto ${i + 1}`} value={x.unidade} onChange={(e) => mudar(i, { unidade: e.target.value })}>
@@ -630,33 +672,31 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
                   ))}
                 </select>
               </label>
+              {comEmbalagem && x.unidade && !['un', 'dose'].includes(x.unidade) &&
+                num(i, 'tamEmb', x.unidade === 'L' ? 'Litros por galão' : x.unidade === 'kg' ? 'Quilogramas por embalagem' : `${unidadeExtenso(x.unidade)} por ${nomeEmb}`, x, { placeholder: liquidoEmb ? 'ex.: 20' : 'ex.: 1' })}
+              {num(i, 'quantidade', comEmbalagem && x.unidade && !['un', 'dose'].includes(x.unidade) ? (liquidoEmb ? 'Galões comprados' : 'Embalagens compradas') : 'Quantidade', x)}
               {semente && num(i, 'pms', 'PMS (g)', x)}
-              {semente && num(i, 'sementesEmb', `Sementes por ${un}`, x, { placeholder: String(sementesPorEmbalagemPadrao(x.unidade, x.pms) || '') })}
+              {semente && num(i, 'sementesEmb', `Sementes por ${un}`, x, { placeholder: String(sementesPorEmbalagemPadrao(x.unidade, x.pms, props.cultura) || '') })}
               {adubo && (x.unidade === 'sc' || x.unidade === 'big bag') && num(i, 'kgEmb', `Quilogramas por ${un}`, x, { placeholder: String(kgPorEmbalagemPadrao(x.unidade)) })}
-              {num(i, 'preco', `Preço por ${un} (R$)`, x)}
-              {!semente && (
-                <label className="mini">
-                  <span>Classificação</span>
-                  <Combo aria-label={`Classificação do produto ${i + 1}`} value={x.classificacao ?? ''} onChange={(v) => mudar(i, { classificacao: v })} opcoes={classificacoes} />
-                </label>
-              )}
-              {cat === 'Defensivos agrícolas' && (
-                <label className="mini">
-                  <span>Princípio ativo</span>
-                  <input aria-label={`Princípio ativo do produto ${i + 1}`} value={x.principioAtivo ?? ''} onChange={(e) => mudar(i, { principioAtivo: e.target.value })} />
-                </label>
-              )}
-              <label className="mini">
-                <span>Lote</span>
-                <input aria-label={`Lote do produto ${i + 1}`} value={x.lote ?? ''} onChange={(e) => mudar(i, { lote: e.target.value })} />
-              </label>
+              {num(i, 'preco', comEmbalagem && x.unidade && !['un', 'dose'].includes(x.unidade) ? `Preço por ${nomeEmb} (R$)` : `Preço por ${un} (R$)`, x)}
+              {comDesconto && num(i, 'desconto', 'Desconto (R$)', x, { placeholder: 'opcional' })}
+              {texto(i, 'nota', 'Nota fiscal', x)}
+              {texto(i, 'lote', 'Lote', x)}
               <label className="mini">
                 <span>Validade</span>
                 <input aria-label={`Validade do produto ${i + 1}`} type="date" value={x.validade ?? ''} onChange={(e) => mudar(i, { validade: e.target.value })} />
               </label>
               <div className="mini">
-                <span>Total</span>
-                <output className="num">{money(total(x))}</output>
+                <span>{comDesconto && n(x.desconto) > 0 ? 'Bruto → líquido' : 'Total'}</span>
+                <output className="num">
+                  {comDesconto && n(x.desconto) > 0 ? (
+                    <>
+                      <s className="muted">{money(bruto(x))}</s> {money(liquido(x))}
+                    </>
+                  ) : (
+                    money(liquido(x))
+                  )}
+                </output>
               </div>
               <button type="button" className="btn texto" disabled={lista.length === 1} onClick={() => salvar(lista.filter((_, j) => j !== i))}>
                 Remover
@@ -678,25 +718,26 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
             {semente && sem > 0 && (
               <p className="item-resumo">
                 {fmt(sem, 0)} sementes{n(x.pms) > 0 ? ` · ${qtdExtenso((sem * n(x.pms)) / 1e6, 'kg', 1)}` : ''}
-                {total(x) > 0 && <> · <strong>{money(custoMilSementes({ ...x, total: String(total(x)) }))} por mil sementes</strong></>}
+                {liquido(x) > 0 && <> · <strong>{money(custoMilSementes({ ...x, total: String(liquido(x)) }, props.cultura))} por mil sementes</strong>{n(x.desconto) > 0 ? ' (com desconto)' : ''}</>}
               </p>
             )}
-            {adubo && b && n(x.quantidade) > 0 && (
+            {b && qtdBase > 0 && (
               <p className="item-resumo">
-                {fmt(n(x.quantidade) * b.fator, 2)} {b.unidade}
-                {total(x) > 0 && <> · <strong>{money(total(x) / (n(x.quantidade) * b.fator))}/{b.unidade}</strong></>}
-                {textoComposicao(x) && <> · {textoComposicao(x)}</>}
+                Total adquirido: {qtdExtenso(qtdBase, b.unidade, 2)}
+                {liquido(x) > 0 && <> · <strong>{money(liquido(x) / qtdBase)} por {unidadeExtenso(b.unidade, 1)}</strong>{comDesconto && n(x.desconto) > 0 ? ' (com desconto)' : ''}</>}
+                {adubo && textoComposicao(x) && <> · {textoComposicao(x)}</>}
               </p>
             )}
           </div>
         );
       })}
       <div className="linhas-rodape">
-        <button type="button" className="btn" onClick={() => salvar([...lista, ITEM_VAZIO])}>
+        <button type="button" className="btn" onClick={() => salvar([...lista, { ...ITEM_VAZIO, nota: lista.at(-1)?.nota ?? '' }])}>
           {semente ? 'Adicionar cultivar' : 'Adicionar produto'}
         </button>
         <strong className="num">
-          Total da compra: {money(lista.reduce((a, x) => a + total(x), 0))} · {lista.length} {lista.length === 1 ? 'produto' : 'produtos'}
+          Total da compra: {money(lista.reduce((a, x) => a + liquido(x), 0))} · {lista.length} {lista.length === 1 ? 'produto' : 'produtos'}
+          {comDesconto && lista.some((x) => n(x.desconto) > 0) && <span className="muted small"> (descontos: {money(lista.reduce((a, x) => a + n(x.desconto), 0))})</span>}
         </strong>
       </div>
       {props.error && <small className="msg">{props.error}</small>}

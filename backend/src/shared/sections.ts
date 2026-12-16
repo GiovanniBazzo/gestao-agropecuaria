@@ -196,14 +196,15 @@ export const FASES_CUSTO = [
 ];
 
 export const CULTURAS = ['Soja', 'Milho', 'Milho para silagem', 'Trigo', 'Feijão', 'Aveia', 'Cevada', 'Canola', 'Sorgo', 'Arroz', 'Algodão', 'Pastagem'];
-export const CATEGORIAS_COMPRA = ['Sementes', 'Fertilizantes', 'Defensivos agrícolas'];
+export const CATEGORIAS_COMPRA = ['Sementes', 'Fertilizantes', 'Defensivos agrícolas', 'Inoculantes'];
 /** Unidades de comercialização de cada categoria de compra. */
 export const UNIDADES_SEMENTE = ['sc', 'big bag', 't', 'kg'];
 export const UNIDADES_FERTILIZANTE = ['kg', 'sc', 'big bag', 't'];
-export const UNIDADES_DEFENSIVO = ['L', 'mL', 'kg', 'g', 'un', 'dose'];
+export const UNIDADES_DEFENSIVO = ['L', 'kg', 'mL', 'g', 'un', 'dose'];
+export const UNIDADES_INOCULANTE = ['L', 'mL', 'kg', 'g', 'dose'];
 export const UNIDADES_COMPRA = ['kg', 'g', 't', 'sc', 'big bag', 'L', 'mL', 'un', 'dose'];
 export const unidadesDaCategoria = (categoria?: string) =>
-  categoria === 'Sementes' ? UNIDADES_SEMENTE : categoria === 'Fertilizantes' ? UNIDADES_FERTILIZANTE : categoria === 'Defensivos agrícolas' ? UNIDADES_DEFENSIVO : UNIDADES_COMPRA;
+  categoria === 'Sementes' ? UNIDADES_SEMENTE : categoria === 'Fertilizantes' ? UNIDADES_FERTILIZANTE : categoria === 'Defensivos agrícolas' ? UNIDADES_DEFENSIVO : categoria === 'Inoculantes' ? UNIDADES_INOCULANTE : UNIDADES_COMPRA;
 /** Dose do fertilizante de base. */
 export const UNIDADES_DOSE_FERTILIZANTE = ['kg/ha', 'sc/ha'];
 /** Dose do tratamento de sementes: por 100 kg de sementes ou por hectare. */
@@ -390,7 +391,7 @@ const list: Section[] = [
       f('cultura', 'Cultura da compra', 'cultura', false, undefined, { hint: 'Obrigatória para sementes: define em quais plantios a cultivar aparece' }),
       f('tipo', 'Tipo de registro', 'select', true, ['Compra', 'Cotação']),
       f('fornecedor', 'Fornecedor'),
-      f('nota', 'Nota fiscal'),
+      f('nota', 'Nota fiscal (antigo)', 'text', false, undefined, { computed: true }),
       f('itens', 'Produtos', 'itens', true),
       f('valor', 'Valor total (R$)', 'number', false, undefined, { computed: true }),
       f('obs', 'Lote / condições', 'textarea'),

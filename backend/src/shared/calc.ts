@@ -58,6 +58,8 @@ const NOMES_UNIDADE: Record<string, [string, string]> = {
   dose: ['dose', 'doses'],
   h: ['hora', 'horas'],
   sementes: ['semente', 'sementes'],
+  galão: ['galão', 'galões'],
+  embalagem: ['embalagem', 'embalagens'],
   'mil sementes': ['mil sementes', 'mil sementes'],
   'kg semente': ['quilograma de semente', 'quilogramas de semente'],
 };
@@ -175,6 +177,14 @@ export interface ItemCompra {
   principioAtivo?: string;
   lote?: string;
   validade?: string;
+  /** Nota fiscal do produto (cada produto pode vir de uma nota). */
+  nota?: string;
+  /** Desconto em R$ no produto (sementes e fertilizantes); total = quantidade × preço − desconto. */
+  desconto?: string;
+  /** Tamanho da embalagem/galão na unidade escolhida (defensivos e inoculantes): quantidade = nº de embalagens. */
+  tamEmb?: string;
+  /** Inoculantes: microrganismos e estirpes. */
+  microrganismos?: string;
 }
 /** Produtos de uma compra. Compras antigas (um produto só) viram uma lista de um item. */
 export function itensCompra(r: Rec): ItemCompra[] {
@@ -197,6 +207,7 @@ export function categoriaCompra(r: Rec): string {
   const c = r.categoria ?? '';
   if (/semente/i.test(c)) return 'Sementes';
   if (/fertiliz|corretiv|biol[oó]g/i.test(c)) return 'Fertilizantes';
+  if (/inocul/i.test(c)) return 'Inoculantes';
   if (/defensiv|herbic|fungic|inseti|adjuv/i.test(c)) return 'Defensivos agrícolas';
   return c;
 }
@@ -222,7 +233,7 @@ export const linhasCompra = (db: Db): LinhaCompra[] =>
       categoria: categoriaCompra(r),
       cultura: r.cultura ?? '',
       fornecedor: r.fornecedor ?? '',
-      nota: r.nota ?? '',
+      nota: it.nota || r.nota || '',
     })),
   );
 
@@ -249,10 +260,18 @@ const norm = (s?: string) => (s ?? '').trim().toLowerCase();
  */
 export function precoInsumo(db: Db, produto: string | undefined, unidade: string | undefined, safra?: string): number | null {
   if (!has(produto) || !has(unidade)) return null;
+  // compras: custo médio do estoque (valor líquido ÷ quantidade real, pelo tamanho da embalagem)
+  const alvo = baseInsumo(unidade);
+  const est = estoqueInsumos(db).find((e) => e.unidade !== 'sementes' && norm(e.produto) === norm(produto) && e.unidade === alvo.unidade);
+  if (est && est.preco > 0) return est.preco * alvo.fator;
   const linhas = linhasCompra(db)
     .filter((l) => norm(l.produto) === norm(produto) && n(l.quantidade) > 0)
-    .map((l) => ({ ...l, qtd: converterUnidade(n(l.quantidade), l.unidade, unidade!) }))
+    .map((l) => {
+      const b = baseInsumo(l.unidade, l.kgEmb, l.tamEmb);
+      return { ...l, qtd: b.unidade === alvo.unidade ? (n(l.quantidade) * b.fator) / alvo.fator : converterUnidade(n(l.quantidade), l.unidade, unidade!) };
+    })
     .filter((l): l is typeof l & { qtd: number } => l.qtd !== null && l.qtd > 0);
+  void safra;
   for (const tipo of ['Compra', 'Cotação'])
     for (const mesmaSafra of [true, false]) {
       const ok = linhas.filter((l) => l.tipo === tipo && (!mesmaSafra || (safra && l.safra === safra)));
@@ -264,14 +283,15 @@ export function precoInsumo(db: Db, produto: string | undefined, unidade: string
 
 // ---------------- Embalagens e estoque de insumos ----------------
 /** Padrões de embalagem de sementes (soja): saca com 60 mil sementes; big bag de 1 t ≈ 5 milhões. */
-export const SEMENTES_SACA = 60000;
+export const SEMENTES_SACA = 60000; // milho e padrão geral
+export const SEMENTES_SACA_SOJA = 125000;
 export const SEMENTES_BIG_BAG = 5_000_000;
 const KG_EMBALAGEM: Record<string, number> = { g: 0.001, kg: 1, t: 1000, sc: 50, 'big bag': 1000 };
 
 /** Sementes por embalagem quando o fornecedor não informa: saca 60 mil; t e big bag pelo PMS (ou 5 milhões); kg pelo PMS. */
-export function sementesPorEmbalagemPadrao(unidade?: string, pms?: string | number): number {
+export function sementesPorEmbalagemPadrao(unidade?: string, pms?: string | number, cultura?: string): number {
   const p = n(pms);
-  if (unidade === 'sc') return SEMENTES_SACA;
+  if (unidade === 'sc') return /soja/i.test(cultura ?? '') ? SEMENTES_SACA_SOJA : SEMENTES_SACA;
   if (unidade === 'big bag' || unidade === 't') return p > 0 ? Math.round(1e9 / p) : SEMENTES_BIG_BAG;
   if (unidade === 'kg') return p > 0 ? Math.round(1e6 / p) : 0;
   return 0;
@@ -280,19 +300,21 @@ export function sementesPorEmbalagemPadrao(unidade?: string, pms?: string | numb
 export const kgPorEmbalagemPadrao = (unidade?: string) => KG_EMBALAGEM[unidade ?? ''] ?? 0;
 
 /** Total de sementes de um item de compra. */
-export const sementesDoItem = (i: ItemCompra) => n(i.quantidade) * (n(i.sementesEmb) || sementesPorEmbalagemPadrao(i.unidade, i.pms));
+export const sementesDoItem = (i: ItemCompra, cultura?: string) => n(i.quantidade) * (n(i.sementesEmb) || sementesPorEmbalagemPadrao(i.unidade, i.pms, cultura));
 /** Custo por mil sementes de um item de compra. */
-export function custoMilSementes(i: ItemCompra) {
-  const s = sementesDoItem(i);
+export function custoMilSementes(i: ItemCompra, cultura?: string) {
+  const s = sementesDoItem(i, cultura);
   return s > 0 ? n(i.total) / (s / 1000) : 0;
 }
 /** Unidade de controle do estoque (kg, L ou a própria) e quanto 1 unidade comprada vale nela. */
-export function baseInsumo(unidade?: string, kgEmb?: string | number): { unidade: string; fator: number } {
+export function baseInsumo(unidade?: string, kgEmb?: string | number, tamEmb?: string | number): { unidade: string; fator: number } {
   const u = unidade ?? '';
-  if (u in KG_EMBALAGEM) return { unidade: 'kg', fator: (u === 'sc' || u === 'big bag' ? n(kgEmb) : 0) || KG_EMBALAGEM[u] };
-  if (u === 'mL') return { unidade: 'L', fator: 0.001 };
-  if (u === 'L') return { unidade: 'L', fator: 1 };
-  return { unidade: u || 'un', fator: 1 };
+  // galão/embalagem: a quantidade comprada é o número de embalagens de tamEmb unidades
+  const emb = n(tamEmb) > 0 ? n(tamEmb) : 1;
+  if (u in KG_EMBALAGEM) return { unidade: 'kg', fator: ((u === 'sc' || u === 'big bag' ? n(kgEmb) : 0) || KG_EMBALAGEM[u]) * (u === 'sc' || u === 'big bag' ? 1 : emb) };
+  if (u === 'mL') return { unidade: 'L', fator: 0.001 * emb };
+  if (u === 'L') return { unidade: 'L', fator: emb };
+  return { unidade: u || 'un', fator: emb };
 }
 export interface Composicao {
   n: string;
@@ -393,11 +415,11 @@ export function estoqueInsumos(db: Db, ignorar?: string): SaldoInsumo[] {
     const semente = l.categoria === 'Sementes';
     let chave: string, unidade: string, porEmb: number;
     if (semente) {
-      porEmb = n(l.sementesEmb) || sementesPorEmbalagemPadrao(l.unidade, l.pms);
+      porEmb = n(l.sementesEmb) || sementesPorEmbalagemPadrao(l.unidade, l.pms, l.cultura);
       unidade = 'sementes';
       chave = chaveSemente(l.produto);
     } else {
-      const b = baseInsumo(l.unidade, l.kgEmb);
+      const b = baseInsumo(l.unidade, l.kgEmb, l.tamEmb);
       porEmb = b.fator;
       unidade = b.unidade;
       chave = chaveInsumo(l.produto, unidade);
@@ -745,12 +767,12 @@ export function planejarPlantio(r: Rec, db: Db): PlanoPlantio {
 export function precoBaseLinha(l: LinhaCompra): { unidade: string; quantidade: number; preco: number } | null {
   if (!(n(l.quantidade) > 0) || !(n(l.total) > 0)) return null;
   if (l.categoria === 'Sementes') {
-    const porEmb = n(l.sementesEmb) || sementesPorEmbalagemPadrao(l.unidade, l.pms);
+    const porEmb = n(l.sementesEmb) || sementesPorEmbalagemPadrao(l.unidade, l.pms, l.cultura);
     if (!(porEmb > 0)) return null;
     const mil = (n(l.quantidade) * porEmb) / 1000;
     return { unidade: 'mil sementes', quantidade: mil, preco: n(l.total) / mil };
   }
-  const b = baseInsumo(l.unidade, l.kgEmb);
+  const b = baseInsumo(l.unidade, l.kgEmb, l.tamEmb);
   const q = n(l.quantidade) * b.fator;
   return { unidade: b.unidade, quantidade: q, preco: n(l.total) / q };
 }
@@ -1372,7 +1394,7 @@ export function lancamentosDe(section: string, r: Rec, db: Db): LancamentoOrigem
       const valor = n(r.valor) || round(itensCompra(r).reduce((x, i) => x + n(i.total), 0), 2);
       if ((r.tipo || 'Compra') !== 'Compra' || !(valor > 0)) return [];
       return [{ ...base, origem: `precos:${id}`, tipo: 'Despesa', categoria: 'Compra de sementes, fertilizantes e defensivos', valor, data: r.data, atividade: 'Agricultura', cultura: culturaPadrao(r.cultura),
-        descricao: [`Compra de ${(categoriaCompra(r) || 'insumos').toLowerCase()}`, r.fornecedor, r.nota ? 'NF ' + r.nota : ''].filter(Boolean).join(' · ') }];
+        descricao: [`Compra de ${(categoriaCompra(r) || 'insumos').toLowerCase()}`, r.fornecedor, (() => { const ns = [...new Set(itensCompra(r).map((i) => i.nota || r.nota).filter(Boolean))]; return ns.length ? 'NF ' + ns.join(', ') : ''; })()].filter(Boolean).join(' · ') }];
     }
     case 'vendasLeite':
       if (!(n(r.valor) > 0)) return [];
@@ -1618,7 +1640,11 @@ export function indicadores(section: string, r: Rec, db: Db): string[] {
     case 'graos':
       return n(r.preco) ? [`${fmt(sacas(n(r.kg)), 1)} sc · ${money(sacas(n(r.kg)) * n(r.preco))}`] : [`${fmt(sacas(n(r.kg)), 1)} sc`];
     case 'precos':
-      return itensCompra(r).map((i) => `${i.produto}: ${money(n(i.preco))} por ${unidadeExtenso(i.unidade, 1)}`);
+      {
+        const it = itensCompra(r);
+        const notas = [...new Set(it.map((i) => i.nota || r.nota).filter(Boolean))];
+        return [`${it.length} ${it.length === 1 ? 'produto' : 'produtos'}`, notas.length ? `NF ${notas.join(', ')}` : ''].filter(Boolean);
+      }
     case 'rebanho': {
       const m = animalMetrics(db, r);
       const out: string[] = [];

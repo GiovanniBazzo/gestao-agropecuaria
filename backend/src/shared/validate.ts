@@ -59,19 +59,27 @@ const pctMicros = (v: unknown) =>
     .map((m) => ({ nome: String(m.nome), pct: dec(m.pct) }));
 
 /** Limpa um produto da compra conforme a categoria (sementes: embalagem e PMS; fertilizantes: embalagem e composição). */
-function limparItem(i: ItemCompra, categoria: string): ItemCompra {
+function limparItem(i: ItemCompra, categoria: string, cultura?: string): ItemCompra {
   const quantidade = dec(i.quantidade);
   const preco = dec(i.preco);
-  const out: ItemCompra = { produto: String(i.produto ?? '').trim(), quantidade, unidade: String(i.unidade ?? '').trim(), preco, total: String(round(n(quantidade) * n(preco), 2)) };
+  const bruto = n(quantidade) * n(preco);
+  const comDesconto = categoria === 'Sementes' || categoria === 'Fertilizantes';
+  const desconto = comDesconto ? dec(i.desconto) : '';
+  const out: ItemCompra = { produto: String(i.produto ?? '').trim(), quantidade, unidade: String(i.unidade ?? '').trim(), preco, total: String(round(bruto - n(desconto), 2)) };
+  if (has(desconto) && n(desconto) > 0) out.desconto = desconto;
+  if (has(i.nota)) out.nota = String(i.nota).trim();
   if (categoria === 'Sementes') {
     if (has(i.pms)) out.pms = dec(i.pms);
-    const emb = dec(i.sementesEmb) || String(sementesPorEmbalagemPadrao(out.unidade, out.pms) || '');
+    const emb = dec(i.sementesEmb) || String(sementesPorEmbalagemPadrao(out.unidade, out.pms, cultura) || '');
     if (emb) out.sementesEmb = emb;
   }
-  if (categoria !== 'Sementes') {
+  // classificação e princípio ativo só nos defensivos (e categorias antigas)
+  if (categoria !== 'Sementes' && categoria !== 'Fertilizantes' && categoria !== 'Inoculantes') {
     if (has(i.classificacao)) out.classificacao = String(i.classificacao).trim().replace(/\s+/g, ' ');
     if (has(i.principioAtivo)) out.principioAtivo = String(i.principioAtivo).trim();
   }
+  if (categoria === 'Inoculantes' && has(i.microrganismos)) out.microrganismos = String(i.microrganismos).trim();
+  if ((categoria === 'Defensivos agrícolas' || categoria === 'Inoculantes') && has(i.tamEmb)) out.tamEmb = dec(i.tamEmb);
   if (has(i.lote)) out.lote = String(i.lote).trim();
   if (has(i.validade)) out.validade = String(i.validade).trim();
   if (categoria === 'Fertilizantes') {
@@ -294,11 +302,14 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
   }
   if (section === 'precos') {
     const cat = categoriaCompra(r);
+    // nota fiscal antiga do cabeçalho passa para os produtos que não têm a própria
+    const notaAntiga = has(input.nota) ? String(input.nota).trim() : '';
     const itens = (has(input.itens) ? itensCompra({ itens: String(input.itens) }) : itensCompra(input))
-      .map((i) => limparItem(i, cat))
+      .map((i) => limparItem({ ...i, nota: i.nota || notaAntiga }, cat, r.cultura))
       .filter((i) => i.produto || i.quantidade || i.preco);
     if (itens.length) r.itens = JSON.stringify(itens);
     else delete r.itens;
+    delete r.nota;
     r.valor = String(round(itens.reduce((a, i) => a + n(i.total), 0), 2));
   }
   if (section === 'areas') {
@@ -472,6 +483,9 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
         else if (!unidadesDaCategoria(cat).includes(i.unidade)) e.itens = `${i.produto}: escolha a unidade.`;
         else if (!(n(i.preco) > 0)) e.itens = `${i.produto}: informe o preço unitário.`;
         else if (has(i.validade) && !DATE.test(i.validade!)) e.itens = `${i.produto}: validade inválida.`;
+        else if (n(i.desconto) > n(i.quantidade) * n(i.preco) + 1e-9) e.itens = `${i.produto}: desconto maior que o valor do produto.`;
+        else if (cat === 'Defensivos agrícolas' && !has(i.principioAtivo)) e.itens = `${i.produto}: informe o princípio ativo (produto ainda sem cadastro).`;
+        else if (cat === 'Inoculantes' && !has(i.microrganismos)) e.itens = `${i.produto}: informe os microrganismos e estirpes.`;
         else if (cat === 'Sementes' && !(n(i.sementesEmb) > 0)) e.itens = `${i.produto}: informe as sementes por embalagem ou o PMS.`;
         else if (cat === 'Sementes' && has(i.pms) && !(n(i.pms) > 0)) e.itens = `${i.produto}: PMS inválido.`;
         else if (cat === 'Fertilizantes' && has(i.kgEmb) && !(n(i.kgEmb) > 0)) e.itens = `${i.produto}: informe os kg por embalagem.`;

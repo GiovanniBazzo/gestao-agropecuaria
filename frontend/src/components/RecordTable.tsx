@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { SECTIONS, REF_TARGET, unidadeExtenso, indicadores, itensCompra, microsDe, listaJSON, fmtDate, money, fmt, n, type Field, type Rec } from '@agro/shared';
+import { Fragment, useMemo, useState } from 'react';
+import { SECTIONS, REF_TARGET, unidadeExtenso, indicadores, categoriaCompra, baseInsumo, qtdExtenso, itensCompra, microsDe, listaJSON, fmtDate, money, fmt, n, type Field, type Rec } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { Empty } from './ui.tsx';
@@ -21,8 +21,7 @@ export function useFormat() {
     if (f.type === 'photo') return 'foto';
     if (f.type === 'itens') {
       const itens = itensCompra(r);
-      const nomes = itens.slice(0, 3).map((i) => i.produto);
-      return nomes.join(', ') + (itens.length > 3 ? ` +${itens.length - 3}` : '');
+      return itens.length ? itens[0].produto + (itens.length > 1 ? ` +${itens.length - 1}` : '') : '';
     }
     if (f.type === 'insumo') return r.produto ? `${r.produto} (${r.unidade})` : v;
     if (f.type === 'fotos' || f.type === 'documentos') {
@@ -99,6 +98,14 @@ export function RecordTable(props: {
   }
 
   const tela = useTela();
+  const [abertos, setAbertos] = useState<Set<string>>(new Set());
+  const alternar = (id: string) =>
+    setAbertos((s) => {
+      const x = new Set(s);
+      if (x.has(id)) x.delete(id);
+      else x.add(id);
+      return x;
+    });
   const moneyCols = section === 'rebanho' ? [] : cols.filter((c) => isMoney(c) || ['kg', 'litros', 'horas', 'mm'].includes(c.name));
 
   return (
@@ -188,7 +195,7 @@ export function RecordTable(props: {
         />
       ) : (
         <div className="tabela-wrap">
-          <table>
+          <table className={'tabela-' + section}>
             <thead>
               <tr>
                 <th className="sel no-print">
@@ -211,8 +218,13 @@ export function RecordTable(props: {
               </tr>
             </thead>
             <tbody>
-              {filtered.map((r) => (
-                <tr key={r.id} className={(props.editingId === r.id ? 'editando ' : '') + (marcados.has(r.id!) ? 'marcada' : '')}>
+              {filtered.map((r) => {
+                const ind = showInd ? indicadores(section, r, db) : [];
+                const aberto = abertos.has(r.id!);
+                const detalhavel = section === 'precos' || ind.length > 2;
+                return (
+                <Fragment key={r.id}>
+                <tr className={(props.editingId === r.id ? 'editando ' : '') + (marcados.has(r.id!) ? 'marcada' : '')}>
                   <td className="sel no-print">
                     <input type="checkbox" aria-label="Selecionar registro" checked={marcados.has(r.id!)} onChange={(e) => marcar(r.id!, e.target.checked)} />
                   </td>
@@ -232,9 +244,9 @@ export function RecordTable(props: {
                     </td>
                   ))}
                   {showInd && (
-                    <td>
-                      {indicadores(section, r, db).map((x) => (
-                        <span key={x} className="ind">
+                    <td className="col-ind">
+                      {ind.slice(0, 2).map((x, k) => (
+                        <span key={k} className="ind" title={x}>
                           {x}
                         </span>
                       ))}
@@ -249,9 +261,30 @@ export function RecordTable(props: {
                     <button className="btn texto" style={{ color: 'var(--alerta)' }} onClick={() => remove(r)}>
                       Excluir
                     </button>
+                    {detalhavel && (
+                      <button className="btn texto" aria-expanded={aberto} onClick={() => alternar(r.id!)}>
+                        {aberto ? 'Fechar' : section === 'precos' ? 'Ver detalhes' : 'Ver indicadores'}
+                      </button>
+                    )}
                   </td>
                 </tr>
-              ))}
+                {aberto && (
+                  <tr className="linha-detalhe">
+                    <td colSpan={cols.length + (showInd ? 3 : 2)}>
+                      {section === 'precos' && <DetalheCompra r={r} />}
+                      {ind.length > 0 && (
+                        <ul className="lista-ind">
+                          {ind.map((x, k) => (
+                            <li key={k}>{x}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
+                );
+              })}
             </tbody>
             {moneyCols.length > 0 && filtered.length > 1 && (
               <tfoot>
@@ -331,7 +364,7 @@ function Cartoes(props: {
                     </div>
                   ))}
               </dl>
-              {ind.length > 0 && <p className="cartao-ind">{ind.join(' · ')}</p>}
+              {ind.length > 0 && <CartaoIndicadores ind={ind} r={r} section={props.section} />}
               <div className="cartao-acoes">
                 {props.onEdit && (
                   <button className="btn" onClick={() => props.onEdit!(r)}>
@@ -348,5 +381,71 @@ function Cartoes(props: {
       </ul>
       {props.total.length > 0 && <p className="cartoes-total">Total · {props.total.join(' · ')}</p>}
     </>
+  );
+}
+
+/** Detalhe de uma compra: cada produto com quantidade, embalagem, nota fiscal e valores. */
+function DetalheCompra({ r }: { r: Rec }) {
+  const itens = itensCompra(r);
+  const cat = categoriaCompra(r);
+  return (
+    <div className="tabela-wrap">
+      <table className="tabela-detalhe">
+        <thead>
+          <tr>
+            <th>Produto</th>
+            <th className="c">Quantidade</th>
+            <th className="c">Embalagem</th>
+            <th className="c">Nota fiscal</th>
+            <th className="c">Lote / validade</th>
+            <th className="c">Preço unitário</th>
+            <th className="c">Bruto</th>
+            <th className="c">Desconto</th>
+            <th className="c">Líquido</th>
+            <th className="c">Custo real</th>
+          </tr>
+        </thead>
+        <tbody>
+          {itens.map((i, k) => {
+            const b = cat === 'Sementes' ? null : baseInsumo(i.unidade, i.kgEmb, i.tamEmb);
+            const qtdBase = b ? n(i.quantidade) * b.fator : 0;
+            const emb = n(i.tamEmb) > 0 ? `${fmt(n(i.tamEmb))} ${unidadeExtenso(i.unidade, n(i.tamEmb))} por ${i.unidade === 'L' || i.unidade === 'mL' ? 'galão' : 'embalagem'}` : n(i.kgEmb) > 0 ? `${fmt(n(i.kgEmb))} kg por ${unidadeExtenso(i.unidade, 1)}` : n(i.sementesEmb) > 0 ? `${fmt(n(i.sementesEmb), 0)} sementes por ${unidadeExtenso(i.unidade, 1)}` : '—';
+            return (
+              <tr key={k}>
+                <td>
+                  <strong>{i.produto}</strong>
+                  {(i.principioAtivo || i.microrganismos || i.classificacao) && <small className="muted" style={{ display: 'block' }}>{[i.classificacao, i.principioAtivo, i.microrganismos].filter(Boolean).join(' · ')}</small>}
+                </td>
+                <td className="c">{qtdExtenso(n(i.quantidade), n(i.tamEmb) > 0 ? (i.unidade === 'L' || i.unidade === 'mL' ? 'galão' : 'embalagem') : i.unidade, 2)}</td>
+                <td className="c">{emb}</td>
+                <td className="c">{i.nota || '—'}</td>
+                <td className="c">{[i.lote, i.validade ? fmtDate(i.validade) : ''].filter(Boolean).join(' · ') || '—'}</td>
+                <td className="c">{money(n(i.preco))}</td>
+                <td className="c">{money(n(i.quantidade) * n(i.preco))}</td>
+                <td className="c">{n(i.desconto) ? money(n(i.desconto)) : '—'}</td>
+                <td className="c"><strong>{money(n(i.total))}</strong></td>
+                <td className="c">{b && qtdBase ? `${money(n(i.total) / qtdBase)} por ${unidadeExtenso(b.unidade, 1)}` : cat === 'Sementes' && n(i.sementesEmb) ? `${money(n(i.total) / ((n(i.quantidade) * n(i.sementesEmb)) / 1000))} por mil sementes` : '—'}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Celular: indicadores resumidos com a opção de ver todos. */
+function CartaoIndicadores({ ind, r, section }: { ind: string[]; r: Rec; section: string }) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <div className="cartao-ind">
+      <p>{(aberto ? ind : ind.slice(0, 2)).join(' · ')}</p>
+      {aberto && section === 'precos' && <DetalheCompra r={r} />}
+      {(ind.length > 2 || section === 'precos') && (
+        <button type="button" className="btn texto" onClick={() => setAberto(!aberto)}>
+          {aberto ? 'Fechar' : section === 'precos' ? 'Ver detalhes' : 'Ver indicadores'}
+        </button>
+      )}
+    </div>
   );
 }

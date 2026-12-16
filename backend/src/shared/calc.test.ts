@@ -233,8 +233,8 @@ describe('Compra X Preço', () => {
     {
       data: '2025-08-01', safra: '2025/26', categoria: 'Defensivos agrícolas', tipo: 'Compra',
       itens: JSON.stringify([
-        { produto: 'Fox Xpro', quantidade: '20', unidade: 'L', preco: '200' },
-        { produto: 'Glifosato', quantidade: '100', unidade: 'L', preco: '25,5' },
+        { produto: 'Fox Xpro', quantidade: '20', unidade: 'L', preco: '200', principioAtivo: 'Bixafem + protioconazol' },
+        { produto: 'Glifosato', quantidade: '100', unidade: 'L', preco: '25,5', principioAtivo: 'Glifosato' },
       ]),
     },
     {},
@@ -770,4 +770,36 @@ describe('gado de leite', () => {
   });
   function solo2(d: Record<string, Rec[]>) { return situacaoVaca(d, d.vacas[0], '2026-11-27'); }
   function daysBetweenT(a: string, b: string) { return Math.round((new Date(b + 'T12:00:00').getTime() - new Date(a + 'T12:00:00').getTime()) / 864e5); }
+});
+
+describe('Compra X Preço: nota, desconto, embalagens e inoculantes', () => {
+  it('saca de soja com 125 mil sementes e de milho com 60 mil; desconto entra no custo', () => {
+    const r = normalizeRecord('precos', { data: '2026-08-01', categoria: 'Sementes', tipo: 'Compra', cultura: 'Soja', nota: '777', itens: JSON.stringify([{ produto: 'BMX', quantidade: '10', unidade: 'sc', preco: '500', desconto: '200' }]) }, {});
+    const it = JSON.parse(r.itens)[0];
+    expect(it).toMatchObject({ sementesEmb: '125000', total: '4800', nota: '777' });
+    expect(r.nota).toBeUndefined();
+    expect(r.valor).toBe('4800');
+    const e = estoqueInsumos({ precos: [{ ...r, id: 'c' }] })[0];
+    expect(e.comprado).toBe(1_250_000);
+    expect(e.preco * 1000).toBeCloseTo(4800 / 1250);
+    const m = normalizeRecord('precos', { data: '2026-08-01', categoria: 'Sementes', tipo: 'Compra', cultura: 'Milho', itens: JSON.stringify([{ produto: 'P1', quantidade: '1', unidade: 'sc', preco: '900' }]) }, {});
+    expect(JSON.parse(m.itens)[0].sementesEmb).toBe('60000');
+  });
+  it('defensivo em galões: estoque em litros e custo por litro nas aplicações', () => {
+    const r = normalizeRecord('precos', { data: '2026-08-01', categoria: 'Defensivos agrícolas', tipo: 'Compra', itens: JSON.stringify([{ produto: 'Glifo', quantidade: '10', unidade: 'L', tamEmb: '20', preco: '400', principioAtivo: 'Glifosato', desconto: '50' }]) }, {});
+    const it = JSON.parse(r.itens)[0];
+    expect(it.desconto).toBeUndefined(); // desconto só em sementes e fertilizantes
+    const db = { precos: [{ ...r, id: 'c' }] };
+    expect(estoqueInsumos(db)[0].comprado).toBe(200);
+    expect(precoInsumo(db, 'glifo', 'L')).toBe(20);
+    expect(precoInsumo(db, 'glifo', 'mL')).toBeCloseTo(0.02);
+  });
+  it('inoculante exige microrganismos; fertilizante sem classificação', () => {
+    const ino = normalizeRecord('precos', { data: '2026-08-01', categoria: 'Inoculantes', tipo: 'Compra', itens: JSON.stringify([{ produto: 'Masterfix', quantidade: '2', unidade: 'L', tamEmb: '1', preco: '90' }]) }, {});
+    expect(validateRecord('precos', ino, {}).itens).toMatch(/microrganismos/);
+    const fert = normalizeRecord('precos', { data: '2026-08-01', categoria: 'Fertilizantes', tipo: 'Compra', itens: JSON.stringify([{ produto: 'KCl', quantidade: '10', unidade: 'sc', preco: '150', classificacao: 'Outros', desconto: '100' }]) }, {});
+    const f = JSON.parse(fert.itens)[0];
+    expect(f.classificacao).toBeUndefined();
+    expect(f.total).toBe('1400');
+  });
 });

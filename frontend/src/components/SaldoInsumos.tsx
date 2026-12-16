@@ -38,7 +38,9 @@ export function SaldoInsumos(props: { categoria?: string; titulo?: string }) {
   const [aberto, setAberto] = useState('');
   const categoria = props.categoria ?? (aba === TODAS ? '' : aba);
   const daCategoria = todos.filter((e) => !categoria || e.categoria === categoria);
-  const classes = [...new Set(daCategoria.flatMap((e) => e.classificacoes))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  // classificação só faz sentido nos defensivos (herbicida, fungicida…)
+  const comClasse = !categoria || categoria === 'Defensivos agrícolas';
+  const classes = comClasse ? [...new Set(daCategoria.flatMap((e) => e.classificacoes))].sort((a, b) => a.localeCompare(b, 'pt-BR')) : [];
   const lista = daCategoria.filter((e) => !classe || e.classificacoes.includes(classe));
   const minimos = (farm.propriedade?.estoqueMinimo ?? {}) as Record<string, number>;
   const alertas = alertasEstoque(lista, minimos);
@@ -97,7 +99,7 @@ export function SaldoInsumos(props: { categoria?: string; titulo?: string }) {
           <thead>
             <tr>
               <th>{semente ? 'Cultivar' : 'Produto'}</th>
-              {!semente && <th>Classificação</th>}
+              {comClasse && <th>Classificação</th>}
               {safra ? (
                 <>
                   <th className="n">Vindo da safra anterior</th>
@@ -129,7 +131,7 @@ export function SaldoInsumos(props: { categoria?: string; titulo?: string }) {
                         {[!categoria ? e.categoria : '', e.culturas.join(', '), e.categoria === 'Fertilizantes' ? textoComposicao(e.composicao) : ''].filter(Boolean).join(' · ')}
                       </div>
                     </td>
-                    {!semente && <td>{e.classificacoes.join(', ') || '—'}</td>}
+                    {comClasse && <td>{e.classificacoes.join(', ') || '—'}</td>}
                     {ns ? (
                       <>
                         <td className="n"><Qtd e={e} q={ns.anterior} /></td>
