@@ -25,6 +25,7 @@ import {
   CATEGORIAS_FINANCEIRO,
   CLASSIFICACOES_PRODUTO,
   ENTRADAS_APLICACAO,
+  listaJSON,
   solo,
   nomesLotes,
   estoqueAlimentos,
@@ -285,6 +286,13 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
         );
       })}
       {section === 'aplicacoes' && <PlanoTanquesPainel r={preview} />}
+      {section === 'colheitas' && rec.salvarSementes === 'Sim' && (
+        <p className="aviso-rascunho">
+          Sementes salvas: uso exclusivo na própria propriedade, para semear na safra seguinte, em quantidade compatível com a área a semear. Não podem ser vendidas nem cedidas.
+          Em cultivar protegida, respeite a Lei de Proteção de Cultivares e faça a declaração de reserva exigida pelo MAPA. Elas entram no estoque da safra de destino como
+          “Semente salva — produção própria” e contam na produtividade, não como produção vendida.
+        </p>
+      )}
       {section === 'analisesSolo' && (
         <section className="form-etapa">
           <h3>Interpretação (Manual RS/SC 2016)</h3>
@@ -340,7 +348,7 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
 
 export type Ctx = { rec: Rec; plano: PlanoPlantio | null };
 /** Opções das listas com digitação livre (lotes, alimentos, entradas, pontos de chuva, categorias…). */
-function opcoesSugestao(tipo: NonNullable<Field['sugestoes']>, db: Record<string, Rec[]>, propriedade: Record<string, unknown>): (string | OpcaoCombo)[] {
+function opcoesSugestao(tipo: NonNullable<Field['sugestoes']>, db: Record<string, Rec[]>, propriedade: Record<string, unknown>, rec?: Rec): (string | OpcaoCombo)[] {
   const uniq = (xs: (string | undefined)[]) => [...new Set(xs.map((x) => x?.trim() ?? '').filter(Boolean))];
   switch (tipo) {
     case 'lotesLeite':
@@ -357,6 +365,9 @@ function opcoesSugestao(tipo: NonNullable<Field['sugestoes']>, db: Record<string
       return uniq([...CATEGORIAS_FINANCEIRO, ...(db.financeiro ?? []).map((r) => r.categoria)]);
     case 'insumos':
       return uniq(linhasCompra(db).map((l) => l.produto));
+    case 'cultivaresPlantio':
+      // cultivares plantadas no talhão e safra da colheita
+      return uniq((db.plantios ?? []).filter((p) => !rec || (p.talhao === rec.talhao && p.safra === rec.safra)).flatMap((p) => [p.cultivar, ...listaJSON(p.cultivares).map((c) => c.cultivar)]));
     case 'formulacoes':
       return [
         ...formulacoesDoEstoque(db).map((f) => ({ valor: f.nome, detalhe: `${f.n}-${f.p}-${f.k} · em estoque` })),
@@ -516,7 +527,7 @@ export function FieldInput(props: { field: Field; value: string; error?: string;
         </div>
       );
     default: {
-      const sugestoes = f.sugestoes ? opcoesSugestao(f.sugestoes, db, farm.propriedade) : null;
+      const sugestoes = f.sugestoes ? opcoesSugestao(f.sugestoes, db, farm.propriedade, ctx.rec) : null;
       input = sugestoes ? <Combo id={id} value={value} onChange={onChange} opcoes={sugestoes} /> : <input id={id} type="text" value={value} onChange={(e) => onChange(e.target.value)} />;
     }
   }

@@ -452,6 +452,23 @@ export function estoqueInsumos(db: Db, ignorar?: string): SaldoInsumo[] {
       descricao: ['Compra', l.fornecedor, l.nota ? 'NF ' + l.nota : ''].filter(Boolean).join(' · '), section: 'precos', id: l.id,
     });
   }
+  // sementes salvas da colheita (produção própria): entram no estoque da safra de destino, pelo número de sementes
+  for (const c of [...(db.colheitas ?? [])].sort((a, b) => (a.data ?? '').localeCompare(b.data ?? ''))) {
+    const s = sementesSalvas(c);
+    if (!s || (ignorar && c.id === ignorar)) continue;
+    const chave = chaveSemente(s.cultivar);
+    let e = m.get(chave);
+    if (!e) {
+      e = { chave, produto: s.cultivar, categoria: 'Sementes', culturas: [], classificacoes: [], principioAtivo: '', microrganismos: '', unidade: 'sementes', comprado: 0, usado: 0, saldo: 0, valor: 0, preco: 0, emb: { unidade: 'kg', quantidade: s.porKg }, pms: s.pms, composicao: null, lotes: [], movimentos: [] };
+      m.set(chave, e);
+    }
+    e.comprado += s.sementes;
+    e.valor += s.custo;
+    if (has(c.cultura) && !e.culturas.some((x) => norm(x) === norm(c.cultura))) e.culturas.push(culturaPadrao(c.cultura));
+    if (!e.pms) e.pms = s.pms;
+    e.lotes.push({ lote: c.loteSemente || 'Semente salva', validade: '', data: c.data, fornecedor: ORIGEM_SEMENTE_SALVA, comprado: s.sementes, usado: 0, saldo: s.sementes });
+    e.movimentos.push({ data: c.data, safra: s.safraDestino, tipo: 'Entrada', quantidade: s.sementes, cultura: c.cultura ?? '', talhao: nomeTalhao.get(c.talhao) ?? '', lote: c.loteSemente ?? '', descricao: `${ORIGEM_SEMENTE_SALVA} · ${fmt(s.kg, 0)} kg`, section: 'colheitas', id: c.id ?? '' });
+  }
   const saidas: { chave: string; q: number; mov: Omit<MovimentoInsumo, 'quantidade'> }[] = [];
   for (const p of db.plantios ?? [])
     if (!ignorar || p.id !== ignorar)
@@ -510,6 +527,22 @@ export function estoqueInsumos(db: Db, ignorar?: string): SaldoInsumo[] {
     e.movimentos.sort((a, b) => a.data.localeCompare(b.data));
   }
   return [...m.values()].sort((a, b) => a.categoria.localeCompare(b.categoria, 'pt-BR') || a.produto.localeCompare(b.produto, 'pt-BR', { numeric: true }));
+}
+
+export const ORIGEM_SEMENTE_SALVA = 'Semente salva — produção própria';
+/** Sementes reservadas numa colheita: kg, número de sementes (pelo PMS) e custos de beneficiamento, armazenamento e tratamento. */
+export function sementesSalvas(c: Rec) {
+  if (c.salvarSementes !== 'Sim' || !(n(c.kgSementes) > 0) || !has(c.cultivarSalva) || !(n(c.pmsSemente) > 0)) return null;
+  const porKg = 1e6 / n(c.pmsSemente);
+  return {
+    kg: n(c.kgSementes),
+    sementes: Math.round(n(c.kgSementes) * porKg),
+    porKg,
+    pms: n(c.pmsSemente),
+    cultivar: c.cultivarSalva!.trim(),
+    safraDestino: c.safraDestino || nextSafra(c.safra),
+    custo: n(c.custoBeneficiamento) + n(c.custoArmazenamento) + n(c.custoTratamentoSemente),
+  };
 }
 
 /** Estoque de um produto visto numa safra: saldo vindo da anterior, entradas, saídas e saldo final. */
@@ -1775,8 +1808,10 @@ export function indicadores(section: string, r: Rec, db: Db): string[] {
     }
     case 'custos':
       return [money(custoTotal(r)), n(r.area) ? `${money(custoTotal(r) / n(r.area))} por hectare` : ''].filter(Boolean);
-    case 'colheitas':
-      return [`${fmt(sacas(n(r.kg)), 1)} sc líquidas`, has(r.ph) ? `PH ${fmt(n(r.ph), 1)}` : ''].filter(Boolean);
+    case 'colheitas': {
+      const s = sementesSalvas(r);
+      return [`${fmt(sacas(n(r.kg)), 1)} sc líquidas`, has(r.ph) ? `PH ${fmt(n(r.ph), 1)}` : '', s ? `${fmt(s.kg, 0)} kg salvos para semente (${s.safraDestino})` : ''].filter(Boolean);
+    }
     case 'graos':
       return n(r.preco) ? [`${fmt(sacas(n(r.kg)), 1)} sc · ${money(sacas(n(r.kg)) * n(r.preco))}`] : [`${fmt(sacas(n(r.kg)), 1)} sc`];
     case 'precos':

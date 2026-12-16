@@ -961,3 +961,24 @@ describe('aplicação em vários talhões', () => {
     expect(validateRecord('aplicacoes', grande, db, ['2026/27']).talhoes).toMatch(/maior/);
   });
 });
+
+describe('sementes salvas da colheita', () => {
+  const db: Record<string, Rec[]> = {
+    areas: [{ id: 't', nome: 'T', area: '20' }],
+    plantios: [{ id: 'p', data: '2025-10-10', safra: '2025/26', talhao: 't', cultura: 'Soja', area: '20', cultivares: JSON.stringify([{ cultivar: 'BMX Zeus', sementes: '1', area: '20' }]) }],
+  };
+  const c = normalizeRecord('colheitas', { data: '2026-03-10', safra: '2025/26', talhao: 't', cultura: 'Soja', kg: '60000', salvarSementes: 'Sim', kgSementes: '2000', pmsSemente: '200', custoBeneficiamento: '800', custoArmazenamento: '200' }, db);
+  it('cultivar do plantio, próxima safra e estoque em número de sementes', () => {
+    expect(c).toMatchObject({ cultivarSalva: 'BMX Zeus', safraDestino: '2026/27' });
+    expect(validateRecord('colheitas', c, db)).toEqual({});
+    const e = estoqueInsumos({ ...db, colheitas: [{ ...c, id: 'c' }] }).find((x) => x.produto === 'BMX Zeus')!;
+    expect(e.comprado).toBe(10_000_000);
+    expect(e.preco * 1000).toBeCloseTo(0.1); // R$ 1.000 / 10 milhões × 1000
+    expect(e.movimentos.find((m) => m.tipo === 'Entrada')).toMatchObject({ safra: '2026/27', descricao: expect.stringContaining('produção própria') });
+  });
+  it('não passa da produção e não deixa o estoque já usado negativo', () => {
+    expect(validateRecord('colheitas', { ...c, kgSementes: '70000' }, db).kgSementes).toMatch(/Maior/);
+    const usado = { ...db, colheitas: [{ ...c, id: 'c' }], plantios: [...db.plantios, { id: 'p2', data: '2026-10-10', safra: '2026/27', talhao: 't', cultura: 'Soja', area: '10', cultivares: JSON.stringify([{ cultivar: 'BMX Zeus', sementes: '8000000', area: '10' }]) }] };
+    expect(validateRecord('colheitas', { ...c, id: 'c', kgSementes: '1000' }, usado).kgSementes).toMatch(/já foram usadas/);
+  });
+});

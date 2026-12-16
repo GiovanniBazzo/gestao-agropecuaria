@@ -44,7 +44,7 @@ export interface Field {
   /** Foto padronizada: recortada e redimensionada para este tamanho (px). */
   foto?: { largura: number; altura: number };
   /** Sugestões de preenchimento (ex.: produtos já comprados). */
-  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente' | 'pluviometros' | 'entradas' | 'tiposAplicacao' | 'lotes' | 'alimentos' | 'lotesLeite' | 'formulacoes';
+  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente' | 'pluviometros' | 'entradas' | 'tiposAplicacao' | 'lotes' | 'alimentos' | 'lotesLeite' | 'formulacoes' | 'cultivaresPlantio';
   /** Etapa do formulário em que o campo aparece (ex.: Identificação, Sementes). */
   grupo?: string;
   /** Data de término: o calendário abre no mês da data deste campo, que também é o mínimo. */
@@ -334,6 +334,8 @@ export const TIPOS_INOCULACAO = ['Sem inoculação', 'Inoculação', 'Coinocula�
 /** Dose do inoculante: por 50 kg de sementes ou por hectare. */
 export const UNIDADES_INOCULACAO = ['mL/50 kg', 'g/50 kg', 'L/ha', 'mL/ha', 'dose/ha', 'dose/50 kg'];
 
+const salvaSemente = (r: Rec) => r.salvarSementes === 'Sim';
+
 const isTrigo = (r: Rec) => /trigo/i.test(r.cultura ?? '');
 
 const list: Section[] = [
@@ -504,6 +506,17 @@ const list: Section[] = [
       f('placa', 'Placa'),
       f('destino', 'Destino'),
       f('maquinasOp', 'Máquinas e consumo de diesel', 'maquinasOp'),
+      f('salvarSementes', 'Salvar sementes para uso próprio', 'select', false, ['Não', 'Sim'], { hint: 'Reserva para semear na próxima safra, na própria propriedade (não comercializar)' }),
+      f('kgSementes', 'Sementes reservadas (kg)', 'positive', false, undefined, { showIf: salvaSemente }),
+      f('cultivarSalva', 'Cultivar', 'text', false, undefined, { showIf: salvaSemente, sugestoes: 'cultivaresPlantio', hint: 'Vem do plantio do talhão' }),
+      f('safraDestino', 'Safra de destino', 'text', false, undefined, { showIf: salvaSemente, hint: 'Padrão: a próxima safra' }),
+      f('pmsSemente', 'PMS das sementes (g)', 'positive', false, undefined, { showIf: salvaSemente }),
+      f('germinacao', 'Germinação (%)', 'number', false, undefined, { showIf: salvaSemente }),
+      f('pureza', 'Pureza (%)', 'number', false, undefined, { showIf: salvaSemente }),
+      f('loteSemente', 'Lote das sementes', 'text', false, undefined, { showIf: salvaSemente }),
+      f('custoBeneficiamento', 'Beneficiamento (R$)', 'number', false, undefined, { showIf: salvaSemente }),
+      f('custoArmazenamento', 'Armazenamento (R$)', 'number', false, undefined, { showIf: salvaSemente }),
+      f('custoTratamentoSemente', 'Tratamento das sementes (R$)', 'number', false, undefined, { showIf: salvaSemente }),
       f('obs', 'Observações', 'textarea'),
     ],
     columns: ['data', 'talhao', 'cultura', 'area', 'nota', 'kg'],

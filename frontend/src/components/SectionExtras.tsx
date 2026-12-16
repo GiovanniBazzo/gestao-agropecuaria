@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import {
   harvestGroups,
+  sementesSalvas,
   isSilagem,
   produtosAplicacao,
   talhoesAplicacao,
@@ -43,6 +44,10 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
       const g = harvestGroups(rows.filter((r) => !isSilagem(r.cultura)));
       if (!g.length) return <ProducaoSilagem />;
       const comPh = g.some((x) => x.ph > 0);
+      // sementes salvas: entram na produtividade, mas não na produção para vender
+      const semente = (x: { safra: string; talhao: string; cultura: string }) =>
+        rows.filter((r) => r.safra === x.safra && r.talhao === x.talhao && (r.cultura ?? '').trim().toLowerCase() === x.cultura.trim().toLowerCase()).reduce((a, r) => a + (sementesSalvas(r)?.kg ?? 0), 0);
+      const comSemente = g.some((x) => semente(x) > 0);
       return (
         <>
         <ProducaoSilagem />
@@ -61,6 +66,8 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
                   <th className="n">Umidade média</th>
                   <th className="n">Impureza média</th>
                   {comPh && <th className="n">PH médio</th>}
+                  {comSemente && <th className="n">Salvo para semente</th>}
+                  {comSemente && <th className="n">Comercializável</th>}
                 </tr>
               </thead>
               <tbody>
@@ -78,6 +85,8 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
                     <td className="n">{x.umidade ? fmt(x.umidade, 1) + '%' : '—'}</td>
                     <td className="n">{x.impureza ? fmt(x.impureza, 1) + '%' : '—'}</td>
                     {comPh && <td className="n">{x.ph ? fmt(x.ph, 1) : '—'}</td>}
+                    {comSemente && <td className="n">{semente(x) ? `${fmt(semente(x), 0)} kg` : '—'}</td>}
+                    {comSemente && <td className="n">{fmt(sacas(x.kg - semente(x)), 1)} sc</td>}
                   </tr>
                 ))}
               </tbody>

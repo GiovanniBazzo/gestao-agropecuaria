@@ -81,7 +81,8 @@ for (const [safra, ano, sc] of [['2024/25', 2024, 58], ['2025/26', 2025, 66]]) {
     const total = (Number(area) * (milho ? sc * 2.6 : sc)) * 60;
     for (let i = 0; i < 3; i++) {
       const kg = Math.round(total / 3);
-      await add('colheitas', { data: `${ano + 1}-0${milho ? 2 : 3}-${10 + i}`, safra, talhao: t.id, cultura: cult, area, nota: `${safra.slice(2, 4)}${t.nome.slice(0, 2)}${i}`, bruto: String(Math.round(kg * 1.06)), umidade: String(14 + i), umidadeKg: String(Math.round(kg * 0.03)), impureza: '1', impurezaKg: String(Math.round(kg * 0.01)), kg: String(kg), destino: 'Cotrijal' });
+      const salva = ano === 2025 && !milho && t === t1 && i === 0 ? { salvarSementes: 'Sim', kgSementes: '6000', cultivarSalva: 'NS 5445', pmsSemente: '175', germinacao: '88', pureza: '98', loteSemente: 'SS-2026', custoBeneficiamento: '1800', custoArmazenamento: '600' } : {};
+      await add('colheitas', { ...salva, data: `${ano + 1}-0${milho ? 2 : 3}-${10 + i}`, safra, talhao: t.id, cultura: cult, area, nota: `${safra.slice(2, 4)}${t.nome.slice(0, 2)}${i}`, bruto: String(Math.round(kg * 1.06)), umidade: String(14 + i), umidadeKg: String(Math.round(kg * 0.03)), impureza: '1', impurezaKg: String(Math.round(kg * 0.01)), kg: String(kg), destino: 'Cotrijal' });
     }
     const receita = (total / 60) * (milho ? 68 : 128);
   }

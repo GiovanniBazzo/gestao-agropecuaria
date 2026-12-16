@@ -148,6 +148,9 @@ r = await call('POST', `${F}/aplicacoes`, { data: '2026-11-25', safra, cultura: 
   produtos: JSON.stringify([{ tipoAplicacao: 'Defensivos agrícolas', classe: 'Herbicida', produto: 'Glifosato', dose: '1', unidade: 'L' }]) });
 ok(r.status === 201 && r.json.area === '3' && JSON.parse(r.json.talhoes).length === 1, 'aplicação com lista de talhões');
 
+r = await call('POST', `${F}/colheitas`, { data: '2027-03-05', safra, talhao, cultura: 'Soja', kg: '30000', salvarSementes: 'Sim', kgSementes: '1000', cultivarSalva: 'BMX Zeus', pmsSemente: '200', custoBeneficiamento: '300' });
+ok(r.status === 201 && r.json.safraDestino && r.json.kgSementes === '1000', 'colheita com sementes salvas para a próxima safra');
+
 // V3: financeiro integrado, estoque, culturas, safras
 r = await call('GET', F);
 const finCompras = r.json.financeiro.filter((f) => (f.origem ?? '').startsWith('precos:'));
@@ -180,7 +183,7 @@ ok(r.status === 200 && r.json.removidos === 1 && !r.json.farm.safras.includes('2
 r = await call('GET', `/api/farms/${farm.id}/backup`);
 const backup = r.json;
 r = await call('POST', `/api/farms/${farm.id}/restore`, backup);
-ok(r.status === 200 && r.json.count === 31, "backup e restauração (" + JSON.stringify(r.json) + ")");
+ok(r.status === 200 && r.json.count === 32, "backup e restauração (" + JSON.stringify(r.json) + ")");
 r = await call('GET', F);
 const filha = r.json.rebanho.find((a) => a.idAnimal === 'C1');
 ok(r.json.rebanho.some((a) => a.id === filha.mae), 'vínculos preservados na restauração');

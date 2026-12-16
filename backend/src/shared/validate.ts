@@ -32,6 +32,7 @@ import {
   textoSaldo,
   fmt,
   culturaPadrao,
+  nextSafra,
   isSilagem,
   estoqueAlimentos,
   nomeLote,
@@ -330,6 +331,17 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     if (r.talhao && areaTalhao()) r.area = areaTalhao()!;
     if (!/trigo/i.test(r.cultura ?? '')) delete r.ph;
     if (!isSilagem(r.cultura)) delete r.ms;
+    // sementes salvas: cultivar do plantio do talhão (se houver só uma) e próxima safra como destino
+    if (r.salvarSementes !== 'Sim') {
+      for (const k of ['kgSementes', 'cultivarSalva', 'safraDestino', 'pmsSemente', 'germinacao', 'pureza', 'loteSemente', 'custoBeneficiamento', 'custoArmazenamento', 'custoTratamentoSemente']) delete r[k];
+      if (r.salvarSementes !== 'Não') delete r.salvarSementes;
+    } else {
+      if (!r.cultivarSalva) {
+        const cvs = [...new Set((db.plantios ?? []).filter((p) => p.talhao === r.talhao && p.safra === r.safra).flatMap((p) => [p.cultivar, ...listaJSON(p.cultivares).map((c) => c.cultivar)]).filter(Boolean))];
+        if (cvs.length === 1) r.cultivarSalva = cvs[0];
+      }
+      if (!r.safraDestino && r.safra) r.safraDestino = nextSafra(r.safra);
+    }
   }
   if (section === 'precos') {
     const cat = categoriaCompra(r);
@@ -656,6 +668,23 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       if (r.status === 'Pendente' && !r.vencimento) e.vencimento = 'Conta pendente precisa do vencimento.';
       break;
     case 'colheitas': {
+      if (r.salvarSementes === 'Sim') {
+        if (!(n(r.kgSementes) > 0)) e.kgSementes = 'Informe os quilogramas reservados.';
+        else if (n(r.kgSementes) > n(r.kg) + 1e-9) e.kgSementes = 'Maior que a produção líquida desta carga.';
+        if (!has(r.cultivarSalva)) e.cultivarSalva = 'Informe a cultivar das sementes.';
+        if (!(n(r.pmsSemente) > 0)) e.pmsSemente = 'Informe o PMS para converter em número de sementes.';
+        if (r.safraDestino && !isValidSafra(r.safraDestino)) e.safraDestino = 'Use o formato 2026/27.';
+        else if (r.safraDestino && r.safra && r.safraDestino <= r.safra) e.safraDestino = 'A semente salva é para uma safra seguinte.';
+        for (const k of ['germinacao', 'pureza'] as const) if (has(r[k]) && !(n(r[k]) >= 0 && n(r[k]) <= 100)) e[k] = 'Entre 0 e 100%.';
+      }
+      // editar a colheita não pode deixar negativo o estoque de sementes já usado nos plantios
+      if (r.id) {
+        const outras = (db.colheitas ?? []).filter((x) => x.id !== r.id);
+        const antes = estoqueInsumos(db);
+        const depois = new Map(estoqueInsumos({ ...db, colheitas: [...outras, r] }).map((x) => [x.chave, x]));
+        const neg = antes.find((a) => a.unidade === 'sementes' && a.usado > 0 && (depois.get(a.chave)?.saldo ?? -a.usado) < -1e-6 && (depois.get(a.chave)?.saldo ?? -a.usado) < a.saldo - 1e-6);
+        if (neg) e.kgSementes = `As sementes de ${neg.produto} já foram usadas em plantios; o estoque ficaria negativo.`;
+      }
       const bruto = n(r.bruto);
       const kg = n(r.kg);
       if (has(r.bruto) && bruto < kg) e.bruto = 'Peso bruto não pode ser menor que o líquido.';
