@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
-import { SECTIONS, REF_TARGET, produtosAplicacao, unidadeExtenso, indicadores, categoriaCompra, baseInsumo, qtdExtenso, itensCompra, microsDe, listaJSON, fmtDate, money, fmt, n, type Field, type Rec } from '@agro/shared';
+import { SECTIONS, REF_TARGET, produtosAplicacao, talhoesAplicacao, unidadeExtenso, indicadores, categoriaCompra, baseInsumo, qtdExtenso, itensCompra, microsDe, listaJSON, fmtDate, money, fmt, n, type Field, type Rec } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { Empty } from './ui.tsx';
@@ -47,7 +47,7 @@ export function RecordTable(props: {
 }) {
   const { section, rows } = props;
   const s = SECTIONS[section];
-  const { farm, db, reload, toast } = useApp();
+  const { farm, db, reload, toast, nameOf } = useApp();
   const format = useFormat();
   const [q, setQ] = useState('');
   const statusField = s.fields.find((f) => f.name === 'status' || f.name === 'situacao');
@@ -236,6 +236,14 @@ export function RecordTable(props: {
                         </button>
                       ) : c.name === 'status' || c.name === 'situacao' ? (
                         <span className={'etiqueta ' + tone(r[c.name])}>{r[c.name]}</span>
+                      ) : section === 'aplicacoes' && c.name === 'talhao' && talhoesAplicacao(r).length > 1 ? (
+                        <ul className="lista-celula">
+                          {talhoesAplicacao(r).map((x, k) => (
+                            <li key={k}>
+                              {nameOf('areas', x.talhao)} <span className="muted">{fmt(x.area)} ha</span>
+                            </li>
+                          ))}
+                        </ul>
                       ) : (section === 'aplicacoes' && c.name === 'produto') || c.type === 'cultivares' ? (
                         <ul className="lista-celula">
                           {(section === 'aplicacoes' ? produtosAplicacao(r).map((p) => p.produto) : listaJSON(r.cultivares).map((x) => x.cultivar)).filter(Boolean).map((x, k) => (

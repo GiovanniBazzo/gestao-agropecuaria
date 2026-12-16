@@ -18,6 +18,7 @@ import {
   precoInsumo,
   doseAplicacao,
   produtosAplicacao,
+  talhoesAplicacao,
   round,
   categoriaCompra,
   sementesPorEmbalagemPadrao,
@@ -271,7 +272,18 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     if (r.abrangencia === 'Total') r.abrangencia = 'Área total';
     if (r.abrangencia === 'Parcial') r.abrangencia = 'Área parcial';
     if (!r.abrangencia) r.abrangencia = 'Área total';
-    if (r.abrangencia === 'Área total' && r.talhao && areaTalhao()) r.area = areaTalhao()!;
+    // talhões aplicados: área total (a do talhão) ou parcial (informada) em cada um; a área da aplicação é a soma
+    const areaDe = (id: string) => n((db.areas ?? []).find((a) => a.id === id)?.area);
+    const ts = talhoesAplicacao(has(input.talhoes) ? { talhoes: String(input.talhoes) } : r).map((t) => {
+      const abr = t.abrangencia === 'Área parcial' ? 'Área parcial' : 'Área total';
+      return { talhao: t.talhao, abrangencia: abr, area: abr === 'Área total' ? areaDe(t.talhao) : t.area };
+    });
+    if (ts.length) {
+      r.talhoes = JSON.stringify(ts.map((t) => ({ talhao: t.talhao, abrangencia: t.abrangencia, area: String(round(t.area, 4)) })));
+      r.talhao = ts[0].talhao;
+      r.area = String(round(ts.reduce((a, t) => a + t.area, 0), 4));
+      r.abrangencia = ts.every((t) => t.abrangencia === 'Área total') ? 'Área total' : 'Área parcial';
+    } else delete r.talhoes;
     // todos os produtos da entrada: preço de Compra X Preço (ou o informado), quantidade e custo de cada um
     const lista = produtosAplicacao({ ...r, sacasCob: input.sacasCob ?? '', pesoCob: input.pesoCob ?? '' })
       .map((p) => {
@@ -407,12 +419,12 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
   };
 
   // Talhão do registro precisa ser da mesma safra.
-  if (r.talhao && r.safra && section !== 'areas') {
+  if (r.talhao && r.safra && section !== 'areas' && section !== 'aplicacoes') {
     const t = (db.areas ?? []).find((a) => a.id === r.talhao);
     if (t && t.safra && t.safra !== r.safra && !e.talhao) e.talhao = `Este talhão é da safra ${t.safra}. Importe-o para a safra ${r.safra} em Safras.`;
   }
   // Área do registro não pode passar a área do talhão.
-  if (r.talhao && has(r.area) && section !== 'areas') {
+  if (r.talhao && has(r.area) && section !== 'areas' && section !== 'aplicacoes') {
     const t = (db.areas ?? []).find((a) => a.id === r.talhao);
     if (t && n(r.area) > n(t.area) + 1e-9) e.area = `Maior que a área do talhão (${t.area} ha).`;
   }
@@ -585,8 +597,20 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       break;
     }
     case 'aplicacoes': {
+      const ts = talhoesAplicacao(r);
+      const vistos = new Set<string>();
+      if (!ts.length) e.talhoes = 'Escolha pelo menos um talhão.';
+      for (const tl of ts) {
+        if (e.talhoes) break;
+        const t = (db.areas ?? []).find((a) => a.id === tl.talhao);
+        if (!t) e.talhoes = 'Talhão não encontrado.';
+        else if (vistos.has(tl.talhao)) e.talhoes = `${t.nome} aparece duas vezes.`;
+        else if (t.safra && r.safra && t.safra !== r.safra) e.talhoes = `${t.nome} é da safra ${t.safra}. Importe-o para a safra ${r.safra} em Safras.`;
+        else if (tl.abrangencia === 'Área parcial' && !(tl.area > 0)) e.talhoes = `${t.nome}: informe quantos hectares foram aplicados.`;
+        else if (tl.area > n(t.area) + 1e-9) e.talhoes = `${t.nome}: maior que a área do talhão (${t.area} ha).`;
+        vistos.add(tl.talhao);
+      }
       if (r.modoDose === 'Quantidade por tanque' && pulverizacao(r) && (!(n(r.calda) > 0) || !(n(r.tanque) > 0))) e.calda = 'Para calcular por tanque, informe a calda por hectare e a calda preparada no tanque.';
-      if (r.abrangencia === 'Área parcial' && !(n(r.area) > 0)) e.area = 'Informe quantos hectares foram aplicados.';
       const estoque = estoqueInsumos(db, r.id);
       const usado = new Map<string, number>(); // mesmo produto em duas linhas soma
       const ps = produtosAplicacao(r);

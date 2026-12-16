@@ -286,8 +286,8 @@ describe('aplicações com preço da compra', () => {
   });
   it('área parcial exige os hectares', () => {
     const r = normalizeRecord('aplicacoes', { data: '2025-11-01', safra: '2025/26', talhao: 't', cultura: 'Soja', tipo: 'V0', produto: 'Fox Xpro', abrangencia: 'Área parcial', doseNum: '0.5', unidade: 'L' }, db);
-    expect(validateRecord('aplicacoes', r, db).area).toBeTruthy();
-    const ok = normalizeRecord('aplicacoes', { ...r, area: '20' }, db);
+    expect(validateRecord('aplicacoes', r, db).talhoes).toMatch(/hectares/);
+    const ok = normalizeRecord('aplicacoes', { ...r, talhoes: JSON.stringify([{ talhao: 't', abrangencia: 'Área parcial', area: '20' }]) }, db);
     expect(ok.custo).toBe('2000');
     expect(validateRecord('aplicacoes', ok, db)).toEqual({});
   });
@@ -933,5 +933,31 @@ describe('adjuvantes, foliares e classificação automática', () => {
     expect(tipoPelaClassificacao(undefined, 'Fertilizantes', 'L')?.tipo).toBe('Fertilizantes líquidos');
     expect(categoriaCustoAplicacao({ tipoAplicacao: 'Fertilizantes foliares', classe: '' })).toBe('Fertilizantes foliares');
     expect(categoriaCustoAplicacao({ tipoAplicacao: 'Adjuvantes', classe: 'Adjuvante' })).toBe('Adjuvantes');
+  });
+});
+
+describe('aplicação em vários talhões', () => {
+  const db: Record<string, Rec[]> = {
+    areas: [{ id: 'a', nome: 'A', area: '30', safra: '2026/27' }, { id: 'b', nome: 'B', area: '50', safra: '2026/27' }],
+    precos: [{ id: 'c', data: '2026-08-01', tipo: 'Compra', categoria: 'Defensivos agrícolas', itens: JSON.stringify([{ produto: 'X', quantidade: '100', unidade: 'L', preco: '10', total: '1000', principioAtivo: 'x' }]) }],
+  };
+  const r = normalizeRecord('aplicacoes', { data: '2026-11-01', safra: '2026/27', cultura: 'Soja', tipo: 'V4',
+    talhoes: JSON.stringify([{ talhao: 'a', abrangencia: 'Área total' }, { talhao: 'b', abrangencia: 'Área parcial', area: '20' }]),
+    produtos: JSON.stringify([{ tipoAplicacao: 'Defensivos agrícolas', produto: 'X', dose: '1', unidade: 'L' }]) }, db);
+  it('soma as áreas, baixa o estoque uma vez e divide o custo por área', () => {
+    expect(r.area).toBe('50');
+    expect(r.talhao).toBe('a');
+    expect(validateRecord('aplicacoes', r, db, ['2026/27'])).toEqual({});
+    const d = { ...db, aplicacoes: [{ ...r, id: 'x' }] };
+    expect(estoqueInsumos(d)[0].usado).toBe(50);
+    const custos = automaticCosts(d).filter((c) => c.produto === 'X');
+    expect(custos.map((c) => [c.talhao, custoTotal(c)])).toEqual([['a', 300], ['b', 200]]);
+    expect(proximasAplicacoes({ aplicacoes: [{ ...r, id: 'x', proximaData: '2026-11-20' }] }).map((p) => p.talhao).sort()).toEqual(['a', 'b']);
+  });
+  it('recusa talhão repetido ou área parcial maior que o talhão', () => {
+    const rep = normalizeRecord('aplicacoes', { ...r, talhoes: JSON.stringify([{ talhao: 'a' }, { talhao: 'a' }]) }, db);
+    expect(validateRecord('aplicacoes', rep, db, ['2026/27']).talhoes).toMatch(/duas vezes/);
+    const grande = normalizeRecord('aplicacoes', { ...r, talhoes: JSON.stringify([{ talhao: 'b', abrangencia: 'Área parcial', area: '60' }]) }, db);
+    expect(validateRecord('aplicacoes', grande, db, ['2026/27']).talhoes).toMatch(/maior/);
   });
 });

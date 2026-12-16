@@ -14,6 +14,7 @@ import {
   parseGeoField,
   culturaPadrao,
   produtosAplicacao,
+  talhoesAplicacao,
   unidadeExtenso,
   n,
   type Rec,
@@ -53,7 +54,9 @@ export function relatorioTalhao(db: Record<string, Rec[]>, talhao: Rec, precoSac
   const doTalhao = (r: Rec) => ids.has(r.talhao);
   const porData = (a: Rec, b: Rec) => (a.data ?? '').localeCompare(b.data ?? '');
   const plantios = (db.plantios ?? []).filter(doTalhao).sort(porData);
-  const aplic = (db.aplicacoes ?? []).filter(doTalhao).sort(porData);
+  const aplic = (db.aplicacoes ?? []).filter((a) => talhoesAplicacao(a).some((x) => ids.has(x.talhao))).sort(porData);
+  // área e custo da aplicação neste talhão (aplicações de vários talhões dividem pela área)
+  const areaAqui = (a: Rec) => talhoesAplicacao(a).filter((x) => ids.has(x.talhao)).reduce((s, x) => s + x.area, 0) || n(a.area);
   const colh = (db.colheitas ?? []).filter(doTalhao).sort(porData);
   const versoes = (db.areas ?? []).filter((a) => ids.has(a.id!)).sort((a, b) => (a.safra ?? '').localeCompare(b.safra ?? ''));
   const geo = geoStats(parseGeoField(talhao.geo));
@@ -124,7 +127,7 @@ export function relatorioTalhao(db: Record<string, Rec[]>, talhao: Rec, precoSac
         { titulo: 'Data', tipo: 'data' }, { titulo: 'Safra' }, { titulo: 'Cultura' }, { titulo: 'Entrada' }, { titulo: 'Produto' }, { titulo: 'Dose por hectare', tipo: 'numero', casas: 3 },
         { titulo: 'Unidade' }, { titulo: 'Área (ha)', tipo: 'numero' }, { titulo: 'Quantidade total', tipo: 'numero', casas: 3 }, { titulo: 'Custo/ha', tipo: 'dinheiro' }, { titulo: 'Custo total', tipo: 'dinheiro' },
       ],
-      linhas: aplic.flatMap((a) => produtosAplicacao(a).map((p) => [a.data, a.safra, a.cultura, a.tipo, p.produto, n(p.dose) || null, unidadeExtenso(p.unidade), n(a.area), n(p.dose) * n(a.area) || null, n(a.area) ? n(p.dose) * n(p.preco) || null : null, n(p.custo) || n(p.dose) * n(a.area) * n(p.preco) || null])),
+      linhas: aplic.flatMap((a) => produtosAplicacao(a).map((p) => [a.data, a.safra, a.cultura, a.tipo, p.produto, n(p.dose) || null, unidadeExtenso(p.unidade), areaAqui(a), n(p.dose) * areaAqui(a) || null, n(p.dose) * n(p.preco) || null, n(p.dose) * areaAqui(a) * n(p.preco) || null])),
       vazio: 'Nenhuma aplicação.',
     },
     {

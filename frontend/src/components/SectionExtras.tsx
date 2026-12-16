@@ -4,6 +4,7 @@ import {
   harvestGroups,
   isSilagem,
   produtosAplicacao,
+  talhoesAplicacao,
   categoriaCustoAplicacao,
   scHa,
   sacas,
@@ -297,7 +298,7 @@ function AplicacoesPorCultura({ rows }: { rows: Rec[] }) {
     const g = grupos.get(k) ?? { safra: r.safra ?? '', cultura: (r.cultura ?? '').trim() || 'Sem cultura', qtd: 0, custo: 0, talhoes: new Set<string>() };
     g.qtd++;
     g.custo += n(r.custo);
-    if (r.talhao) g.talhoes.add(r.talhao);
+    for (const x of talhoesAplicacao(r)) g.talhoes.add(x.talhao);
     grupos.set(k, g);
   }
   const lista = [...grupos.values()].sort((a, b) => b.safra.localeCompare(a.safra) || a.cultura.localeCompare(b.cultura, 'pt-BR'));

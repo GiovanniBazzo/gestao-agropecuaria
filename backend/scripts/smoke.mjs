@@ -85,7 +85,7 @@ ok(r.status === 200 && r.json.restaurados === 1, 'restaura da lixeira');
 r = await call('GET', F);
 ok(r.json.aplicacoes.some((a) => a.id === entrada), 'registro restaurado volta com o mesmo id');
 r = await call('POST', `${F}/aplicacoes`, { data: '2026-11-20', safra, talhao, cultura: 'Soja', tipo: 'Dessecação', produto: 'Fox Xpro', abrangencia: 'Área parcial', doseNum: '0.5', unidade: 'L' });
-ok(r.status === 422 && r.json.fields.area, 'área parcial exige hectares');
+ok(r.status === 422 && r.json.fields.talhoes, 'área parcial exige hectares');
 
 r = await call('POST', `${F}/rebanho`, { idAnimal: 'M1', especie: 'Bovinos', quantidade: '1', situacao: 'Ativo', sexo: 'Fêmea', finalidade: 'Matriz' });
 ok(r.status === 201, 'cria matriz');
@@ -144,6 +144,10 @@ ok(r.status === 422 && r.json.fields['0'], 'linha sem nenhuma ordenha é recusad
 r = await call('POST', `${F}/analisesSolo/lote`, { registros: ['0–10 cm', '10–20 cm'].map((profundidade, i) => ({ data: '2026-07-02', safra, talhao, amostra: 'C9', profundidade, coleta: 'col-1', argila: '40', p: String(10 - i * 4), culturaRec: 'Soja', sistema: 'Plantio direto consolidado', estrategia: 'Correção total' })) });
 ok(r.status === 200 && r.json.salvos.length === 2 && r.json.salvos.every((x) => x.coleta === 'col-1' && x.estrategia === 'Correção total'), 'coleta com duas profundidades salva junta');
 
+r = await call('POST', `${F}/aplicacoes`, { data: '2026-11-25', safra, cultura: 'Soja', tipo: 'V5', talhoes: JSON.stringify([{ talhao, abrangencia: 'Área parcial', area: '3' }]),
+  produtos: JSON.stringify([{ tipoAplicacao: 'Defensivos agrícolas', classe: 'Herbicida', produto: 'Glifosato', dose: '1', unidade: 'L' }]) });
+ok(r.status === 201 && r.json.area === '3' && JSON.parse(r.json.talhoes).length === 1, 'aplicação com lista de talhões');
+
 // V3: financeiro integrado, estoque, culturas, safras
 r = await call('GET', F);
 const finCompras = r.json.financeiro.filter((f) => (f.origem ?? '').startsWith('precos:'));
@@ -176,7 +180,7 @@ ok(r.status === 200 && r.json.removidos === 1 && !r.json.farm.safras.includes('2
 r = await call('GET', `/api/farms/${farm.id}/backup`);
 const backup = r.json;
 r = await call('POST', `/api/farms/${farm.id}/restore`, backup);
-ok(r.status === 200 && r.json.count === 30, "backup e restauração (" + JSON.stringify(r.json) + ")");
+ok(r.status === 200 && r.json.count === 31, "backup e restauração (" + JSON.stringify(r.json) + ")");
 r = await call('GET', F);
 const filha = r.json.rebanho.find((a) => a.idAnimal === 'C1');
 ok(r.json.rebanho.some((a) => a.id === filha.mae), 'vínculos preservados na restauração');

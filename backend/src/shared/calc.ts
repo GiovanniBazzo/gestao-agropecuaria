@@ -833,6 +833,26 @@ export function produtosAplicacao(r: Rec): ProdutoAplicacao[] {
   const unidade = !has(r.doseNum) && has(r.sacasCob) ? 'kg' : r.unidade || 'L';
   return [{ ...vazio, produto: r.produto ?? '', dose, unidade, preco: r.preco ?? '', precoFonte: r.precoFonte ?? '', tipoAplicacao: /aduba/i.test(r.tipo ?? '') ? 'Fertilizantes sólidos' : 'Defensivos agrícolas' }];
 }
+export interface TalhaoAplicacao {
+  talhao: string;
+  abrangencia: string; // Área total / Área parcial
+  area: number;
+}
+/** Talhões de uma aplicação (registros antigos: o talhão único). */
+export function talhoesAplicacao(r: Rec): TalhaoAplicacao[] {
+  if (has(r.talhoes)) return listaJSON(r.talhoes).filter((t) => t.talhao).map((t) => ({ talhao: t.talhao, abrangencia: t.abrangencia || 'Área total', area: n(t.area) }));
+  return r.talhao ? [{ talhao: r.talhao, abrangencia: r.abrangencia || 'Área total', area: n(r.area) }] : [];
+}
+/** A aplicação passou por este talhão? */
+export const aplicacaoNoTalhao = (r: Rec, talhao: string) => talhoesAplicacao(r).some((t) => t.talhao === talhao);
+/** Fração da aplicação que cabe a um talhão (área do talhão ÷ área total aplicada). */
+export function fracaoTalhao(r: Rec, talhao: string) {
+  const ts = talhoesAplicacao(r);
+  const total = ts.reduce((a, t) => a + t.area, 0);
+  const t = ts.find((x) => x.talhao === talhao);
+  return t && total ? t.area / total : 0;
+}
+
 /** Categoria de custo do produto aplicado (separa os custos por tipo de produto). */
 export function categoriaCustoAplicacao(p: Pick<ProdutoAplicacao, 'tipoAplicacao' | 'classe'>): string {
   if (/foliar/i.test(p.tipoAplicacao)) return 'Fertilizantes foliares';
@@ -864,15 +884,21 @@ export interface ProximaAplicacao {
  */
 export function proximasAplicacoes(db: Db, safra?: string, hoje = today()): ProximaAplicacao[] {
   const ult = new Map<string, Rec>();
+  const talhaoDe = new Map<string, string>();
   for (const a of db.aplicacoes ?? []) {
     if (safra && a.safra !== safra) continue;
-    const k = [a.safra, a.talhao, norm(a.cultura)].join('|');
-    const atual = ult.get(k);
-    if (!atual || (a.data ?? '') > (atual.data ?? '') || (a.data === atual.data && (a.id ?? '') > (atual.id ?? ''))) ult.set(k, a);
+    for (const tl of talhoesAplicacao(a)) {
+      const k = [a.safra, tl.talhao, norm(a.cultura)].join('|');
+      const atual = ult.get(k);
+      if (!atual || (a.data ?? '') > (atual.data ?? '') || (a.data === atual.data && (a.id ?? '') > (atual.id ?? ''))) {
+        ult.set(k, a);
+        talhaoDe.set(k, tl.talhao);
+      }
+    }
   }
-  return [...ult.values()]
-    .filter((a) => a.proximaData && a.semProxima !== 'Sem próxima aplicação prevista')
-    .map((a) => ({ id: a.id ?? '', talhao: a.talhao, cultura: a.cultura, safra: a.safra, ultima: a, data: a.proximaData!, ...situacaoProxima(a.proximaData!, hoje) }))
+  return [...ult.entries()]
+    .filter(([, a]) => a.proximaData && a.semProxima !== 'Sem próxima aplicação prevista')
+    .map(([k, a]) => ({ id: a.id ?? '', talhao: talhaoDe.get(k) ?? a.talhao, cultura: a.cultura, safra: a.safra, ultima: a, data: a.proximaData!, ...situacaoProxima(a.proximaData!, hoje) }))
     .sort((x, y) => x.data.localeCompare(y.data));
 }
 /** Intervalos de segurança da aplicação: reentrada (horas) e carência (dias), o maior entre os produtos. */
@@ -980,24 +1006,25 @@ export function automaticCosts(db: Db): Rec[] {
   for (const a of db.aplicacoes ?? []) {
     if (!a.safra || !a.cultura) continue;
     const novo = has(a.produtos);
-    produtosAplicacao(a).forEach((p, i) => {
+    const ts = talhoesAplicacao(a);
+    produtosAplicacao(a).forEach((p, i) => ts.forEach((tl, ti) => {
       if (!(n(p.preco) > 0) || !(n(p.dose) > 0)) return;
       out.push({
-        id: novo ? `auto-apl-${a.id}-${i}` : 'auto-apl-' + a.id,
+        id: (novo ? `auto-apl-${a.id}-${i}` : 'auto-apl-' + a.id) + (ts.length > 1 ? `-t${ti}` : ''),
         auto: '1',
         data: a.data,
         safra: a.safra,
-        talhao: a.talhao,
+        talhao: tl.talhao,
         cultura: a.cultura,
         fase: /corre[cç][aã]o/i.test(a.tipo ?? '') ? 'Correção do solo' : /desseca/i.test(a.tipo ?? '') ? 'Dessecação pré-plantio' : a.tipo === 'V0' ? 'Plantio' : /^R\d/.test(a.tipo ?? '') ? 'Reprodutivo' : 'Vegetativo',
         categoria: novo ? categoriaCustoAplicacao(p) : (catCompra.get(norm(p.produto)) ?? catAplic[a.tipo] ?? 'Defensivos agrícolas'),
         produto: p.produto,
         unidade: p.unidade,
         dose: p.dose,
-        area: a.area,
+        area: String(ts.length > 1 ? tl.area : n(a.area) || tl.area),
         preco: p.preco,
       });
-    });
+    }));
   }
   // combustível das máquinas usadas em plantios, aplicações e colheitas
   for (const sec of SECOES_OPERACAO)
@@ -1005,6 +1032,12 @@ export function automaticCosts(db: Db): Rec[] {
       if (!r.safra || !r.talhao || !has(r.cultura)) continue;
       const d = dieselOperacao(db, r);
       if (!(d.custo > 0) || !(d.area > 0)) continue;
+      const tls = sec === 'aplicacoes' ? talhoesAplicacao(r) : [];
+      if (tls.length > 1) {
+        for (const [ti, tl] of tls.entries())
+          out.push({ id: `auto-diesel-${sec}-${r.id}-t${ti}`, auto: '1', data: r.data, safra: r.safra, talhao: tl.talhao, cultura: r.cultura, fase: 'Vegetativo', categoria: 'Combustível', produto: 'Diesel — aplicação', unidade: 'L', dose: String(d.litros / d.area), area: String(tl.area), preco: String(d.custo / d.litros) });
+        continue;
+      }
       out.push({ id: `auto-diesel-${sec}-${r.id}`, auto: '1', data: r.data, safra: r.safra, talhao: r.talhao, cultura: r.cultura, fase: sec === 'colheitas' ? 'Colheita' : sec === 'plantios' ? 'Plantio' : 'Vegetativo', categoria: 'Combustível', produto: `Diesel — ${sec === 'plantios' ? 'plantio' : sec === 'colheitas' ? 'colheita' : 'aplicação'}`, unidade: 'L', dose: String(d.litros / d.area), area: String(d.area), preco: String(d.custo / d.litros) });
     }
   const key = (r: Rec) =>

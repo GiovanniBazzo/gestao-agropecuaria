@@ -27,7 +27,8 @@ export type FieldType =
   | 'documentos' // documentos anexados (JSON)
   | 'produtosAplicacao' // produtos de uma entrada de aplicação (JSON)
   | 'maquinasOp' // máquinas, implementos e diesel de uma operação (JSON)
-  | 'inoculantes'; // inoculantes do plantio (JSON)
+  | 'inoculantes' // inoculantes do plantio (JSON)
+  | 'talhoesAplicacao'; // talhões de uma aplicação, cada um com área total ou parcial (JSON)
 
 export interface Field {
   name: string;
@@ -400,12 +401,13 @@ const list: Section[] = [
     fields: [
       f('data', 'Data', 'date', true),
       f('safra', 'Safra', 'safra', true),
-      f('talhao', 'Talhão', 'area', true),
+      f('talhao', 'Talhão', 'area', false, undefined, { computed: true }),
       f('cultura', 'Cultura', 'cultura', true),
       f('tipo', 'Entrada', 'text', true, undefined, { sugestoes: 'entradas', hint: 'Escolha da lista ou digite uma entrada nova' }),
       f('estadio', 'Estádio da cultura'),
-      f('abrangencia', 'Abrangência', 'select', true, ['Área total', 'Área parcial']),
-      f('area', 'Hectares aplicados', 'positive', false, undefined, { showIf: (r) => r.abrangencia === 'Área parcial' }),
+      f('talhoes', 'Talhões aplicados', 'talhoesAplicacao', true),
+      f('abrangencia', 'Abrangência', 'select', false, ['Área total', 'Área parcial'], { computed: true }),
+      f('area', 'Hectares aplicados', 'positive', false, undefined, { computed: true }),
       f('produtos', 'Produtos aplicados', 'produtosAplicacao', true),
       f('modoDose', 'Preenchimento das doses', 'select', false, ['Dose por hectare', 'Quantidade por tanque'], { showIf: (r) => pulverizacao(r) }),
       f('calda', 'Calda (L/ha)', 'number', false, undefined, { showIf: (r) => pulverizacao(r) }),

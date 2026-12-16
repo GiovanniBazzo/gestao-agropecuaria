@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams } from 'react-router';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { fmt, fmtDate, listaJSON, produtosAplicacao, unidadeExtenso, harvestGroups, money, n, sacas, scHa, sum, type Rec } from '@agro/shared';
+import { fmt, fmtDate, listaJSON, produtosAplicacao, unidadeExtenso, aplicacaoNoTalhao, talhoesAplicacao, fracaoTalhao, harvestGroups, money, n, sacas, scHa, sum, type Rec } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { useTela } from '../tela.ts';
@@ -287,7 +287,9 @@ export function FichaTalhao() {
   const polys = parseGeo(t);
   const geo = geoStats(polys);
   const plantios = (db.plantios ?? []).filter((r) => r.talhao === id).sort((a, b) => b.data.localeCompare(a.data));
-  const aplic = (db.aplicacoes ?? []).filter((r) => r.talhao === id).sort((a, b) => b.data.localeCompare(a.data));
+  // aplicações que passaram por este talhão (inclusive as de vários talhões), com a área e o custo dele
+  const aplic = (db.aplicacoes ?? []).filter((r) => aplicacaoNoTalhao(r, id!)).sort((a, b) => b.data.localeCompare(a.data));
+  const areaAqui = (a: Rec) => talhoesAplicacao(a).find((x) => x.talhao === id)?.area ?? n(a.area);
   const colh = harvestGroups((db.colheitas ?? []).filter((r) => r.talhao === id));
 
   return (
@@ -420,8 +422,8 @@ export function FichaTalhao() {
                     <td>{a.tipo}</td>
                     <td>{a.produto}</td>
                     <td className="n">{produtosAplicacao(a).map((p) => `${fmt(n(p.dose), 3)} ${unidadeExtenso(p.unidade)}`).join(' + ') || '—'}</td>
-                    <td className="n">{fmt(n(a.area))} ha</td>
-                    <td className="n">{a.custo ? money(n(a.custo)) : '—'}</td>
+                    <td className="n">{fmt(areaAqui(a))} ha</td>
+                    <td className="n">{a.custo ? money(n(a.custo) * fracaoTalhao(a, id!)) : '—'}</td>
                   </tr>
                 ))}
               </tbody>

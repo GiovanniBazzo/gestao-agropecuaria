@@ -45,6 +45,7 @@ import {
 } from '@agro/shared';
 import { ProdutosAplicacaoEditor } from './ProdutosAplicacao.tsx';
 import { MaquinasEditor, PlanoTanquesPainel } from './Operacoes.tsx';
+import { TalhoesAplicacaoEditor } from './TalhoesAplicacao.tsx';
 import { SoloTabelas } from './SoloTabelas.tsx';
 import { RecomendacaoSolo, formulacoesDoEstoque } from './RecomendacaoSolo.tsx';
 import { Combo, type OpcaoCombo } from './Combo.tsx';
@@ -77,9 +78,11 @@ export function pontosPluviometricos(db: Record<string, Rec[]>, propriedade: Rec
 
 /** Plantio antigo aberto para edição: a cultivar digitada vira a primeira linha de cultivares. */
 function paraEdicao(section: string, r: Rec): Rec {
-  if (section === 'aplicacoes' && !r.produtos) {
+  if (section === 'aplicacoes') {
     const ps = produtosAplicacao(r);
-    return ps.length ? { ...r, produtos: JSON.stringify(ps) } : r;
+    // registros antigos: talhão único vira a lista de talhões
+    const ts = !r.talhoes && r.talhao ? JSON.stringify([{ talhao: r.talhao, abrangencia: r.abrangencia || 'Área total', area: r.area ?? '' }]) : r.talhoes;
+    return { ...r, ...(ps.length && !r.produtos ? { produtos: JSON.stringify(ps) } : {}), ...(ts ? { talhoes: ts } : {}) };
   }
   if (section !== 'plantios' || plantioNovo(r) || !r.cultivar) return r;
   return { ...r, cultivares: JSON.stringify([{ cultivar: r.cultivar, sementesMetro: r.sementesMetro ?? '', pms: r.pms ?? '', area: '' }]) };
@@ -404,6 +407,8 @@ export function FieldInput(props: { field: Field; value: string; error?: string;
       return <FotosEditor field={f} value={value} onChange={onChange} />;
     case 'documentos':
       return <DocumentosEditor field={f} value={value} error={error} onChange={onChange} />;
+    case 'talhoesAplicacao':
+      return <TalhoesAplicacaoEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} />;
     case 'maquinasOp':
       return <MaquinasEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} />;
     case 'produtosAplicacao':

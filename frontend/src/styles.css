@@ -1766,3 +1766,10 @@ ul.lista-celula { margin: 0; padding-left: 14px; font-size: var(--t-xs); line-he
 ul.lista-celula li { margin: 0; overflow-wrap: anywhere; }
 td.col-ind .ind { font-size: var(--t-xs); line-height: 1.3; }
 table.tabela-aplicacoes th.n, table.tabela-aplicacoes td.n, table.tabela-plantios th.n, table.tabela-plantios td.n { text-align: center; }
+
+.talhoes-aplicacao { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px; }
+.talhao-op { padding: 8px 10px; border: 1px solid var(--linha); border-radius: var(--r-campo); background: var(--papel); display: grid; gap: 6px; }
+.talhao-op.marcado { border-color: var(--mata-clara); background: var(--ok-claro); }
+.talhao-op-nome { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.talhao-op-area { display: flex; gap: 6px; }
+.talhao-op-area select, .talhao-op-area input { flex: 1; min-width: 0; padding: 6px 8px; }

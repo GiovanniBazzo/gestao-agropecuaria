@@ -1,7 +1,7 @@
 // Páginas da agricultura com regras próprias: Compra X Preço (por categoria) e Aplicações (por cultura).
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { CATEGORIAS_COMPRA, categoriaCompra, itensCompra, produtosAplicacao, type Rec } from '@agro/shared';
+import { CATEGORIAS_COMPRA, categoriaCompra, itensCompra, produtosAplicacao, talhoesAplicacao, aplicacaoNoTalhao, type Rec } from '@agro/shared';
 import { useApp } from '../state.tsx';
 import { ModulePage } from './ModulePage.tsx';
 import { Tabs } from '../components/ui.tsx';
@@ -89,14 +89,14 @@ export function Aplicacoes() {
     entrada: uniq(todas.map((r) => r.tipo ?? '')),
     tipo: uniq(todas.flatMap((r) => prods(r).map((p) => p.tipoAplicacao))),
     produto: uniq(todas.flatMap((r) => prods(r).map((p) => p.produto))),
-    talhao: uniq(todas.map((r) => r.talhao ?? '')),
+    talhao: uniq(todas.flatMap((r) => talhoesAplicacao(r).map((x) => x.talhao))),
   };
   const filtro = (r: Rec) =>
     (!ativa || (r.cultura ?? '').trim() === ativa) &&
     (!f.entrada || r.tipo === f.entrada) &&
     (!f.tipo || prods(r).some((p) => p.tipoAplicacao === f.tipo)) &&
     (!f.produto || prods(r).some((p) => p.produto === f.produto)) &&
-    (!f.talhao || r.talhao === f.talhao);
+    (!f.talhao || aplicacaoNoTalhao(r, f.talhao));
   const sel = (k: keyof typeof f, label: string, rotulo: (v: string) => string = (v) => v) =>
     opcoes[k].length > 1 && (
       <label className="campo">
