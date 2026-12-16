@@ -200,3 +200,20 @@ export const CULTURAS_MANUAL: Record<CulturaManual, TabelaCultura> = {
 
 /** Correção total do solo (kg/ha), somar à manutenção — Tabela 6.1.1, p. 105. */
 export const CORRECAO_TOTAL = { ref: { tabela: '6.1.1', pagina: 105 }, p: { 'Muito baixo': 160, Baixo: 80, Médio: 40 }, k: { 'Muito baixo': 120, Baixo: 60, Médio: 30 } };
+
+/** Exportação de nutrientes pelos grãos (kg de P₂O₅ e K₂O por tonelada) — Tabela 6.1.3, p. 107. Só para adubação de reposição (teor muito alto). */
+export const EXPORTACAO = {
+  ref: { tabela: '6.1.3', pagina: 107 },
+  porCultura: {
+    Soja: { p: 14, k: 20 },
+    Milho: { p: 8, k: 6 },
+    Trigo: { p: 10, k: 6 },
+    Feijão: { p: 10, k: 15 },
+    'Aveia branca': { p: 7, k: 5 },
+    'Aveia preta': { p: 7, k: 5 },
+  } as Partial<Record<CulturaManual, { p: number; k: number }>>,
+};
+/** Culturas de grãos (capítulo 6.1), às quais se aplicam a correção total (Tabela 6.1.1) e as estratégias da Tabela 6.1.4. */
+export const GRAOS: CulturaManual[] = ['Soja', 'Milho', 'Trigo', 'Feijão', 'Aveia branca', 'Aveia preta'];
+/** Estratégias de correção de P e K — Tabela 6.1.4, p. 108, e texto p. 104–110. */
+export const ESTRATEGIA = { ref: { tabela: '6.1.4', pagina: 108 } };

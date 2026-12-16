@@ -15,6 +15,9 @@ import {
   CALAGEM,
   CULTURAS_MANUAL,
   CORRECAO_TOTAL,
+  EXPORTACAO,
+  GRAOS,
+  ESTRATEGIA,
   type Classe,
   type Ref,
   type CulturaManual,
@@ -237,10 +240,99 @@ export interface RecomendacaoAdubacao {
   classeK: Classe | null;
   refs: Ref[];
   notas: string[];
+  detalheP: NutrienteRecomendado;
+  detalheK: NutrienteRecomendado;
+  estrategia: 'Correção total' | 'Correção gradual';
 }
 const IDX: Record<Classe, number> = { 'Muito baixo': 0, Baixo: 1, Médio: 2, Alto: 3, 'Muito alto': 4 };
 
 /** Recomendação de N, P₂O₅ e K₂O (kg/ha) pela cultura, classes de P e K, cultivo e expectativa de produtividade. */
+/** Cultura anterior informada → coluna da tabela de N do manual. */
+export const ANTERIORES_OPCOES = ['Gramínea', 'Leguminosa', 'Oleaginosa', 'Brassicácea', 'Consórcio', 'Pousio'];
+function colunaAnterior(ant: string | undefined): Anterior {
+  switch (ant) {
+    case 'Leguminosa':
+    case 'Brassicácea': // nabo forrageiro: tratado como leguminosa (p. 126)
+      return 'Leguminosa';
+    case 'Consórcio':
+    case 'Pousio':
+    case 'Oleaginosa':
+    case 'Consorciação ou pousio':
+      return 'Consorciação ou pousio';
+    default:
+      return 'Gramínea';
+  }
+}
+
+export type TipoAdubacao = 'Correção total + manutenção' | 'Correção gradual + manutenção' | 'Manutenção' | 'Reposição' | 'Não aplicar';
+export interface NutrienteRecomendado {
+  nutriente: 'P₂O₅' | 'K₂O';
+  classe: Classe | null;
+  tipo: TipoAdubacao | null;
+  correcao: number;
+  manutencao: number;
+  reposicao: number;
+  total: number;
+  ate: boolean; // valor máximo ("até"), muito alto no 2º cultivo
+  explicacao: string;
+}
+
+/**
+ * P₂O₅ ou K₂O pela classe do nutriente (cada um avaliado separadamente):
+ * - Muito baixo, Baixo e Médio: correção + manutenção. Correção total (Tabela 6.1.1) no 1º cultivo, só manutenção no 2º;
+ *   correção gradual = valores das tabelas da cultura (2/3 da correção no 1º, 1/3 no 2º, com a manutenção).
+ * - Alto: manutenção. Muito alto: não aplicar no 1º cultivo (até a manutenção no 2º) ou reposição pela Tabela 6.1.3.
+ * A manutenção cresce com a expectativa acima da referência; a correção não.
+ */
+function nutriente(
+  nome: 'P₂O₅' | 'K₂O',
+  classe: Classe | null,
+  t: (typeof CULTURAS_MANUAL)[CulturaManual],
+  tab: { primeiro: readonly number[]; segundo: readonly number[] },
+  incremento: number,
+  extra: number,
+  segundo: boolean,
+  total: boolean,
+  reposicao: { kgT: number; exp: number } | null,
+): NutrienteRecomendado {
+  const vazio: NutrienteRecomendado = { nutriente: nome, classe, tipo: null, correcao: 0, manutencao: 0, reposicao: 0, total: 0, ate: false, explicacao: '' };
+  if (!classe) return vazio;
+  const manut = tab.primeiro[IDX.Alto] + extra * incremento; // manutenção = valor da classe Alto (Tabela 6.1.2)
+  if (classe === 'Muito alto') {
+    if (reposicao) {
+      const rep = reposicao.kgT * reposicao.exp;
+      return { ...vazio, tipo: 'Reposição', reposicao: rep, total: rep, explicacao: `Reposição do exportado: ${reposicao.kgT} kg/t × ${reposicao.exp} t (Tabela 6.1.3, p. 107).` };
+    }
+    const v = segundo ? tab.segundo[IDX['Muito alto']] + extra * incremento : 0;
+    return segundo
+      ? { ...vazio, tipo: 'Manutenção', manutencao: v, total: v, ate: true, explicacao: 'Muito alto no 2º cultivo: até a dose de manutenção.' }
+      : { ...vazio, tipo: 'Não aplicar', explicacao: 'Muito alto: não aplicar no 1º cultivo (ou 20–30 kg/ha na semeadura, p. 109–110).' };
+  }
+  if (classe === 'Alto') return { ...vazio, tipo: 'Manutenção', manutencao: manut, total: manut, explicacao: 'Teor alto: só manutenção.' };
+  if (total) {
+    const corr = segundo ? 0 : (classe === 'Médio' ? (nome === 'P₂O₅' ? CORRECAO_TOTAL.p.Médio : CORRECAO_TOTAL.k.Médio) : nome === 'P₂O₅' ? CORRECAO_TOTAL.p[classe] : CORRECAO_TOTAL.k[classe]);
+    return {
+      ...vazio,
+      tipo: segundo ? 'Manutenção' : 'Correção total + manutenção',
+      correcao: corr,
+      manutencao: manut,
+      total: corr + manut,
+      explicacao: segundo ? 'Correção total feita no 1º cultivo: agora só manutenção.' : `Correção total de ${corr} kg/ha (Tabela 6.1.1, p. 105) + manutenção de ${Math.round(manut)} kg/ha.`,
+    };
+  }
+  const v = (segundo ? tab.segundo : tab.primeiro)[IDX[classe]] + extra * incremento;
+  const corr = Math.max(0, v - manut);
+  return {
+    ...vazio,
+    tipo: corr > 0 ? 'Correção gradual + manutenção' : 'Manutenção',
+    correcao: corr,
+    manutencao: manut,
+    total: v,
+    explicacao: corr > 0 ? `Correção gradual (${segundo ? '1/3' : classe === 'Médio' ? 'total' : '2/3'} da correção) + manutenção, Tabela ${t.ref.tabela}.` : 'Manutenção.',
+  };
+}
+
+/** Recomendação de N, P₂O₅ e K₂O (kg/ha) pela cultura, classes de P e K, cultivo, estratégia de correção e expectativa. */
 export function adubacao(r: Rec): RecomendacaoAdubacao | null {
   const cultura = r.culturaRec as CulturaManual;
   const t = CULTURAS_MANUAL[cultura];
@@ -253,14 +345,29 @@ export function adubacao(r: Rec): RecomendacaoAdubacao | null {
   const refs: Ref[] = [t.ref];
   const cp = it.p.classe;
   const ck = it.k.classe;
-  const linha = (tab: { primeiro: readonly number[]; segundo: readonly number[] }, cl: Classe | null) => (cl === null ? 0 : (segundo ? tab.segundo : tab.primeiro)[IDX[cl]]);
-  let p = linha(t.p, cp);
-  let k = linha(t.k, ck);
-  if (cp) p += extra * t.incremento.p;
-  if (ck) k += extra * t.incremento.k;
+  const graos = GRAOS.includes(cultura);
+  const cls = calcular(r);
+  const soloLeve = (num(r.argila) ?? 100) < 20 || (cls.ctcPh7 ?? 100) < 7.5;
+  let total = r.estrategia === 'Correção total';
+  if (total && !graos) {
+    total = false;
+    notas.push('Correção total disponível só para grãos (Tabela 6.1.1); usada a tabela da cultura.');
+  }
+  if (total && soloLeve) {
+    total = false;
+    notas.push('Argila < 20% ou CTC < 7,5: correção total não recomendada (p. 104); usada a correção gradual.');
+  }
+  const exportacao = EXPORTACAO.porCultura[cultura];
+  const repo = r.muitoAlto === 'Reposição (Tabela 6.1.3)' && exportacao ? exportacao : null;
+  if (r.muitoAlto === 'Reposição (Tabela 6.1.3)' && !exportacao) notas.push('Reposição pela Tabela 6.1.3 não se aplica a esta cultura.');
+  const np = nutriente('P₂O₅', cp, t, t.p, t.incremento.p, extra, segundo, total, repo ? { kgT: repo.p, exp } : null);
+  const nk = nutriente('K₂O', ck, t, t.k, t.incremento.k, extra, segundo, total, repo ? { kgT: repo.k, exp } : null);
+  if (total) refs.push(CORRECAO_TOTAL.ref);
+  if (repo && (cp === 'Muito alto' || ck === 'Muito alto')) refs.push(EXPORTACAO.ref);
+  refs.push(ESTRATEGIA.ref);
   if (!cp) notas.push('Fósforo sem interpretação: informe P e argila.');
   if (!ck) notas.push('Potássio sem interpretação: informe K, Ca, Mg e H+Al (ou SMP).');
-  if (extra > 0) notas.push(`Expectativa ${exp} ${t.unidadeRendimento}: somados ${t.incremento.p} kg de P₂O₅ e ${t.incremento.k} kg de K₂O por tonelada acima de ${t.referencia}.`);
+  if (extra > 0) notas.push(`Expectativa ${exp} ${t.unidadeRendimento}: manutenção somada de ${t.incremento.p} kg de P₂O₅ e ${t.incremento.k} kg de K₂O por tonelada acima de ${t.referencia}.`);
   let n: number | null = null;
   let nFaixa = '';
   if (t.n) {
@@ -269,7 +376,7 @@ export function adubacao(r: Rec): RecomendacaoAdubacao | null {
     else {
       const i = t.n.mo.findIndex((lim) => mo <= lim);
       const ci = i < 0 ? t.n.mo.length : i;
-      const ant = (r.anterior as Anterior) || 'Gramínea';
+      const ant = colunaAnterior(r.anterior);
       const tab = t.n.doses.todas ?? t.n.doses[ant] ?? t.n.doses.Gramínea!;
       const d = tab[ci];
       const inc = t.n.incremento.todas ?? t.n.incremento[ant] ?? 0;
@@ -281,19 +388,32 @@ export function adubacao(r: Rec): RecomendacaoAdubacao | null {
       } else n = d as number;
       n += extra * inc;
       if (extra > 0 && inc) notas.push(`N: somados ${inc} kg por tonelada acima de ${t.referencia}.`);
+      // matéria seca da cultura anterior (milho e silagem, p. 126–127 e 149–150)
+      const ms = num(r.msAnterior);
+      const a = r.anterior || 'Gramínea';
+      if (ms !== null && (cultura === 'Milho' || cultura === 'Milho para silagem')) {
+        let aj = 0;
+        if (cultura === 'Milho') {
+          if (a === 'Leguminosa' && ms > 3) aj = -20;
+          else if ((a === 'Brassicácea' || a === 'Consórcio') && ms <= 4) aj = 20;
+          else if (a === 'Gramínea' && ms > 4) aj = ms > 6 ? 40 : 20;
+        } else if ((a === 'Leguminosa' && ms > 3) || (a === 'Brassicácea' && ms > 4)) aj = -25;
+        if (aj) {
+          n += aj;
+          notas.push(`Cultura anterior ${a.toLowerCase()} com ${ms} t/ha de matéria seca: ${aj > 0 ? '+' : ''}${aj} kg N/ha (faixa do manual, p. ${cultura === 'Milho' ? '126–127' : '149–150'}).`);
+        }
+      } else if (ms !== null && t.n) notas.push('Matéria seca da cultura anterior: o manual só ajusta o N por ela no milho e na silagem.');
+      if (a === 'Oleaginosa') notas.push('Oleaginosa (canola, girassol): o manual não tem coluna própria; usada a de consorciação/pousio.');
+      if (a === 'Brassicácea') notas.push(`Nabo forrageiro tratado como leguminosa ${(num(r.mo) ?? 0) < 3 ? 'de baixa produção (MO < 3%)' : 'de média produção'} (p. 126).`);
       notas.push(t.n.obs);
+      n = Math.max(0, n);
     }
   }
-  const pAte = !!cp && segundo && cp === 'Muito alto';
-  const kAte = !!ck && segundo && ck === 'Muito alto';
-  if (cp === 'Muito alto' && !segundo && p === 0) notas.push('P muito alto: não aplicar no 1º cultivo (ou 20–30 kg/ha na semeadura, p. 109–110).');
   if (cultura === 'Soja' || cultura === 'Feijão') {
     const s = num(r.s);
     if (s !== null && s <= ENXOFRE.leguminosas) notas.push(`S ${s} mg/dm³: para leguminosas o teor deve ser > 10 mg/dm³ (nota da Tabela 6.11).`);
   }
-  const cls = calcular(r);
-  if ((num(r.argila) ?? 100) < 20 || (cls.ctcPh7 ?? 100) < 7.5) notas.push('Argila < 20% ou CTC < 7,5: evitar correção total de P e K (p. 104).');
-  return { cultura, expectativa: exp, n, nFaixa, p: Math.round(p), k: Math.round(k), pAte, kAte, classeP: cp, classeK: ck, refs, notas };
+  return { cultura, expectativa: exp, n, nFaixa, p: Math.round(np.total), k: Math.round(nk.total), pAte: np.ate, kAte: nk.ate, classeP: cp, classeK: ck, refs, notas, detalheP: np, detalheK: nk, estrategia: total ? 'Correção total' : 'Correção gradual' };
 }
 export { CORRECAO_TOTAL };
 
@@ -365,4 +485,42 @@ export function diagnostico(r: Rec): string[] {
   if (!baixos.length && !altos.length && Object.keys(nome).some((k) => it[k]?.classe)) out.push('Teores interpretados na faixa média.');
   if (!out.length) out.push('Preencha a análise para gerar o diagnóstico.');
   return out;
+}
+
+// ---------------- Coleta com várias profundidades ----------------
+/** Mesma coleta: campo "coleta" ou, nos registros antigos, mesmo talhão, data e amostra. */
+export const chaveColeta = (r: Rec) => r.coleta || `${r.talhao}|${r.data}|${(r.amostra ?? '').trim().toLowerCase()}`;
+export const PARAMETROS_QUIMICOS = ['argila', 'mo', 'phAgua', 'smp', 'al', 'hal', 'p', 'k', 'ca', 'mg', 's', 'cu', 'zn', 'b', 'mn', 'fe'];
+const ordemProf = (p?: string) => { const i = PROFUNDIDADES.indexOf(p ?? ''); return i < 0 ? 99 : i; };
+export const ordenarProfundidades = (rs: Rec[]) => [...rs].sort((a, b) => ordemProf(a.profundidade) - ordemProf(b.profundidade) || (a.profundidade ?? '').localeCompare(b.profundidade ?? ''));
+
+/**
+ * Camada de referência do manual para calagem e adubação (Tabela 5.3, p. 75):
+ * plantio direto consolidado → 0–10 cm (a 10–20 cm verifica restrição em profundidade);
+ * convencional e implantação do plantio direto → 0–20 cm; sem ela, a média das camadas 0–10 e 10–20 cm.
+ */
+export function amostraReferencia(camadas: Rec[]): { rec: Rec; camada1020: Rec | null; descricao: string } | null {
+  if (!camadas.length) return null;
+  const por = (p: string) => camadas.find((c) => c.profundidade === p) ?? null;
+  const base = camadas[0];
+  const sistema = camadas.find((c) => c.sistema)?.sistema ?? 'Convencional';
+  const c010 = por('0–10 cm');
+  const c1020 = por('10–20 cm');
+  const c020 = por('0–20 cm');
+  if (sistema === 'Plantio direto consolidado') {
+    const rec = c010 ?? c020 ?? base;
+    return { rec, camada1020: c1020, descricao: rec.profundidade === '0–10 cm' ? 'camada 0–10 cm (plantio direto consolidado)' : `camada ${rec.profundidade} (o manual pede 0–10 cm no plantio direto consolidado)` };
+  }
+  if (c020) return { rec: c020, camada1020: null, descricao: 'camada 0–20 cm' };
+  if (c010 && c1020) {
+    // média das duas camadas de 10 cm equivale à amostra de 0–20 cm
+    const media: Rec = { ...c010, profundidade: '0–20 cm' };
+    for (const k of PARAMETROS_QUIMICOS) {
+      const a = num(c010[k]), b = num(c1020[k]);
+      if (a !== null && b !== null) media[k] = String((a + b) / 2);
+      else if (a !== null || b !== null) media[k] = String(a ?? b);
+    }
+    return { rec: media, camada1020: null, descricao: 'média das camadas 0–10 e 10–20 cm (equivale à 0–20 cm do manual)' };
+  }
+  return { rec: c010 ?? base, camada1020: null, descricao: `camada ${(c010 ?? base).profundidade} (o manual pede 0–20 cm neste sistema)` };
 }

@@ -125,3 +125,79 @@ export function secoesSolo(rec: Rec): Secao[] {
     return { titulo: t.titulo, colunas: [{ titulo: 'Parâmetro' }, { titulo: 'Valor', tipo: 'numero' as const, centro: true }, { titulo: 'Interpretação', centro: true }, { titulo: 'Manual RS/SC 2016' }], linhas, cores };
   });
 }
+
+/** Várias profundidades da mesma coleta lado a lado, cada célula com a cor da sua classe. */
+export function SoloTabelasMulti({ camadas }: { camadas: Rec[] }) {
+  const its = camadas.map((c) => solo.interpretar(c));
+  return (
+    <>
+      <LegendaSolo />
+      <div className="solo-tabelas">
+        {TABELAS_SOLO.map((t) => (
+          <div key={t.titulo} className="tabela-wrap">
+            <table className="tabela-solo">
+              <caption>{t.titulo}</caption>
+              <thead>
+                <tr>
+                  <th>Parâmetro</th>
+                  {camadas.map((c, i) => (
+                    <th key={i} className="c">
+                      {c.profundidade}
+                    </th>
+                  ))}
+                  <th>Manual (2016)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {t.linhas.map(([campo, nome, un, casas]) => (
+                  <tr key={campo}>
+                    <td>
+                      {nome} {un && <span className="muted small">({un})</span>}
+                    </td>
+                    {its.map((it, i) => {
+                      const x = it[campo];
+                      const nv = x?.classe ? solo.NIVEL[x.classe] : 0;
+                      return (
+                        <td key={i} className={'c' + (nv ? ` nivel nivel-${nv}` : '')} title={x?.nota}>
+                          {x?.valor !== null && x?.valor !== undefined ? fmt(x.valor, casas ?? 2) : '—'}
+                          {(x?.rotulo || x?.classe) && <small className="nota-solo">{x.rotulo || x.classe}</small>}
+                        </td>
+                      );
+                    })}
+                    <td className="muted small">{refTexto(its.map((it) => it[campo]?.ref ?? null).find(Boolean) ?? null)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** Exportação da coleta: uma tabela por grupo, com uma coluna (colorida) por profundidade. */
+export function secoesSoloMulti(camadas: Rec[]): Secao[] {
+  const its = camadas.map((c) => solo.interpretar(c));
+  return TABELAS_SOLO.map((t) => ({
+    titulo: t.titulo,
+    colunas: [{ titulo: 'Parâmetro' }, ...camadas.flatMap((c) => [{ titulo: c.profundidade, tipo: 'numero' as const, centro: true }, { titulo: `Classe ${c.profundidade}`, centro: true }]), { titulo: 'Manual RS/SC 2016' }],
+    linhas: t.linhas.map(([campo, nome, un, casas]) => [
+      nome + (un ? ` (${un})` : ''),
+      ...its.flatMap((it) => {
+        const x = it[campo];
+        return [x?.valor !== null && x?.valor !== undefined ? Number(x.valor.toFixed(casas ?? 2)) : null, x?.rotulo || x?.classe || ''];
+      }),
+      refTexto(its.map((it) => it[campo]?.ref ?? null).find(Boolean) ?? null),
+    ]),
+    cores: t.linhas.map(([campo]) => [
+      null,
+      ...its.flatMap((it) => {
+        const c = it[campo]?.classe;
+        const nv = c ? solo.NIVEL[c] : null;
+        return [nv, nv];
+      }),
+      null,
+    ]),
+  }));
+}

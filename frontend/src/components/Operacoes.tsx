@@ -123,6 +123,7 @@ export function PlanoTanquesPainel({ r }: { r: Rec }) {
         {pl.ultimoHa ? ` + 1 parcial de ${fmt(pl.ultimoCalda, 0)} L para ${fmt(pl.ultimoHa, 2)} ha` : ''}) · calda total {fmt(pl.caldaTotal, 0)} L
       </span>
       {ps.length > 0 && (
+        <div className="tabela-wrap">
         <table className="tabela-detalhe">
           <thead>
             <tr>
@@ -145,6 +146,7 @@ export function PlanoTanquesPainel({ r }: { r: Rec }) {
             ))}
           </tbody>
         </table>
+        </div>
       )}
       <small className="muted">Unidades: {[...new Set(ps.map((p) => unidadeExtenso(p.unidade)))].join(', ') || '—'}.</small>
     </div>

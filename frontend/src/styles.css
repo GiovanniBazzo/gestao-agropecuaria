@@ -1739,3 +1739,9 @@ td.acoes { white-space: nowrap; }
 
 .plano-tanques { display: grid; gap: 6px; }
 .plano-tanques table { margin-top: 4px; }
+
+.coleta-grade td.c input { width: 96px; text-align: center; padding: 6px; border: 1px solid var(--linha-forte); border-radius: var(--r-campo); font-size: var(--t-base); }
+.coleta-grade td.campo-nivel input { background: var(--nv); color: var(--nv-txt); border-color: var(--nv); font-weight: 700; }
+.coleta-grade td.com-erro input { border-color: var(--alerta); box-shadow: 0 0 0 2px var(--alerta-claro); }
+.coleta-grade th .btn.texto { padding: 0 4px; margin-left: 4px; color: var(--alerta); }
+.chip-prof { display: inline-flex; align-items: center; gap: 4px; margin: 2px 6px; padding: 2px 8px; border: 1px solid var(--linha); border-radius: 999px; font-size: var(--t-xs); white-space: nowrap; }

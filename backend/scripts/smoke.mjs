@@ -141,6 +141,9 @@ ok(r.status === 200 && r.json.salvos[0].litros === '20', 'segunda ordenha comple
 r = await call('POST', `${F}/ordenhas/lote`, { registros: [{ data: '2026-11-05', vaca }] });
 ok(r.status === 422 && r.json.fields['0'], 'linha sem nenhuma ordenha é recusada');
 
+r = await call('POST', `${F}/analisesSolo/lote`, { registros: ['0–10 cm', '10–20 cm'].map((profundidade, i) => ({ data: '2026-07-02', safra, talhao, amostra: 'C9', profundidade, coleta: 'col-1', argila: '40', p: String(10 - i * 4), culturaRec: 'Soja', sistema: 'Plantio direto consolidado', estrategia: 'Correção total' })) });
+ok(r.status === 200 && r.json.salvos.length === 2 && r.json.salvos.every((x) => x.coleta === 'col-1' && x.estrategia === 'Correção total'), 'coleta com duas profundidades salva junta');
+
 // V3: financeiro integrado, estoque, culturas, safras
 r = await call('GET', F);
 const finCompras = r.json.financeiro.filter((f) => (f.origem ?? '').startsWith('precos:'));
@@ -173,7 +176,7 @@ ok(r.status === 200 && r.json.removidos === 1 && !r.json.farm.safras.includes('2
 r = await call('GET', `/api/farms/${farm.id}/backup`);
 const backup = r.json;
 r = await call('POST', `/api/farms/${farm.id}/restore`, backup);
-ok(r.status === 200 && r.json.count === 28, "backup e restauração (" + JSON.stringify(r.json) + ")");
+ok(r.status === 200 && r.json.count === 30, "backup e restauração (" + JSON.stringify(r.json) + ")");
 r = await call('GET', F);
 const filha = r.json.rebanho.find((a) => a.idAnimal === 'C1');
 ok(r.json.rebanho.some((a) => a.id === filha.mae), 'vínculos preservados na restauração');

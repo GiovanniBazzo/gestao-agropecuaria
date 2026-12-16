@@ -866,3 +866,50 @@ describe('plantio: período e inoculação', () => {
     expect(validateRecord('plantios', sep, db, ['2026/27']).inoculantes).toMatch(/dois/);
   });
 });
+
+describe('adubação: correção, manutenção, reposição e cultura anterior', () => {
+  const a: Rec = { argila: '45', mo: '3.2', phAgua: '5.1', smp: '5.6', al: '0.6', hal: '6', p: '3', k: '85', ca: '4.2', mg: '1.6', culturaRec: 'Soja', expectativa: '4' };
+  it('cada nutriente pela sua classe: P muito baixo corrige, K médio corrige e mantém', () => {
+    const g = solo.adubacao(a)!; // gradual
+    expect(g.detalheP).toMatchObject({ classe: 'Muito baixo', tipo: 'Correção gradual + manutenção', total: 155 + 15 });
+    expect(g.detalheK).toMatchObject({ classe: 'Médio', total: 105 + 25, manutencao: 75 + 25 });
+    const t2 = solo.adubacao({ ...a, estrategia: 'Correção total' })!;
+    expect(t2.detalheP).toMatchObject({ tipo: 'Correção total + manutenção', correcao: 160, manutencao: 45 + 15, total: 220 });
+    expect(t2.detalheK).toMatchObject({ correcao: 30, total: 30 + 100 });
+    const seg = solo.adubacao({ ...a, estrategia: 'Correção total', cultivo: '2º cultivo' })!;
+    expect(seg.detalheP).toMatchObject({ tipo: 'Manutenção', total: 60 });
+  });
+  it('muito alto: não aplicar no 1º cultivo, ou reposição pela Tabela 6.1.3', () => {
+    const ma = { ...a, p: '40', k: '300' };
+    const r = solo.adubacao(ma)!;
+    expect([r.p, r.k]).toEqual([0, 0]); // a expectativa não soma em teor muito alto
+    const rep = solo.adubacao({ ...ma, muitoAlto: 'Reposição (Tabela 6.1.3)' })!;
+    expect(rep.detalheP).toMatchObject({ tipo: 'Reposição', total: 14 * 4 });
+    expect(rep.detalheK).toMatchObject({ total: 20 * 4 });
+    expect(rep.refs.some((x) => x.tabela === '6.1.3')).toBe(true);
+  });
+  it('correção total evitada em solo arenoso ou de CTC baixa', () => {
+    const r = solo.adubacao({ ...a, argila: '15', estrategia: 'Correção total' })!;
+    expect(r.estrategia).toBe('Correção gradual');
+  });
+  it('matéria seca da cultura anterior ajusta o N do milho', () => {
+    const m = { ...a, culturaRec: 'Milho', expectativa: '6' };
+    expect(solo.adubacao({ ...m, anterior: 'Leguminosa', msAnterior: '4' })!.n).toBe(50 - 20);
+    expect(solo.adubacao({ ...m, anterior: 'Gramínea', msAnterior: '7' })!.n).toBe(70 + 40);
+    expect(solo.adubacao({ ...m, anterior: 'Brassicácea', msAnterior: '3' })!.n).toBe(50 + 20);
+    expect(solo.adubacao({ ...m, anterior: 'Pousio' })!.n).toBe(60);
+  });
+});
+
+describe('coleta com várias profundidades', () => {
+  const c010 = { id: 'a', talhao: 't', data: '2026-07-01', amostra: 'P1', profundidade: '0–10 cm', smp: '5.8', phAgua: '5.3', p: '10', culturaRec: 'Soja' };
+  const c1020 = { id: 'b', talhao: 't', data: '2026-07-01', amostra: 'P1', profundidade: '10–20 cm', smp: '5.4', phAgua: '5.0', p: '4', culturaRec: 'Soja' };
+  it('mesma coleta e camada de referência por sistema', () => {
+    expect(solo.chaveColeta(c010)).toBe(solo.chaveColeta(c1020));
+    const conv = solo.amostraReferencia([c010, c1020])!;
+    expect(conv.rec).toMatchObject({ profundidade: '0–20 cm', smp: '5.6', p: '7' });
+    const pd = solo.amostraReferencia([{ ...c010, sistema: 'Plantio direto consolidado' }, c1020])!;
+    expect(pd.rec.profundidade).toBe('0–10 cm');
+    expect(pd.camada1020?.id).toBe('b');
+  });
+});

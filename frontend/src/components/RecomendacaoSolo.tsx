@@ -15,15 +15,24 @@ export function formulacoesDoEstoque(db: Record<string, Rec[]>) {
     .filter((x): x is { nome: string; n: number; p: number; k: number; precoKg: number; saldo: number } => !!x);
 }
 
-/** Análise 10–20 cm do mesmo talhão e data (plantio direto consolidado). */
-export const camada1020 = (db: Record<string, Rec[]>, r: Rec) =>
-  (db.analisesSolo ?? []).find((x) => x.id !== r.id && x.talhao === r.talhao && x.data === r.data && x.profundidade === '10–20 cm') ?? null;
+/** Camadas da mesma coleta (a análise informada substitui a versão salva, para o formulário em edição). */
+export function camadasDaColeta(db: Record<string, Rec[]>, r: Rec): Rec[] {
+  const k = solo.chaveColeta(r);
+  const outras = (db.analisesSolo ?? []).filter((x) => x.id !== r.id && solo.chaveColeta(x) === k);
+  return solo.ordenarProfundidades([...outras, r]);
+}
+/** Análise 10–20 cm da mesma coleta (plantio direto consolidado). */
+export const camada1020 = (db: Record<string, Rec[]>, r: Rec) => camadasDaColeta(db, r).find((x) => x.id !== r.id && x.profundidade === '10–20 cm') ?? null;
 
-export function RecomendacaoSolo({ r }: { r: Rec }) {
+export function RecomendacaoSolo({ r, camadas }: { r: Rec; camadas?: Rec[] }) {
   const { db } = useApp();
   const area = n((db.areas ?? []).find((a) => a.id === r.talhao)?.area);
-  const cal = solo.calagem(r, r.sistema === 'Plantio direto consolidado' ? camada1020(db, r) : null);
-  const adub = solo.adubacao(r);
+  // camada de referência do manual: 0–10 cm no plantio direto consolidado, 0–20 cm (ou média 0–10/10–20) nos demais
+  const ref = solo.amostraReferencia(camadas ?? camadasDaColeta(db, r));
+  const comuns = ['sistema', 'culturaRec', 'expectativa', 'cultivo', 'anterior', 'msAnterior', 'prnt', 'formulacao', 'estrategia', 'muitoAlto'];
+  const base: Rec = ref ? { ...ref.rec, ...Object.fromEntries(comuns.map((k) => [k, r[k] ?? ''])) } : r;
+  const cal = solo.calagem(base, base.sistema === 'Plantio direto consolidado' ? (ref?.camada1020 ?? null) : null);
+  const adub = solo.adubacao(base);
   const forms = formulacoesDoEstoque(db);
   const escolhida = (() => {
     if (!r.formulacao) return null;
@@ -71,6 +80,7 @@ export function RecomendacaoSolo({ r }: { r: Rec }) {
           </p>
         ))}
         <p className="ref-manual">Manual: {cal.refs.map(refTexto).join('; ')}{!r.sistema ? ' · sistema não informado: considerado convencional' : ''}</p>
+        {ref && <p className="ref-manual">Camada usada: {ref.descricao}.</p>}
       </section>
       <section className="recomendacao">
         <h4>Adubação (kg de nutriente por hectare)</h4>
@@ -96,8 +106,41 @@ export function RecomendacaoSolo({ r }: { r: Rec }) {
                 </dd>
               </div>
             </dl>
+            <div className="tabela-wrap">
+            <table className="tabela-detalhe">
+              <thead>
+                <tr>
+                  <th>Nutriente</th>
+                  <th className="c">Classe</th>
+                  <th>Tipo de adubação</th>
+                  <th className="c">Correção</th>
+                  <th className="c">Manutenção</th>
+                  <th className="c">Reposição</th>
+                  <th className="c">Total (kg/ha)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[adub.detalheP, adub.detalheK].map((d) => (
+                  <tr key={d.nutriente} title={d.explicacao}>
+                    <td>{d.nutriente}</td>
+                    <td className="c">{d.classe ?? '—'}</td>
+                    <td>{d.tipo ?? '—'}</td>
+                    <td className="c">{d.correcao ? fmt(d.correcao, 0) : '—'}</td>
+                    <td className="c">{d.manutencao ? fmt(d.manutencao, 0) : '—'}</td>
+                    <td className="c">{d.reposicao ? fmt(d.reposicao, 0) : '—'}</td>
+                    <td className="c">
+                      <strong>
+                        {d.ate ? 'até ' : ''}
+                        {fmt(d.total, 0)}
+                      </strong>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            </div>
             <p className="small">
-              {adub.cultura} · expectativa {fmt(adub.expectativa, 1)} t/ha · {r.cultivo || '1º cultivo'} · cultura anterior: {r.anterior || 'gramínea (padrão)'} · P {adub.classeP?.toLowerCase() ?? 'sem interpretação'}, K{' '}
+              {adub.estrategia} · {adub.cultura} · expectativa {fmt(adub.expectativa, 1)} t/ha · {r.cultivo || '1º cultivo'} · cultura anterior: {r.anterior || 'gramínea (padrão)'}{r.msAnterior ? ` com ${r.msAnterior} t/ha de matéria seca` : ''} · P {adub.classeP?.toLowerCase() ?? 'sem interpretação'}, K{' '}
               {adub.classeK?.toLowerCase() ?? 'sem interpretação'}.
             </p>
             <ul className="lista-simples small">

@@ -8,7 +8,7 @@ import { useApp } from '../state.tsx';
 import { ModulePage } from './ModulePage.tsx';
 import { Empty, Metrics, PageHeader, Panel, Tabs } from '../components/ui.tsx';
 import { LineChart } from '../components/charts.tsx';
-import { SoloTabelas, TABELAS_SOLO, secoesSolo, refTexto, LegendaSolo } from '../components/SoloTabelas.tsx';
+import { SoloTabelas, SoloTabelasMulti, TABELAS_SOLO, secoesSolo, secoesSoloMulti, refTexto, LegendaSolo } from '../components/SoloTabelas.tsx';
 import { RecomendacaoSolo, camada1020 } from '../components/RecomendacaoSolo.tsx';
 import { familiasDeTalhoes } from '../relatorioTalhao.ts';
 import { baixar, gerarXlsx, imprimirRelatorio, type Secao } from '../exportar.ts';
@@ -73,7 +73,13 @@ function GuiaTalhaoSolo({ ids, talhao }: { ids: Set<string>; talhao: Rec }) {
         </button>
       </div>
       <FertilidadeDoTalhao ids={ids} />
+      <div className="no-print" style={{ margin: '0 0 12px' }}>
+        <Link className="btn primario" to={`/fertilidade/coleta/nova?talhao=${versaoSafra.id}`}>
+          Nova coleta (várias profundidades)
+        </Link>
+      </div>
       <ModulePage
+        semCadastro
         section="analisesSolo"
         semTitulo
         filtro={(x) => ids.has(x.talhao)}
@@ -86,15 +92,18 @@ function GuiaTalhaoSolo({ ids, talhao }: { ids: Set<string>; talhao: Rec }) {
 
 /** Relatório (PDF/Excel) de todas as análises do talhão, com tabelas coloridas e recomendação. */
 function relatorioSoloTalhao(db: Record<string, Rec[]>, nome: string, analises: Rec[]): Secao[] {
-  const ord = [...analises].sort((a, b) => b.data.localeCompare(a.data) || a.profundidade.localeCompare(b.profundidade));
+  const grupos = [...analises.reduce((m, x) => m.set(solo.chaveColeta(x), [...(m.get(solo.chaveColeta(x)) ?? []), x]), new Map<string, Rec[]>()).values()]
+    .map((g) => solo.ordenarProfundidades(g))
+    .sort((x, y) => y[0].data.localeCompare(x[0].data));
   return [
-    { titulo: 'Análises', colunas: [{ titulo: 'Data da coleta', tipo: 'data' }, { titulo: 'Safra' }, { titulo: 'Amostra' }, { titulo: 'Profundidade' }, { titulo: 'Laboratório' }, { titulo: 'Situação' }], linhas: ord.map((a) => [a.data, a.safra, a.amostra, a.profundidade, a.laboratorio, a.situacao]) },
-    ...ord.flatMap((a) => {
-      const cal = solo.calagem(a, a.sistema === 'Plantio direto consolidado' ? camada1020(db, a) : null);
-      const ad = solo.adubacao(a);
+    { titulo: 'Coletas', colunas: [{ titulo: 'Data da coleta', tipo: 'data' }, { titulo: 'Safra' }, { titulo: 'Amostra' }, { titulo: 'Profundidades' }, { titulo: 'Laboratório' }, { titulo: 'Situação' }], linhas: grupos.map((g) => [g[0].data, g[0].safra, g[0].amostra, g.map((x) => x.profundidade).join(', '), g[0].laboratorio, g[0].situacao]) },
+    ...grupos.flatMap((g) => {
+      const ref = solo.amostraReferencia(g)!;
+      const cal = solo.calagem(ref.rec, ref.camada1020);
+      const ad = solo.adubacao(ref.rec);
       return [
-        ...secoesSolo(a).map((s) => ({ ...s, titulo: `${fmtDate(a.data)} ${a.amostra} ${a.profundidade} — ${s.titulo.replace(/^Tabela \d — /, '')}` })),
-        { titulo: `${fmtDate(a.data)} ${a.amostra} — recomendação`, colunas: [{ titulo: 'Item' }, { titulo: 'Valor' }], linhas: [['Talhão', nome], ['Calagem', cal.indicada ? `${fmt(cal.doseT, 2)} t/ha (PRNT ${a.prnt || 100}%)` : 'Sem necessidade'], ['Critério', cal.motivo], ...(ad ? [['Adubação', `N ${ad.n ?? '—'} · P₂O₅ ${ad.p} · K₂O ${ad.k} kg/ha (${ad.cultura})`] as [string, string]] : [])] } satisfies Secao,
+        ...secoesSoloMulti(g).map((sec) => ({ ...sec, titulo: `${fmtDate(g[0].data)} ${g[0].amostra} — ${sec.titulo.replace(/^Tabela \d — /, '')}` })),
+        { titulo: `${fmtDate(g[0].data)} ${g[0].amostra} — recomendação`, colunas: [{ titulo: 'Item' }, { titulo: 'Valor' }], linhas: [['Talhão', nome], ['Camada de referência', ref.descricao], ['Calagem', cal.indicada ? `${fmt(cal.doseT, 2)} t/ha (PRNT ${g[0].prnt || 100}%)` : 'Sem necessidade'], ['Critério', cal.motivo], ...(ad ? [['Adubação', `N ${ad.n ?? '—'} · P₂O₅ ${ad.p} (${ad.detalheP.tipo ?? '—'}) · K₂O ${ad.k} (${ad.detalheK.tipo ?? '—'}) kg/ha — ${ad.cultura}`] as [string, string]] : [])] } satisfies Secao,
       ];
     }),
   ];
@@ -389,17 +398,23 @@ const PARAMETROS: [string, string][] = TABELAS_SOLO.flatMap((t) => t.linhas.map(
  */
 export function FertilidadeDoTalhao({ ids, link }: { ids: Set<string>; link?: boolean }) {
   const { db } = useApp();
-  const analises = (db.analisesSolo ?? []).filter((x) => ids.has(x.talhao)).sort((a, b) => b.data.localeCompare(a.data) || (a.amostra ?? '').localeCompare(b.amostra ?? '') || a.profundidade.localeCompare(b.profundidade));
+  const analises = (db.analisesSolo ?? []).filter((x) => ids.has(x.talhao));
+  // análises agrupadas por coleta (várias profundidades no mesmo registro de amostragem)
+  const grupos = [...analises.reduce((m, a) => m.set(solo.chaveColeta(a), [...(m.get(solo.chaveColeta(a)) ?? []), a]), new Map<string, Rec[]>())]
+    .map(([chave, rs]) => ({ chave, camadas: solo.ordenarProfundidades(rs) }))
+    .sort((a, b) => b.camadas[0].data.localeCompare(a.camadas[0].data) || (a.camadas[0].amostra ?? '').localeCompare(b.camadas[0].amostra ?? ''));
   const [sel, setSel] = useState('');
   const [param, setParam] = useState('p');
   const [comp, setComp] = useState<string[]>([]);
   if (!analises.length) return <Panel title="Fertilidade do solo"><p className="muted small">Nenhuma análise de solo neste talhão. {link && <Link to="/fertilidade">Cadastrar análise</Link>}</p></Panel>;
-  const atual = analises.find((a) => a.id === sel) ?? analises[0];
+  const atual = grupos.find((g) => g.chave === sel) ?? grupos[0];
+  const c0 = atual.camadas[0];
   const profundidades = [...new Set(analises.map((a) => a.profundidade))];
   const escolhidas = analises.filter((a) => comp.includes(a.id!));
+  const urlColeta = (chave: string) => `/fertilidade/coleta/${encodeURIComponent(chave)}`;
   return (
     <>
-      <Panel title="Análises de solo do talhão" aside={<span className="muted small">{analises.length} análise(s) · todas as safras</span>}>
+      <Panel title="Coletas de solo do talhão" aside={<span className="muted small">{grupos.length} coleta(s) · {analises.length} análise(s) · todas as safras</span>}>
         <div className="tabela-wrap">
           <table className="tabela-solo">
             <thead>
@@ -408,26 +423,35 @@ export function FertilidadeDoTalhao({ ids, link }: { ids: Set<string>; link?: bo
                 <th className="c">Data da coleta</th>
                 <th className="c">Safra</th>
                 <th className="c">Amostra</th>
-                <th className="c">Profundidade</th>
+                <th className="c">Profundidades (marque para comparar)</th>
                 <th>Laboratório</th>
                 <th className="c">Situação</th>
-                <th className="c">Comparar</th>
+                <th className="acoes" />
               </tr>
             </thead>
             <tbody>
-              {analises.map((a) => (
-                <tr key={a.id} className={a.id === atual.id ? 'editando' : ''}>
+              {grupos.map((g) => (
+                <tr key={g.chave} className={g.chave === atual.chave ? 'editando' : ''}>
                   <td>
-                    <input type="radio" name={'analise-' + [...ids][0]} aria-label="Ver esta análise" checked={a.id === atual.id} onChange={() => setSel(a.id!)} />
+                    <input type="radio" name={'coleta-' + [...ids][0]} aria-label="Ver esta coleta" checked={g.chave === atual.chave} onChange={() => setSel(g.chave)} />
                   </td>
-                  <td className="c">{link ? <Link to={`/fertilidade/${a.id}`}>{fmtDate(a.data)}</Link> : fmtDate(a.data)}</td>
-                  <td className="c">{a.safra}</td>
-                  <td className="c">{a.amostra}</td>
-                  <td className="c">{a.profundidade}</td>
-                  <td>{a.laboratorio || '—'}</td>
-                  <td className="c">{a.situacao || 'Em revisão'}</td>
+                  <td className="c">{fmtDate(g.camadas[0].data)}</td>
+                  <td className="c">{g.camadas[0].safra}</td>
+                  <td className="c">{g.camadas[0].amostra}</td>
                   <td className="c">
-                    <input type="checkbox" aria-label="Comparar" checked={comp.includes(a.id!)} disabled={!comp.includes(a.id!) && comp.length >= 4} onChange={(e) => setComp(e.target.checked ? [...comp, a.id!] : comp.filter((x) => x !== a.id))} />
+                    {g.camadas.map((a) => (
+                      <label key={a.id} className="chip-prof">
+                        <input type="checkbox" checked={comp.includes(a.id!)} disabled={!comp.includes(a.id!) && comp.length >= 4} onChange={(e) => setComp(e.target.checked ? [...comp, a.id!] : comp.filter((x) => x !== a.id))} />
+                        {a.profundidade}
+                      </label>
+                    ))}
+                  </td>
+                  <td>{g.camadas[0].laboratorio || '—'}</td>
+                  <td className="c">{g.camadas[0].situacao || 'Em revisão'}</td>
+                  <td className="acoes">
+                    <Link className="btn texto" to={urlColeta(g.chave)}>
+                      Abrir coleta
+                    </Link>
                   </td>
                 </tr>
               ))}
@@ -435,11 +459,11 @@ export function FertilidadeDoTalhao({ ids, link }: { ids: Set<string>; link?: bo
           </table>
         </div>
       </Panel>
-      <Panel title={`Interpretação (Manual RS/SC 2016) — ${fmtDate(atual.data)} · ${atual.amostra} · ${atual.profundidade}`} aside={<Link to={`/fertilidade/${atual.id}`} className="muted small">Abrir análise completa</Link>}>
-        <SoloTabelas rec={atual} />
+      <Panel title={`Interpretação (Manual RS/SC 2016) — ${fmtDate(c0.data)} · ${c0.amostra}`} aside={<Link to={urlColeta(atual.chave)} className="muted small">Abrir coleta completa</Link>}>
+        <SoloTabelasMulti camadas={atual.camadas} />
       </Panel>
       <Panel title="Recomendação de calagem e adubação">
-        <RecomendacaoSolo r={atual} />
+        <RecomendacaoSolo r={c0} camadas={atual.camadas} />
       </Panel>
       <Panel title="Evolução ao longo das safras" aside={
         <select aria-label="Parâmetro" value={param} onChange={(e) => setParam(e.target.value)}>
@@ -448,7 +472,7 @@ export function FertilidadeDoTalhao({ ids, link }: { ids: Set<string>; link?: bo
       }>
         <div className="grade" style={{ '--min': '320px' } as CSSProperties}>
           {profundidades.map((p) => {
-            const pts = [...analises].reverse().filter((a) => a.profundidade === p).map((a) => ({ label: `${a.safra} ${fmtDate(a.data).slice(0, 5)}`, value: solo.interpretar(a)[param]?.valor ?? NaN })).filter((x) => Number.isFinite(x.value));
+            const pts = [...analises].sort((a, b) => a.data.localeCompare(b.data)).filter((a) => a.profundidade === p).map((a) => ({ label: `${a.safra} ${fmtDate(a.data).slice(0, 5)}`, value: solo.interpretar(a)[param]?.valor ?? NaN })).filter((x) => Number.isFinite(x.value));
             return (
               <div key={p}>
                 <strong className="small">{p}</strong>

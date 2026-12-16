@@ -335,7 +335,7 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
   );
 }
 
-type Ctx = { rec: Rec; plano: PlanoPlantio | null };
+export type Ctx = { rec: Rec; plano: PlanoPlantio | null };
 /** Opções das listas com digitação livre (lotes, alimentos, entradas, pontos de chuva, categorias…). */
 function opcoesSugestao(tipo: NonNullable<Field['sugestoes']>, db: Record<string, Rec[]>, propriedade: Record<string, unknown>): (string | OpcaoCombo)[] {
   const uniq = (xs: (string | undefined)[]) => [...new Set(xs.map((x) => x?.trim() ?? '').filter(Boolean))];
@@ -363,7 +363,7 @@ function opcoesSugestao(tipo: NonNullable<Field['sugestoes']>, db: Record<string
       return [];
   }
 }
-function FieldInput(props: { field: Field; value: string; error?: string; onChange: (v: string) => void; ctx: Ctx; nivel?: number }) {
+export function FieldInput(props: { field: Field; value: string; error?: string; onChange: (v: string) => void; ctx: Ctx; nivel?: number }) {
   const { field: f, value, error, onChange, ctx } = props;
   const { db, farm, nameOf } = useApp();
   const id = 'f-' + f.name;
