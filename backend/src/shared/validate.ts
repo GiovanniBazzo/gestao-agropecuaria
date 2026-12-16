@@ -1,6 +1,6 @@
 // Validação e normalização de registros — roda no navegador (feedback imediato)
 // e na API (fonte de verdade).
-import { SECTIONS, REF_TARGET, pulverizacao, MAQUINAS_MOTORIZADAS, MICRONUTRIENTES, LEGADO_PLANTIO, UNIDADES_DOSE_FERTILIZANTE, TIPO_DA_CATEGORIA, unidadesDaCategoria, origemTravada, type Rec } from './sections.ts';
+import { SECTIONS, REF_TARGET, UNIDADES_INOCULACAO, pulverizacao, MAQUINAS_MOTORIZADAS, MICRONUTRIENTES, LEGADO_PLANTIO, UNIDADES_DOSE_FERTILIZANTE, TIPO_DA_CATEGORIA, unidadesDaCategoria, origemTravada, type Rec } from './sections.ts';
 import {
   type Db,
   n,
@@ -111,6 +111,11 @@ function gravarPlano(r: Rec, db: Db) {
       ),
     );
   else delete r.fertilizantes;
+  if (pl.inoculantes.length)
+    r.inoculantes = JSON.stringify(pl.inoculantes.map((i) => opc({ produto: i.produto, microrganismos: i.microrganismos, dose: s(i.dose, 4), unidade: i.unidade, quantidade: s(i.quantidade, 4), unidadeBase: i.unidadeBase, preco: s(i.preco, 4), custo: s(i.custo, 2) })));
+  else delete r.inoculantes;
+  if (!r.inoculacao || r.inoculacao === 'Sem inoculação') delete r.inoculantes;
+  r.custoInoculantes = s(pl.custos.inoculantes, 2);
   r.custoSementes = s(pl.custos.sementes, 2);
   r.custoTratamento = s(pl.custos.tratamento, 2);
   r.custoFertilizantes = s(pl.custos.fertilizantes, 2);
@@ -551,6 +556,21 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
         else if (!(t.precoKg > 0)) e.tratamentos = `${t.produto}: informe o preço por kg de semente tratada.`;
         else if (t.aviso) e.tratamentos = `${t.produto}: ${t.aviso}`;
         else if (t.kg > pl.kgSementes + 0.01 && pl.kgSementes > 0) e.tratamentos = `${t.produto}: mais kg tratados (${fmt(t.kg, 1)}) do que sementes no plantio (${fmt(pl.kgSementes, 1)} kg).`;
+      }
+      if (r.dataFim && r.data && r.dataFim < r.data) e.dataFim = 'A data de término não pode ser anterior à de início.';
+      const ino = pl.inoculantes;
+      if (r.inoculacao && r.inoculacao !== 'Sem inoculação') {
+        if (!ino.length) e.inoculantes = 'Adicione o inoculante usado.';
+        else if (r.inoculacao === 'Coinoculação com produtos separados' && ino.length < 2) e.inoculantes = 'Coinoculação com produtos separados: adicione os dois (ou mais) produtos.';
+        else if (r.inoculacao === 'Coinoculação com produto único' && (ino.length !== 1 || !/[+,;]| e /.test(ino[0].microrganismos))) e.inoculantes = 'Coinoculação com produto único: use um produto com dois ou mais microrganismos (ex.: Bradyrhizobium + Azospirillum).';
+        for (const i of ino) {
+          if (e.inoculantes) break;
+          if (!i.produto) e.inoculantes = 'Escolha o inoculante.';
+          else if (!(i.dose > 0)) e.inoculantes = `${i.produto}: informe a dose.`;
+          else if (!UNIDADES_INOCULACAO.includes(i.unidade)) e.inoculantes = `${i.produto}: escolha a unidade da dose.`;
+          else if (i.aviso) e.inoculantes = `${i.produto}: ${i.aviso}`;
+          else if (i.item && i.falta) e.inoculantes = `${i.produto}: estoque insuficiente. Faltam ${textoSaldo(i.item, i.falta)}. ${i.comprar}`;
+        }
       }
       for (const f of pl.fertilizantes) {
         if (e.fertilizantes) break;

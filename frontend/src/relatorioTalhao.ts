@@ -88,15 +88,15 @@ export function relatorioTalhao(db: Record<string, Rec[]>, talhao: Rec, precoSac
     {
       titulo: 'Plantios',
       colunas: [
-        { titulo: 'Data', tipo: 'data' }, { titulo: 'Safra' }, { titulo: 'Cultura' }, { titulo: 'Cultivar' }, { titulo: 'Área (ha)', tipo: 'numero' },
+        { titulo: 'Início', tipo: 'data' }, { titulo: 'Término', tipo: 'data' }, { titulo: 'Safra' }, { titulo: 'Cultura' }, { titulo: 'Cultivar' }, { titulo: 'Área (ha)', tipo: 'numero' },
         { titulo: 'Espaçamento (cm)', tipo: 'numero' }, { titulo: 'Sementes/m', tipo: 'numero' }, { titulo: 'Sementes', tipo: 'numero', casas: 0 }, { titulo: 'Custo sementes', tipo: 'dinheiro' },
         { titulo: 'Custo tratamento', tipo: 'dinheiro' }, { titulo: 'Custo fertilizantes', tipo: 'dinheiro' }, { titulo: 'Custo do plantio', tipo: 'dinheiro' }, { titulo: 'R$/ha', tipo: 'dinheiro' },
       ],
       linhas: plantios.flatMap((p) => {
         const cvs = listaJSON(p.cultivares);
-        if (!cvs.length) return [[p.data, p.safra, p.cultura, p.cultivar, n(p.area), n(p.espacamento) || null, n(p.sementesMetro) || null, null, null, null, null, null, null]];
+        if (!cvs.length) return [[p.data, p.dataFim, p.safra, p.cultura, p.cultivar, n(p.area), n(p.espacamento) || null, n(p.sementesMetro) || null, null, null, null, null, null, null]];
         return cvs.map((c, i) => [
-          p.data, p.safra, p.cultura, c.cultivar, n(c.area) || n(p.area), n(p.espacamento), n(c.sementesMetro), n(c.sementes), n(c.custo),
+          p.data, p.dataFim, p.safra, p.cultura, c.cultivar, n(c.area) || n(p.area), n(p.espacamento), n(c.sementesMetro), n(c.sementes), n(c.custo),
           i === 0 ? n(p.custoTratamento) : null, i === 0 ? n(p.custoFertilizantes) : null, i === 0 ? n(p.custo) : null, i === 0 ? n(p.custoHa) : null,
         ]);
       }),

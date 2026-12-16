@@ -371,7 +371,8 @@ export function FichaTalhao() {
             <table>
               <thead>
                 <tr>
-                  <th>Data</th>
+                  <th>Início</th>
+                  <th>Término</th>
                   <th>Safra</th>
                   <th>Cultura</th>
                   <th className="n">Área</th>
@@ -381,6 +382,7 @@ export function FichaTalhao() {
                 {plantios.map((p) => (
                   <tr key={p.id}>
                     <td>{fmtDate(p.data)}</td>
+                    <td>{p.dataFim ? fmtDate(p.dataFim) : <span className="muted">em andamento</span>}</td>
                     <td>{p.safra}</td>
                     <td>
                       {p.cultura} {(p.cultivar || p.cultivares) && <span className="muted">· {p.cultivar || listaJSON(p.cultivares).map((c) => c.cultivar).join(', ')}</span>}

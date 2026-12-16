@@ -839,3 +839,30 @@ describe('aplicações por tanque, sólidos e diesel das operações', () => {
     expect(validateRecord('aplicacoes', { ...op, maquinasOp: JSON.stringify([{ maquina: 'tr' }, { maquina: 'tr' }]) }, db).maquinasOp).toMatch(/duas vezes/);
   });
 });
+
+describe('plantio: período e inoculação', () => {
+  const db: Record<string, Rec[]> = {
+    areas: [{ id: 't', nome: 'T', area: '20' }],
+    precos: [
+      { id: 's', data: '2026-08-01', safra: '2026/27', tipo: 'Compra', categoria: 'Sementes', cultura: 'Soja', itens: JSON.stringify([{ produto: 'BMX', quantidade: '100', unidade: 'sc', preco: '300', total: '30000', sementesEmb: '60000', pms: '200' }]) },
+      { id: 'i', data: '2026-08-01', safra: '2026/27', tipo: 'Compra', categoria: 'Inoculantes', itens: JSON.stringify([{ produto: 'Co-Inoc', quantidade: '10', unidade: 'L', tamEmb: '1', preco: '80', total: '800', microrganismos: 'Bradyrhizobium japonicum + Azospirillum brasilense' }]) },
+    ],
+  };
+  const base = { data: '2026-10-10', safra: '2026/27', talhao: 't', cultura: 'Soja', area: '16.4', espacamento: '50', cultivares: JSON.stringify([{ cultivar: 'BMX', sementesMetro: '12.5', pms: '200' }]) };
+  it('término não pode ser antes do início', () => {
+    const r = normalizeRecord('plantios', { ...base, dataFim: '2026-10-01' }, db);
+    expect(validateRecord('plantios', r, db, ['2026/27']).dataFim).toBeTruthy();
+    expect(validateRecord('plantios', normalizeRecord('plantios', { ...base, dataFim: '2026-10-12' }, db), db, ['2026/27']).dataFim).toBeUndefined();
+  });
+  it('coinoculação com produto único: dose por 50 kg, estoque e custo', () => {
+    const r = normalizeRecord('plantios', { ...base, inoculacao: 'Coinoculação com produto único', inoculantes: JSON.stringify([{ produto: 'Co-Inoc', dose: '100', unidade: 'mL/50 kg' }]) }, db);
+    expect(validateRecord('plantios', r, db, ['2026/27'])).toEqual({});
+    const i = JSON.parse(r.inoculantes)[0];
+    expect(n(i.quantidade)).toBeCloseTo((820 / 50) * 0.1); // 820 kg de sementes
+    expect(n(r.custoInoculantes)).toBeCloseTo(n(i.quantidade) * 80, 1);
+    const est = estoqueInsumos({ ...db, plantios: [{ ...r, id: 'p' }] }).find((e) => e.produto === 'Co-Inoc')!;
+    expect(est.usado).toBeCloseTo(n(i.quantidade));
+    const sep = normalizeRecord('plantios', { ...base, inoculacao: 'Coinoculação com produtos separados', inoculantes: JSON.stringify([{ produto: 'Co-Inoc', dose: '100', unidade: 'mL/50 kg' }]) }, db);
+    expect(validateRecord('plantios', sep, db, ['2026/27']).inoculantes).toMatch(/dois/);
+  });
+});

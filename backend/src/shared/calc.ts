@@ -362,6 +362,7 @@ export interface SaldoInsumo {
   culturas: string[];
   classificacoes: string[];
   principioAtivo: string;
+  microrganismos: string;
   /** Unidade de controle: "sementes", "kg", "L"… */
   unidade: string;
   comprado: number;
@@ -384,6 +385,7 @@ export function consumoPlantio(p: Rec): { chave: string; quantidade: number }[] 
   const out: { chave: string; quantidade: number }[] = [];
   for (const c of listaJSON(p.cultivares)) out.push({ chave: chaveSemente(String(c.cultivar ?? '')), quantidade: n(c.sementes) });
   for (const f of listaJSON(p.fertilizantes)) out.push({ chave: chaveInsumo(String(f.produto ?? ''), 'kg'), quantidade: n(f.kg) });
+  for (const i of listaJSON(p.inoculantes)) if (has(i.unidadeBase)) out.push({ chave: chaveInsumo(String(i.produto ?? ''), String(i.unidadeBase)), quantidade: n(i.quantidade) });
   // tratamento antigo (versão 2), que baixava o produto pela dose; o atual é cobrado por kg de semente
   for (const t of listaJSON(p.tratamentos))
     if (has(t.unidadeBase)) out.push({ chave: chaveInsumo(String(t.produto ?? ''), String(t.unidadeBase ?? '')), quantidade: n(t.quantidade) });
@@ -428,7 +430,7 @@ export function estoqueInsumos(db: Db, ignorar?: string): SaldoInsumo[] {
     let e = m.get(chave);
     if (!e) {
       e = {
-        chave, produto: l.produto.trim(), categoria: l.categoria, culturas: [], classificacoes: [], principioAtivo: '', unidade, comprado: 0, usado: 0, saldo: 0,
+        chave, produto: l.produto.trim(), categoria: l.categoria, culturas: [], classificacoes: [], principioAtivo: '', microrganismos: '', unidade, comprado: 0, usado: 0, saldo: 0,
         valor: 0, preco: 0, emb: { unidade: l.unidade, quantidade: porEmb }, pms: 0, composicao: null, lotes: [], movimentos: [],
       };
       m.set(chave, e);
@@ -439,6 +441,7 @@ export function estoqueInsumos(db: Db, ignorar?: string): SaldoInsumo[] {
     if (has(l.cultura) && !e.culturas.some((c) => norm(c) === norm(l.cultura))) e.culturas.push(culturaPadrao(l.cultura));
     if (has(l.classificacao) && !e.classificacoes.some((c) => norm(c) === norm(l.classificacao))) e.classificacoes.push(l.classificacao!.trim());
     if (has(l.principioAtivo)) e.principioAtivo = l.principioAtivo!.trim();
+    if (has(l.microrganismos)) e.microrganismos = l.microrganismos!.trim();
     e.emb = { unidade: l.unidade, quantidade: porEmb };
     if (n(l.pms) > 0) e.pms = n(l.pms);
     const comp = { n: l.n ?? '', p: l.p ?? '', k: l.k ?? '', s: l.s ?? '', micros: Array.isArray(l.micros) ? l.micros : [] };
@@ -630,6 +633,17 @@ export interface PlanoTratamento {
   custoHa: number;
   aviso: string;
 }
+export interface PlanoInoculante extends Estoque {
+  produto: string;
+  microrganismos: string;
+  dose: number;
+  unidade: string; // ex.: mL/50 kg
+  quantidade: number; // na unidade do estoque (L, kg ou dose)
+  unidadeBase: string;
+  preco: number;
+  custo: number;
+  aviso: string;
+}
 export interface PlanoPlantio {
   area: number;
   espacamento: number;
@@ -637,9 +651,10 @@ export interface PlanoPlantio {
   cultivares: PlanoCultivar[];
   tratamentos: PlanoTratamento[];
   fertilizantes: PlanoFertilizante[];
+  inoculantes: PlanoInoculante[];
   nutrientes: { nome: string; kgHa: number; kg: number }[];
   kgSementes: number;
-  custos: { sementes: number; tratamento: number; fertilizantes: number; total: number; porHa: number };
+  custos: { sementes: number; tratamento: number; fertilizantes: number; inoculantes: number; total: number; porHa: number };
   suficiente: boolean;
 }
 export const NUTRIENTES_MACRO: [keyof Composicao, string][] = [
@@ -740,14 +755,30 @@ export function planejarPlantio(r: Rec, db: Db): PlanoPlantio {
   });
   const somaNutr = new Map<string, number>();
   for (const f of fertilizantes) for (const x of f.nutrientes) somaNutr.set(x.nome, (somaNutr.get(x.nome) ?? 0) + x.kg);
+  // inoculação: dose por 50 kg de sementes ou por hectare; consome o estoque de inoculantes
+  const inoculantes = (r.inoculacao && r.inoculacao !== 'Sem inoculação' ? listaJSON(r.inoculantes) : []).map((i): PlanoInoculante => {
+    const [u, por] = (i.unidade || 'mL/50 kg').split('/');
+    const b = baseInsumo(u === 'dose' ? 'dose' : u);
+    const porSemente = por === '50 kg';
+    const qtd = (porSemente ? (n(i.dose) * kgSementes) / 50 : n(i.dose) * areaCultivares) * b.fator;
+    const chave = chaveInsumo(i.produto, b.unidade);
+    const item = estoque.get(chave);
+    const preco = item?.preco ?? 0;
+    return {
+      produto: (i.produto ?? '').trim(), microrganismos: i.microrganismos || item?.microrganismos || '', dose: n(i.dose), unidade: i.unidade || 'mL/50 kg', quantidade: qtd, unidadeBase: b.unidade, preco, custo: qtd * preco,
+      aviso: porSemente && !(kgSementes > 0) ? 'Informe o PMS das cultivares para calcular os quilogramas de sementes inoculadas.' : '',
+      ...baixar(chave, qtd),
+    };
+  });
   const custos = {
     sementes: cultivares.reduce((a, c) => a + c.custo, 0),
     tratamento: tratamentos.reduce((a, t) => a + t.custo, 0),
     fertilizantes: fertilizantes.reduce((a, f) => a + f.custo, 0),
+    inoculantes: inoculantes.reduce((a, i) => a + i.custo, 0),
     total: 0,
     porHa: 0,
   };
-  custos.total = custos.sementes + custos.tratamento + custos.fertilizantes;
+  custos.total = custos.sementes + custos.tratamento + custos.fertilizantes + custos.inoculantes;
   custos.porHa = areaSemeada > 0 ? custos.total / areaSemeada : 0;
   return {
     area: areaSemeada,
@@ -759,7 +790,8 @@ export function planejarPlantio(r: Rec, db: Db): PlanoPlantio {
     nutrientes: [...somaNutr.entries()].map(([nome, kg]) => ({ nome, kg, kgHa: areaSemeada > 0 ? kg / areaSemeada : 0 })),
     kgSementes,
     custos,
-    suficiente: [...cultivares, ...fertilizantes].every((x) => !x.falta),
+    inoculantes,
+    suficiente: [...cultivares, ...fertilizantes, ...inoculantes].every((x) => !x.falta),
   };
 }
 
@@ -888,6 +920,10 @@ export function automaticCosts(db: Db): Rec[] {
           out.push({ ...base, id: `auto-ts-${p.id}-${i}`, categoria: 'Defensivos agrícolas', produto, unidade: 'kg semente', dose: String(n(t.kg) / n(p.area)), area: p.area, preco: t.precoKg });
         else // versão 2: produto baixado pela dose
           out.push({ ...base, id: `auto-ts-${p.id}-${i}`, categoria: 'Defensivos agrícolas', produto, unidade: t.unidadeBase, dose: String(n(t.quantidade) / n(p.area)), area: p.area, preco: t.preco });
+      });
+      listaJSON(p.inoculantes).forEach((x, i) => {
+        if (n(x.custo) > 0 && n(p.area) > 0)
+          out.push({ ...base, id: `auto-ino-${p.id}-${i}`, categoria: 'Biológicos', produto: 'Inoculante: ' + x.produto, unidade: x.unidadeBase, dose: String(n(x.quantidade) / n(p.area)), area: p.area, preco: x.preco });
       });
       listaJSON(p.fertilizantes).forEach((f, i) => {
         if (n(f.custo) > 0 && n(f.area) > 0)

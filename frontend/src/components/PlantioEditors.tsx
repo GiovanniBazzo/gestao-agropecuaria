@@ -9,6 +9,7 @@ import {
   textoComposicao,
   UNIDADES_DOSE_FERTILIZANTE,
   UNIDADES_TRATAMENTO,
+  UNIDADES_INOCULACAO,
   fmt,
   money,
   qtdExtenso,
@@ -368,7 +369,7 @@ function TabelaNutrientes(props: { linhas: { nome: string; kgHa: number; kg: num
 // ---------------- Resumo financeiro ----------------
 export function ResumoPlantio({ plano }: { plano: PlanoPlantio }) {
   const { custos, area } = plano;
-  const faltas = [...plano.cultivares.map((c) => [c.cultivar, c.falta, c.item] as const), ...plano.fertilizantes.map((f) => [f.produto, f.falta, f.item] as const)].filter(
+  const faltas = [...plano.cultivares.map((c) => [c.cultivar, c.falta, c.item] as const), ...plano.fertilizantes.map((f) => [f.produto, f.falta, f.item] as const), ...plano.inoculantes.map((f) => [f.produto, f.falta, f.item] as const)].filter(
     ([, falta]) => falta > 0,
   );
   const linha = (nome: string, v: number) => (
@@ -392,6 +393,7 @@ export function ResumoPlantio({ plano }: { plano: PlanoPlantio }) {
           <tbody>
             {linha('Sementes', custos.sementes)}
             {custos.tratamento > 0 && linha('Tratamento de sementes', custos.tratamento)}
+            {custos.inoculantes > 0 && linha('Inoculantes', custos.inoculantes)}
             {linha('Fertilizantes', custos.fertilizantes)}
           </tbody>
           <tfoot>
@@ -447,5 +449,83 @@ function SugestaoSolo(props: { rec: Rec; temLinha: (produto: string) => boolean;
           <small>Sem {pl.formula} no estoque: registre a compra em Compra X Preço.</small>
         ))}
     </p>
+  );
+}
+
+// ---------------- Inoculação e coinoculação ----------------
+const ROTULO_DOSE: Record<string, string> = { 'mL/50 kg': 'mililitros por 50 kg de sementes', 'g/50 kg': 'gramas por 50 kg de sementes', 'L/ha': 'litros por hectare', 'mL/ha': 'mililitros por hectare', 'dose/ha': 'doses por hectare', 'dose/50 kg': 'doses por 50 kg de sementes' };
+export function InoculantesEditor(props: EditorProps) {
+  const { rec, plano } = props;
+  const { db } = useApp();
+  const { lista, mudar, remover, adicionar } = useLinhas(props.value, props.onChange, { produto: '', dose: '', unidade: 'mL/50 kg' });
+  const estoque = estoqueInsumos(db, rec.id).filter((e) => e.categoria === 'Inoculantes');
+  const opcoes = estoque.map((e) => ({ valor: e.produto, detalhe: `${e.microrganismos || 'inoculante'} · saldo ${textoSaldo(e, Math.max(0, e.saldo))}` }));
+  const unico = rec.inoculacao === 'Coinoculação com produto único';
+  return (
+    <div className={'campo largo linhas' + (props.error ? ' erro' : '')}>
+      <Cabecalho field={props.field} />
+      <p className="muted small" style={{ margin: 0 }}>
+        {unico ? 'Um único produto comercial com dois ou mais microrganismos.' : rec.inoculacao === 'Coinoculação com produtos separados' ? 'Adicione cada produto comercial (ex.: Bradyrhizobium e Azospirillum).' : 'Produto usado na inoculação das sementes.'}
+        {!estoque.length && (
+          <>
+            {' '}
+            <Link to="/compras?categoria=inoculantes">Cadastre a compra do inoculante</Link> para baixar o estoque e calcular o custo.
+          </>
+        )}
+      </p>
+      {lista.map((l, i) => {
+        const x = plano?.inoculantes[i];
+        const est = estoque.find((e) => e.produto.toLowerCase() === (l.produto ?? '').toLowerCase());
+        return (
+          <div className="linha-insumo" key={i}>
+            <div className="linha-campos">
+              <Mini label="Produto comercial" largo>
+                <Combo aria-label={`Inoculante ${i + 1}`} value={l.produto ?? ''} onChange={(v) => mudar(i, { produto: v, microrganismos: estoque.find((e) => e.produto === v)?.microrganismos ?? l.microrganismos ?? '' })} opcoes={opcoes} />
+              </Mini>
+              <Mini label="Microrganismos e estirpes" largo>
+                <input aria-label={`Microrganismos do inoculante ${i + 1}`} value={l.microrganismos ?? est?.microrganismos ?? ''} onChange={(e) => mudar(i, { microrganismos: e.target.value })} />
+              </Mini>
+              <Mini label="Dose">
+                <Num label={`Dose do inoculante ${i + 1}`} value={l.dose} onChange={(v) => mudar(i, { dose: v })} />
+              </Mini>
+              <Mini label="Unidade da dose">
+                <select aria-label={`Unidade da dose do inoculante ${i + 1}`} value={l.unidade || 'mL/50 kg'} onChange={(e) => mudar(i, { unidade: e.target.value })}>
+                  {UNIDADES_INOCULACAO.map((u) => (
+                    <option key={u} value={u}>
+                      {ROTULO_DOSE[u]}
+                    </option>
+                  ))}
+                </select>
+              </Mini>
+              <button type="button" className="btn texto" disabled={lista.length === 1} onClick={() => remover(i)}>
+                Remover
+              </button>
+            </div>
+            {x && x.aviso && <p className="estoque-situacao insuficiente">{x.aviso}</p>}
+            {x && x.quantidade > 0 && (
+              <>
+                <Dados
+                  itens={[
+                    ['Quantidade total', qtdExtenso(x.quantidade, x.unidadeBase, 3)],
+                    ['Preço', x.preco ? `${money(x.preco)} por ${unidadeExtenso(x.unidadeBase, 1)}` : 'sem compra'],
+                    ['Custo por hectare', x.custo && plano?.area ? money(x.custo / plano.area) : null],
+                    ['Custo no talhão', x.custo ? money(x.custo) : null, true],
+                  ]}
+                />
+                <SituacaoEstoque item={x.item} disponivel={x.disponivel} necessario={x.quantidade} falta={x.falta} comprar={x.comprar} />
+              </>
+            )}
+          </div>
+        );
+      })}
+      {!unico && (
+        <div className="linhas-rodape">
+          <button type="button" className="btn" onClick={() => adicionar({ produto: '', dose: '', unidade: 'mL/50 kg' })}>
+            Adicionar outro inoculante
+          </button>
+        </div>
+      )}
+      {props.error && <small className="msg">{props.error}</small>}
+    </div>
   );
 }

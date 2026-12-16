@@ -48,7 +48,7 @@ import { MaquinasEditor, PlanoTanquesPainel } from './Operacoes.tsx';
 import { SoloTabelas } from './SoloTabelas.tsx';
 import { RecomendacaoSolo, formulacoesDoEstoque } from './RecomendacaoSolo.tsx';
 import { Combo, type OpcaoCombo } from './Combo.tsx';
-import { CultivaresEditor, FertilizantesEditor, TratamentosEditor, ResumoPlantio } from './PlantioEditors.tsx';
+import { InoculantesEditor, CultivaresEditor, FertilizantesEditor, TratamentosEditor, ResumoPlantio } from './PlantioEditors.tsx';
 import { api, ApiError } from '../api.ts';
 import { chaveRascunho, chaveEdicao, lerRascunho, gravarRascunho, apagarRascunho, gravar } from '../rascunho.ts';
 import { useApp } from '../state.tsx';
@@ -410,6 +410,8 @@ function FieldInput(props: { field: Field; value: string; error?: string; onChan
       return <ProdutosAplicacaoEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} />;
     case 'cultivares':
       return <CultivaresEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} plano={ctx.plano} />;
+    case 'inoculantes':
+      return <InoculantesEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} plano={ctx.plano} />;
     case 'tratamentos':
       return <TratamentosEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} plano={ctx.plano} />;
     case 'fertilizantes':

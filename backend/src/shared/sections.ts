@@ -26,7 +26,8 @@ export type FieldType =
   | 'fotos' // várias fotos padronizadas (JSON)
   | 'documentos' // documentos anexados (JSON)
   | 'produtosAplicacao' // produtos de uma entrada de aplicação (JSON)
-  | 'maquinasOp'; // máquinas, implementos e diesel de uma operação (JSON)
+  | 'maquinasOp' // máquinas, implementos e diesel de uma operação (JSON)
+  | 'inoculantes'; // inoculantes do plantio (JSON)
 
 export interface Field {
   name: string;
@@ -311,6 +312,10 @@ export function pulverizacao(r: Rec) {
   return !ps.every((p) => /s[óo]lido|corretiv/i.test(p.tipoAplicacao ?? ''));
 }
 
+export const TIPOS_INOCULACAO = ['Sem inoculação', 'Inoculação', 'Coinoculação com produtos separados', 'Coinoculação com produto único'];
+/** Dose do inoculante: por 50 kg de sementes ou por hectare. */
+export const UNIDADES_INOCULACAO = ['mL/50 kg', 'g/50 kg', 'L/ha', 'mL/ha', 'dose/ha', 'dose/50 kg'];
+
 const isTrigo = (r: Rec) => /trigo/i.test(r.cultura ?? '');
 
 const list: Section[] = [
@@ -342,7 +347,8 @@ const list: Section[] = [
     sector: 'agricultura',
     labelField: 'cultura',
     fields: [
-      f('data', 'Data de plantio', 'date', true, undefined, { grupo: 'Identificação' }),
+      f('data', 'Data de início do plantio', 'date', true, undefined, { grupo: 'Identificação' }),
+      f('dataFim', 'Data de término do plantio', 'date', false, undefined, { hint: 'Deixe em branco enquanto o plantio estiver em andamento' }),
       f('safra', 'Safra', 'safra', true),
       f('talhao', 'Talhão', 'area', true),
       f('cultura', 'Cultura', 'cultura', true),
@@ -352,17 +358,20 @@ const list: Section[] = [
       f('incremento', 'Incremento de sementes (%)', 'number', false, undefined, { hint: 'Compensa perdas por transpasse, arremate e outras perdas operacionais' }),
       f('cultivares', 'Cultivares', 'cultivares', true),
       f('tratamentos', 'Tratamento de sementes (R$ por kg de semente tratada)', 'tratamentos'),
+      f('inoculacao', 'Inoculação', 'select', false, TIPOS_INOCULACAO),
+      f('inoculantes', 'Inoculantes', 'inoculantes', false, undefined, { showIf: (r) => !!r.inoculacao && r.inoculacao !== 'Sem inoculação' }),
       f('fertilizantes', 'Fertilizantes de base', 'fertilizantes', false, undefined, { grupo: 'Fertilização' }),
       f('maquinasOp', 'Máquinas e consumo de diesel', 'maquinasOp', false, undefined, { grupo: 'Máquinas e consumo de diesel' }),
       f('custoSementes', 'Custo das sementes (R$)', 'number', false, undefined, { computed: true }),
       f('custoTratamento', 'Custo do tratamento de sementes (R$)', 'number', false, undefined, { computed: true }),
       f('custoFertilizantes', 'Custo dos fertilizantes (R$)', 'number', false, undefined, { computed: true }),
+      f('custoInoculantes', 'Custo dos inoculantes (R$)', 'number', false, undefined, { computed: true }),
       f('custo', 'Custo total (R$)', 'number', false, undefined, { computed: true }),
       f('custoHa', 'Custo por ha (R$)', 'number', false, undefined, { computed: true }),
       // registros anteriores à versão 2 (sementes e adubo digitados no próprio plantio)
       ...LEGADO_PLANTIO.map(([nome, rotulo]) => f(nome, rotulo, 'text', false, undefined, { computed: true })),
     ],
-    columns: ['data', 'safra', 'talhao', 'cultura', 'cultivares', 'area', 'custo'],
+    columns: ['data', 'dataFim', 'safra', 'talhao', 'cultura', 'cultivares', 'area', 'custo'],
   },
   {
     key: 'aplicacoes',

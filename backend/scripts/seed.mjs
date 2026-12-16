@@ -57,6 +57,7 @@ for (const [safra, ano, adubo, glifo, fox] of [['2024/25', 2024, '3.15', '24', '
     { produto: 'Fox Xpro', quantidade: '200', unidade: 'L', preco: fox, classificacao: 'Fungicidas', principioAtivo: 'Bixafem + protioconazol + trifloxistrobina', lote: `FX${ano}`, validade: `${ano + 1}-12-31` },
     { produto: 'Standak Top', quantidade: '30', unidade: 'L', preco: '390', classificacao: 'TS (Tratamento de Sementes)', principioAtivo: 'Fipronil + piraclostrobina + tiofanato-metílico', lote: `ST${ano}`, validade: `${ano + 2}-03-31` },
   ]);
+  await compra(`${ano}-09-05`, safra, 'Inoculantes', 'Agro Sul', [{ produto: 'Bradyrhizobium + Azospirillum Duo', quantidade: '40', unidade: 'L', tamEmb: '1', preco: '95', microrganismos: 'Bradyrhizobium japonicum SEMIA 5079 + Azospirillum brasilense Ab-V5', lote: `IN${ano}`, validade: `${ano + 1}-06-30`, nota: `55${ano}` }]);
   await compra(`${ano}-09-10`, safra, 'Sementes', 'Sementes Boa Safra', [{ produto: 'NS 5445', quantidade: '1200', unidade: 'sc', sementesEmb: '60000', pms: '175', preco: '290' }], 'Soja');
   await compra(`${ano}-09-10`, safra, 'Sementes', 'Sementes Boa Safra', [{ produto: 'P3016', quantidade: '70', unidade: 'sc', sementesEmb: '60000', pms: '330', preco: '1450' }], 'Milho');
 }
@@ -68,6 +69,9 @@ for (const [safra, ano, sc] of [['2024/25', 2024, 58], ['2025/26', 2025, 66]]) {
       data: `${ano}-10-${milho ? '05' : '22'}`, safra, talhao: t.id, cultura: cult, area, espacamento: milho ? '50' : '45', incremento: '3',
       cultivares: JSON.stringify([{ cultivar: milho ? 'P3016' : 'NS 5445', sementesMetro: milho ? '3.2' : '13', pms: milho ? '330' : '175' }]),
       tratamentos: milho ? '' : JSON.stringify([{ produto: 'Standak Top', precoKg: '0.95' }]),
+      dataFim: `${ano}-10-${milho ? '07' : '25'}`,
+      inoculacao: milho ? 'Sem inoculação' : 'Coinoculação com produto único',
+      inoculantes: milho ? '' : JSON.stringify([{ produto: 'Bradyrhizobium + Azospirillum Duo', dose: '100', unidade: 'mL/50 kg' }]),
       fertilizantes: JSON.stringify([{ produto: milho ? '08-20-20' : '02-20-20', dose: milho ? '8' : '6', unidade: 'sc/ha' }]),
       maquinasOp: JSON.stringify([{ maquina: trator.id, implemento: plantadeira.id, litros: String(Math.round(Number(area) * 4.5)) }]),
     });
