@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { SECTIONS, talhaoNaSafra, type Rec } from '@agro/shared';
+import { SECTIONS, talhaoNaSafra, safrasArrendamento, type Rec } from '@agro/shared';
 import { api, type Farm, type Records, type User } from './api.ts';
 
 /** Filtro de safra: uma safra, todas ('*') ou sem safra ('-'). */
@@ -78,6 +78,8 @@ export function AppProvider(props: {
       if (section === 'areas') return safraFiltro === '*' || safraFiltro === '-' ? list : list.filter((t) => talhaoNaSafra(t, safraFiltro, list));
       if (!hasSafra(section) || safraFiltro === '*') return list;
       if (safraFiltro === '-') return list.filter((r) => !r.safra);
+      // contratos de várias safras aparecem em todas elas
+      if (section === 'arrendamentos') return list.filter((r) => safrasArrendamento(r).includes(safraFiltro));
       // Em módulos onde a safra é opcional, lançamentos sem safra (ex.: contas gerais) continuam visíveis.
       const opcional = !SECTIONS[section].fields.find((f) => f.name === 'safra')?.required;
       return list.filter((r) => r.safra === safraFiltro || (opcional && !r.safra));

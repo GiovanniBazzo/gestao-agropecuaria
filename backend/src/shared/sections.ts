@@ -29,6 +29,7 @@ export type FieldType =
   | 'maquinasOp' // máquinas, implementos e diesel de uma operação (JSON)
   | 'inoculantes' // inoculantes do plantio (JSON)
   | 'talhoesAplicacao' // talhões de uma aplicação, cada um com área total ou parcial (JSON)
+  | 'talhoesArrendamento' // talhões de um arrendamento, com a área arrendada de cada um (JSON)
   | 'parcelas' // parcelas com vencimento, valor e pagamento (JSON)
   | 'antecipacoes'; // amortizações antecipadas de um financiamento (JSON)
 
@@ -51,6 +52,8 @@ export interface Field {
   grupo?: string;
   /** Data de término: o calendário abre no mês da data deste campo, que também é o mínimo. */
   inicioDe?: string;
+  /** Na linha de total da tabela: média ponderada por este campo (ex.: custo por ha ponderado pela área), em vez da soma. */
+  mediaPor?: string;
 }
 
 export type Rec = Record<string, string> & { id?: string };
@@ -197,7 +200,6 @@ export const SISTEMAS_AMORTIZACAO = ['Price (parcelas iguais)', 'SAC (amortizaç
 export const PERIODICIDADES_FINANCIAMENTO = ['Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual', 'Pagamento único'];
 export const MODALIDADES_ARRENDAMENTO = ['Sacas por hectare', 'Sacas pela área total', 'R$ por hectare', 'Valor fixo (R$)', '% da produção'];
 export const PAGAMENTO_ARRENDAMENTO = ['Em dinheiro', 'Em grãos (entrega direta)'];
-const arrSacas = (r: Rec) => ['Sacas por hectare', 'Sacas pela área total', '% da produção'].includes(r.modalidade ?? '');
 const finUnico = (r: Rec) => r.periodicidade === 'Pagamento único';
 
 export const FASES_CUSTO = [
@@ -557,38 +559,46 @@ const list: Section[] = [
   {
     key: 'arrendamentos',
     title: 'Arrendamentos',
-    desc: 'Áreas arrendadas de terceiros, por talhão e safra. O custo entra no custo de produção do talhão e as parcelas vão para as contas a pagar, sem lançar duas vezes.',
+    desc: 'Áreas arrendadas de terceiros: um contrato pode ter vários talhões (área total ou parcial) e durar várias safras. O custo entra no talhão na safra de uso; as parcelas em dinheiro vão para o financeiro na data do pagamento e as entregas em grãos não saem do caixa.',
     group: 'agricultura',
     sector: 'agricultura',
     labelField: 'proprietario',
     fields: [
-      f('talhao', 'Talhão arrendado', 'area', true, undefined, { grupo: 'Contrato' }),
-      f('safra', 'Safra', 'safra', true),
-      f('proprietario', 'Proprietário da área', 'text', true),
+      f('proprietario', 'Proprietário da área', 'text', true, undefined, { grupo: 'Contrato' }),
+      f('talhoes', 'Talhões arrendados', 'talhoesArrendamento', true, undefined, { hint: 'Marque um ou mais talhões; a área vem do mapa e pode ser parcial' }),
+      f('safra', 'Safra inicial', 'safra', true),
+      f('numSafras', 'Duração (safras)', 'integer', false, undefined, { hint: 'Padrão: 1 safra. O valor abaixo vale para cada safra' }),
       f('inicio', 'Início do contrato', 'date', true),
-      f('fim', 'Término do contrato', 'date', false, undefined, { inicioDe: 'inicio' }),
-      f('area', 'Área arrendada (ha)', 'positive', false, undefined, { hint: 'Vazio = área do talhão' }),
+      f('fim', 'Término do contrato', 'date', false, undefined, { inicioDe: 'inicio', hint: 'Vazio: fim da última safra (30/06)' }),
       f('modalidade', 'Modalidade de pagamento', 'select', true, MODALIDADES_ARRENDAMENTO, { grupo: 'Valor' }),
       f('cultura', 'Cultura de referência', 'cultura', false, undefined, { hint: 'Cultura do preço da saca e a que recebe o custo nos resultados' }),
-      f('scHa', 'Sacas por hectare', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'Sacas por hectare' }),
-      f('scTotal', 'Sacas pela área total', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'Sacas pela área total' }),
-      f('reaisHa', 'Valor por hectare (R$)', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'R$ por hectare' }),
-      f('valorFixo', 'Valor fixo do contrato (R$)', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'Valor fixo (R$)' }),
-      f('percentual', 'Percentual da produção (%)', 'positive', true, undefined, { showIf: (r) => r.modalidade === '% da produção', hint: 'Calculado sobre as sacas colhidas no talhão' }),
-      f('precoSaca', 'Valor da saca para o cálculo (R$)', 'positive', true, undefined, { showIf: arrSacas }),
-      f('formaPagamento', 'Forma de pagamento', 'select', true, PAGAMENTO_ARRENDAMENTO, { hint: 'Em grãos: entra no custo, mas não no caixa' }),
-      f('numParcelas', 'Número de parcelas', 'integer', false, undefined, { grupo: 'Vencimentos', hint: 'Padrão: 1' }),
+      f('scHa', 'Sacas por hectare (por safra)', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'Sacas por hectare' }),
+      f('scTotal', 'Sacas pela área total (por safra)', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'Sacas pela área total' }),
+      f('reaisHa', 'Valor por hectare por safra (R$)', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'R$ por hectare' }),
+      f('valorFixo', 'Valor fixo por safra (R$)', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'Valor fixo (R$)' }),
+      f('percentual', 'Percentual da produção (%)', 'positive', true, undefined, { showIf: (r) => r.modalidade === '% da produção', hint: 'Calculado sobre as sacas colhidas na área arrendada' }),
+      f('precoSaca', 'Valor da saca (R$)', 'positive', false, undefined, { hint: 'Converte sacas em reais (e reais em sacas)' }),
+      f('formaPagamento', 'Forma de pagamento', 'select', true, PAGAMENTO_ARRENDAMENTO, { hint: 'Em grãos: entra no custo, mas não sai do caixa' }),
+      f('numParcelas', 'Parcelas por safra', 'integer', false, undefined, { grupo: 'Vencimentos', hint: 'Padrão: 1. Nas safras seguintes, as datas avançam um ano' }),
       f('primeiroVencimento', 'Primeiro vencimento', 'date', true),
       f('periodicidade', 'Periodicidade das parcelas', 'select', false, PERIODICIDADES, { showIf: (r) => n0(r.numParcelas) > 1 }),
-      f('parcelas', 'Parcelas', 'parcelas'),
+      f('parcelas', 'Parcelas e pagamentos', 'parcelas'),
       f('documentos', 'Contrato e documentos', 'documentos', false, undefined, { grupo: 'Documentos' }),
       f('obs', 'Observações', 'textarea'),
-      f('custoHa', 'Custo por ha (R$)', 'number', false, undefined, { computed: true }),
-      f('custo', 'Custo total (R$)', 'number', false, undefined, { computed: true }),
+      f('talhao', 'Talhão', 'area', false, undefined, { computed: true }),
+      f('periodo', 'Safras', 'text', false, undefined, { computed: true }),
+      f('talhoesNomes', 'Talhões', 'text', false, undefined, { computed: true }),
+      f('area', 'Área (ha)', 'number', false, undefined, { computed: true }),
+      f('custoHa', 'Custo por ha por safra (R$/ha)', 'number', false, undefined, { computed: true, mediaPor: 'area' }),
+      f('custo', 'Total (R$)', 'number', false, undefined, { computed: true }),
+      f('sacasTotal', 'Total (sc)', 'number', false, undefined, { computed: true }),
       f('pago', 'Pago (R$)', 'number', false, undefined, { computed: true }),
+      f('pagoSc', 'Pago (sc)', 'number', false, undefined, { computed: true }),
+      f('pendente', 'Pendente (R$)', 'number', false, undefined, { computed: true }),
+      f('pendenteSc', 'Pendente (sc)', 'number', false, undefined, { computed: true }),
       f('situacao', 'Situação', 'text', false, undefined, { computed: true }),
     ],
-    columns: ['safra', 'talhao', 'proprietario', 'modalidade', 'custoHa', 'custo', 'pago', 'situacao'],
+    columns: ['periodo', 'talhoesNomes', 'proprietario', 'area', 'custoHa', 'custo', 'sacasTotal', 'pago', 'pendente', 'pendenteSc', 'situacao'],
   },
   {
     key: 'analisesSolo',

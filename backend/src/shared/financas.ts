@@ -17,6 +17,7 @@ import {
   isSilagem,
   sementesSalvas,
   breakEven,
+  isValidSafra,
 } from './calc.ts';
 
 // ---------------- Parcelas ----------------
@@ -30,6 +31,11 @@ export interface Parcela {
   situacao: 'Pendente' | 'Paga';
   dataPagamento?: string;
   valorPago?: string;
+  /** Arrendamento: safra de uso da área, sacas da parcela, forma (Dinheiro ou Grãos) e pagamento avulso (antecipado). */
+  safra?: string;
+  sacas?: string;
+  forma?: string;
+  avulsa?: string;
 }
 export const parcelasDe = (r: Rec) => listaJSON(r.parcelas) as unknown as Parcela[];
 export const antecipacoesDe = (r: Rec) => listaJSON(r.antecipacoes) as unknown as { data: string; valor: string; obs?: string }[];
@@ -157,76 +163,265 @@ export function evolucaoEndividamento(rows: Rec[], hoje = today()) {
 }
 
 // ---------------- Arrendamentos ----------------
-export interface CustoArrendamento {
+// Um contrato pode ter vários talhões (área total ou parcial de cada um) e durar várias safras.
+// O valor da modalidade vale por safra; o custo entra no talhão na safra de uso da área e as parcelas
+// em dinheiro vão para o financeiro na data do pagamento, sem lançar o custo duas vezes.
+export const emGraos = (forma?: string) => /gr[ãa]os/i.test(forma ?? '');
+export const MODALIDADES_SACAS = ['Sacas por hectare', 'Sacas pela área total', '% da produção'];
+export interface TalhaoArrendado {
+  talhao: string;
+  /** Área arrendada (ha): a informada ou, vazia, a do talhão. */
   area: number;
-  /** Sacas devidas (modalidades em sacas ou % da produção). */
+  /** Área do talhão no mapa. */
+  areaTalhao: number;
+  parcial: boolean;
+}
+export function talhoesArrendamento(r: Rec, db: Db): TalhaoArrendado[] {
+  const areaDe = (id: string) => n((db.areas ?? []).find((a) => a.id === id)?.area);
+  const lista = has(r.talhoes)
+    ? listaJSON(r.talhoes).filter((t) => t.talhao).map((t) => ({ talhao: String(t.talhao), area: n(t.area) }))
+    : r.talhao
+      ? [{ talhao: r.talhao, area: n(r.area) }]
+      : [];
+  return lista.map((t) => {
+    const tot = areaDe(t.talhao);
+    const area = t.area > 0 ? t.area : tot;
+    return { talhao: t.talhao, area, areaTalhao: tot, parcial: tot > 0 && area < tot - 1e-6 };
+  });
+}
+/** Safra deslocada k anos (2025/26 + 1 → 2026/27). */
+export function somarSafra(s: string, k: number) {
+  if (!isValidSafra(s)) return s;
+  const y = Number(s.slice(0, 4)) + k;
+  return `${y}/${String((y + 1) % 100).padStart(2, '0')}`;
+}
+export const numSafrasArrendamento = (r: Rec) => Math.max(1, Math.round(n(r.numSafras)) || 1);
+/** Safras de uso da área: da safra inicial até o fim do contrato. */
+export const safrasArrendamento = (r: Rec) => (r.safra ? Array.from({ length: numSafrasArrendamento(r) }, (_, k) => somarSafra(r.safra, k)) : []);
+/** Começo da safra (julho): pago antes disso = pago antecipadamente. */
+export const inicioDaSafra = (s: string) => (isValidSafra(s) ? `${s.slice(0, 4)}-07-01` : '');
+export const fimDaSafra = (s: string) => (isValidSafra(s) ? `${Number(s.slice(0, 4)) + 1}-06-30` : '');
+/** O mesmo talhão ao longo das safras (cópias ligadas pela origem). */
+export function familiaDoTalhao(areas: Rec[], id: string) {
+  const ids = new Set([id]);
+  for (let mudou = true; mudou; ) {
+    mudou = false;
+    for (const a of areas)
+      if (a.id && !ids.has(a.id) && ((a.origem && ids.has(a.origem)) || [...ids].some((x) => areas.find((b) => b.id === x)?.origem === a.id))) {
+        ids.add(a.id);
+        mudou = true;
+      }
+  }
+  return ids;
+}
+/** Talhão da família que pertence à safra (ou o próprio, se a safra ainda não tem a cópia). */
+export function talhaoDaSafra(db: Db, id: string, safra: string) {
+  const areas = db.areas ?? [];
+  const t = areas.find((a) => a.id === id);
+  if (!t || !t.safra || t.safra === safra) return id;
+  const fam = familiaDoTalhao(areas, id);
+  return areas.find((a) => fam.has(a.id!) && a.safra === safra)?.id ?? id;
+}
+/** O contrato inclui este talhão (ou uma cópia dele em outra safra)? */
+export function arrendamentoNoTalhao(r: Rec, db: Db, ids: Set<string>) {
+  return talhoesArrendamento(r, db).some((t) => ids.has(t.talhao) || safrasArrendamento(r).some((s) => ids.has(talhaoDaSafra(db, t.talhao, s))));
+}
+
+export interface CustoTalhaoArrendado {
+  /** Talhão da safra (a cópia do talhão contratado na safra de uso). */
+  talhao: string;
+  area: number;
   sacas: number;
   total: number;
+}
+export interface CustoSafraArrendamento {
+  safra: string;
+  sacas: number;
+  total: number;
+  aguardandoColheita: boolean;
+  talhoes: CustoTalhaoArrendado[];
+}
+export interface CustoArrendamento {
+  area: number;
+  /** Sacas devidas em todo o contrato (nas modalidades em R$, convertidas pelo valor da saca, se informado). */
+  sacas: number;
+  total: number;
+  /** Custo por hectare em cada safra. */
   porHa: number;
   /** % da produção sem colheita registrada: o valor sai depois da colheita. */
   aguardandoColheita: boolean;
+  precoSaca: number;
+  porSafra: CustoSafraArrendamento[];
+}
+function custoSafraArrendamento(r: Rec, db: Db, safra: string, ts: TalhaoArrendado[]): CustoSafraArrendamento {
+  const areaTot = ts.reduce((a, t) => a + t.area, 0);
+  const preco = n(r.precoSaca);
+  const cultura = (r.cultura ?? '').trim().toLowerCase();
+  let aguardando = false;
+  const talhoes = ts.map((t) => {
+    const tid = talhaoDaSafra(db, t.talhao, safra);
+    const parte = areaTot > 0 ? t.area / areaTot : 0;
+    let sc = 0;
+    let total = 0;
+    switch (r.modalidade) {
+      case 'Sacas por hectare':
+        sc = n(r.scHa) * t.area;
+        break;
+      case 'Sacas pela área total':
+        sc = n(r.scTotal) * parte;
+        break;
+      case 'R$ por hectare':
+        total = n(r.reaisHa) * t.area;
+        break;
+      case 'Valor fixo (R$)':
+        total = n(r.valorFixo) * parte;
+        break;
+      case '% da produção': {
+        const kg = (db.colheitas ?? [])
+          .filter((c) => c.talhao === tid && c.safra === safra && !isSilagem(c.cultura) && (!cultura || (c.cultura ?? '').trim().toLowerCase() === cultura))
+          .reduce((a, c) => a + n(c.kg), 0);
+        if (!(kg > 0)) aguardando = true;
+        // área parcial: só a parte arrendada da produção do talhão
+        const fracao = t.areaTalhao > 0 ? Math.min(1, t.area / t.areaTalhao) : 1;
+        sc = (sacas(kg) * fracao * n(r.percentual)) / 100;
+        break;
+      }
+    }
+    if (MODALIDADES_SACAS.includes(r.modalidade ?? '')) total = sc * preco;
+    else sc = preco > 0 ? total / preco : 0;
+    return { talhao: tid, area: t.area, sacas: round(sc, 2), total: round(total, 2) };
+  });
+  return {
+    safra,
+    sacas: round(talhoes.reduce((a, t) => a + t.sacas, 0), 2),
+    total: round(talhoes.reduce((a, t) => a + t.total, 0), 2),
+    aguardandoColheita: aguardando,
+    talhoes,
+  };
 }
 export function custoArrendamento(r: Rec, db: Db): CustoArrendamento {
-  const area = n(r.area) || n((db.areas ?? []).find((a) => a.id === r.talhao)?.area);
-  const preco = n(r.precoSaca);
-  let sc = 0;
-  let total = 0;
-  let aguardando = false;
-  switch (r.modalidade) {
-    case 'Sacas por hectare':
-      sc = n(r.scHa) * area;
-      total = sc * preco;
-      break;
-    case 'Sacas pela área total':
-      sc = n(r.scTotal);
-      total = sc * preco;
-      break;
-    case 'R$ por hectare':
-      total = n(r.reaisHa) * area;
-      break;
-    case 'Valor fixo (R$)':
-      total = n(r.valorFixo);
-      break;
-    case '% da produção': {
-      const cultura = (r.cultura ?? '').trim().toLowerCase();
-      const kg = (db.colheitas ?? [])
-        .filter((c) => c.talhao === r.talhao && c.safra === r.safra && !isSilagem(c.cultura) && (!cultura || (c.cultura ?? '').trim().toLowerCase() === cultura))
-        .reduce((a, c) => a + n(c.kg), 0);
-      aguardando = !(kg > 0);
-      sc = (sacas(kg) * n(r.percentual)) / 100;
-      total = sc * preco;
-      break;
-    }
-  }
-  return { area, sacas: round(sc, 2), total: round(total, 2), porHa: area ? round(total / area, 2) : 0, aguardandoColheita: aguardando };
+  const ts = talhoesArrendamento(r, db);
+  const area = ts.reduce((a, t) => a + t.area, 0);
+  const safras = safrasArrendamento(r);
+  const porSafra = (safras.length ? safras : ['']).map((s) => custoSafraArrendamento(r, db, s, ts));
+  const total = round(porSafra.reduce((a, s) => a + s.total, 0), 2);
+  return {
+    area: round(area, 4),
+    sacas: round(porSafra.reduce((a, s) => a + s.sacas, 0), 2),
+    total,
+    porHa: area ? round(total / porSafra.length / area, 2) : 0,
+    aguardandoColheita: porSafra.some((s) => s.aguardandoColheita),
+    precoSaca: n(r.precoSaca),
+    porSafra,
+  };
 }
-/** Cultura que recebe o custo do arrendamento nos resultados: a de referência ou a do plantio no talhão. */
-export function culturaArrendamento(r: Rec, db: Db) {
+/** Cultura que recebe o custo do arrendamento nos resultados: a de referência ou a do plantio no talhão na safra. */
+export function culturaArrendamento(r: Rec, db: Db, talhao = r.talhao, safra = r.safra) {
   if (has(r.cultura)) return r.cultura!.trim();
-  const pl = (db.plantios ?? []).filter((p) => p.talhao === r.talhao && p.safra === r.safra).sort((a, b) => (a.data ?? '').localeCompare(b.data ?? ''));
+  const pl = (db.plantios ?? []).filter((p) => p.talhao === talhao && p.safra === safra).sort((a, b) => (a.data ?? '').localeCompare(b.data ?? ''));
   return pl[0]?.cultura ?? '';
 }
+/** Parcela paga antes do começo da safra de uso. */
+export const pagaAntecipada = (p: Parcela) => p.situacao === 'Paga' && !!p.safra && !!p.dataPagamento && p.dataPagamento < inicioDaSafra(p.safra);
+export type SituacaoParcelaArrendamento = SituacaoParcela | 'Paga antecipadamente';
+export const situacaoParcelaArrendamento = (p: Parcela, hoje = today()): SituacaoParcelaArrendamento => (pagaAntecipada(p) ? 'Paga antecipadamente' : situacaoParcela(p, hoje));
+export const formaParcela = (r: Rec, p: Parcela) => p.forma || (emGraos(r.formaPagamento) ? 'Grãos' : 'Dinheiro');
 /**
- * Parcelas do arrendamento: as datas vêm do primeiro vencimento e da periodicidade; as pagas ficam como estão
- * e o restante do custo é dividido igualmente entre as pendentes.
+ * Parcelas do arrendamento: em cada safra de uso, as parcelas geradas pelo primeiro vencimento e pela periodicidade
+ * (um ano depois a cada safra). As pagas ficam como estão; o restante da safra é dividido igualmente entre as pendentes.
+ * Pagamentos antecipados (avulsos, numerados A1, A2…) entram na safra escolhida e abatem o valor dela.
  */
 export function parcelasArrendamento(r: Rec, db: Db): Parcela[] {
-  const qtd = Math.max(1, Math.round(n(r.numParcelas)) || 1);
-  const atuais = parcelasDe(r);
+  const q = Math.max(1, Math.round(n(r.numParcelas)) || 1);
   const passo = mesesDoPeriodo(r.periodicidade || 'Anual');
-  const datas = Array.from({ length: qtd }, (_, i) => atuais[i]?.vencimento || (r.primeiroVencimento ? somarMeses(r.primeiroVencimento, i * passo) : ''));
-  const lista: Parcela[] = datas.map((d, i) => ({ ...(atuais[i] ?? { situacao: 'Pendente' as const, valor: '' }), n: String(i + 1), vencimento: d }));
-  const { total } = custoArrendamento(r, db);
-  const pago = lista.filter((p) => p.situacao === 'Paga').reduce((a, p) => a + valorPagoParcela(p), 0);
-  const pend = lista.filter((p) => p.situacao !== 'Paga');
-  const cada = pend.length ? Math.max(0, total - pago) / pend.length : 0;
-  return lista.map((p) => {
-    const out: Parcela = p.situacao === 'Paga' ? { ...p } : { n: p.n, vencimento: p.vencimento, valor: s2(cada), situacao: 'Pendente' };
-    delete out.amortizacao;
-    delete out.juros;
-    delete out.encargos;
-    return out;
+  const safras = safrasArrendamento(r);
+  const atuais = parcelasDe(r);
+  const geradasSalvas = atuais.filter((p) => !p.avulsa);
+  const avulsas = atuais.filter((p) => p.avulsa);
+  const custo = custoArrendamento(r, db);
+  const preco = custo.precoSaca;
+  const out: Parcela[] = [];
+  const limpa = (p: Parcela): Parcela => {
+    const x = { ...p };
+    delete x.amortizacao;
+    delete x.juros;
+    delete x.encargos;
+    return x;
+  };
+  safras.forEach((s, k) => {
+    const cs = custo.porSafra[k];
+    const geradas: Parcela[] = Array.from({ length: q }, (_, i) => {
+      const a = geradasSalvas[k * q + i];
+      const venc = a?.vencimento || (r.primeiroVencimento ? somarMeses(r.primeiroVencimento, k * 12 + i * passo) : '');
+      const base: Parcela = { ...(a ?? { valor: '', situacao: 'Pendente' as const }), n: String(k * q + i + 1), safra: s, vencimento: venc };
+      if (!a?.forma) delete base.forma;
+      return base;
+    });
+    const extras = avulsas
+      .filter((p) => (p.safra || safras[0]) === s)
+      .map((p) => ({ ...p, safra: s, sacas: has(p.sacas) ? p.sacas : preco > 0 ? s2(valorPagoParcela(p) / preco) : '' }));
+    const pagas = [...geradas.filter((p) => p.situacao === 'Paga'), ...extras.filter((p) => p.situacao === 'Paga')];
+    const pagoRs = pagas.reduce((a, p) => a + valorPagoParcela(p), 0);
+    const pagoSc = pagas.reduce((a, p) => a + n(p.sacas), 0);
+    const pend = geradas.filter((p) => p.situacao !== 'Paga');
+    const cada = pend.length ? Math.max(0, cs.total - pagoRs) / pend.length : 0;
+    const cadaSc = pend.length ? Math.max(0, cs.sacas - pagoSc) / pend.length : 0;
+    for (const p of geradas)
+      out.push(limpa(p.situacao === 'Paga' ? { ...p, sacas: has(p.sacas) ? p.sacas : preco > 0 ? s2(valorPagoParcela(p) / preco) : '' } : { n: p.n, safra: s, vencimento: p.vencimento, ...(p.forma ? { forma: p.forma } : {}), valor: s2(cada), sacas: cadaSc ? s2(cadaSc) : '', situacao: 'Pendente' }));
+    out.push(...extras.map(limpa));
   });
+  // pagamentos avulsos de safras fora do contrato ficam guardados (o histórico não se perde)
+  out.push(...avulsas.filter((p) => p.safra && !safras.includes(p.safra)).map(limpa));
+  return out;
+}
+export interface ResumoArrendamento {
+  custo: CustoArrendamento;
+  parcelas: Parcela[];
+  pago: number;
+  pagoSc: number;
+  pagoDinheiro: number;
+  pagoGraos: number;
+  pendente: number;
+  pendenteSc: number;
+  atrasadas: number;
+  antecipadas: number;
+  situacao: 'Aguardando colheita' | 'Pago' | 'Pago antecipadamente' | 'Em atraso' | 'Parcialmente pago' | 'Pendente';
+}
+/** Totais do contrato em reais e sacas: contratado, pago (em dinheiro e em grãos) e pendente. */
+export function resumoArrendamento(r: Rec, db: Db, ps = parcelasDe(r)): ResumoArrendamento {
+  const custo = custoArrendamento(r, db);
+  const pagas = ps.filter((p) => p.situacao === 'Paga');
+  const pago = pagas.reduce((a, p) => a + valorPagoParcela(p), 0);
+  const pagoSc = pagas.reduce((a, p) => a + n(p.sacas), 0);
+  const pagoGraos = pagas.filter((p) => formaParcela(r, p) === 'Grãos').reduce((a, p) => a + valorPagoParcela(p), 0);
+  const atrasadas = ps.filter((p) => situacaoParcela(p) === 'Atrasada').length;
+  const antecipadas = pagas.filter(pagaAntecipada).length;
+  const pendente = Math.max(0, custo.total - pago);
+  const quitado = ps.length > 0 && ps.every((p) => p.situacao === 'Paga') && pendente < 0.01;
+  return {
+    custo,
+    parcelas: ps,
+    pago: round(pago, 2),
+    pagoSc: round(pagoSc, 2),
+    pagoDinheiro: round(pago - pagoGraos, 2),
+    pagoGraos: round(pagoGraos, 2),
+    pendente: round(pendente, 2),
+    pendenteSc: round(Math.max(0, custo.sacas - pagoSc), 2),
+    atrasadas,
+    antecipadas,
+    situacao:
+      custo.aguardandoColheita && !quitado
+        ? 'Aguardando colheita'
+        : quitado
+          ? antecipadas === pagas.length
+            ? 'Pago antecipadamente'
+            : 'Pago'
+          : atrasadas
+            ? 'Em atraso'
+            : pagas.length
+              ? 'Parcialmente pago'
+              : 'Pendente',
+  };
 }
 
 // ---------------- Resultado do talhão ----------------

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeRecord, validateRecord, lancamentosDe, automaticCosts, results, type Rec } from './index.ts';
-import { gerarParcelasFinanciamento, resumoFinanciamento, custoArrendamento, resultadoTalhao, parcelasDe, evolucaoEndividamento } from './financas.ts';
+import { normalizeRecord, validateRecord, lancamentosDe, automaticCosts, results, custoTotal, type Rec } from './index.ts';
+import { gerarParcelasFinanciamento, resumoFinanciamento, custoArrendamento, resultadoTalhao, parcelasDe, evolucaoEndividamento, situacaoParcelaArrendamento } from './financas.ts';
 
 const soma = (xs: object[], k: string) => xs.reduce((a: number, x) => a + Number((x as Record<string, string>)[k] ?? 0), 0);
 
@@ -83,9 +83,47 @@ describe('arrendamentos', () => {
     expect(lancamentosDe('arrendamentos', { ...r, formaPagamento: 'Em grãos (entrega direta)' }, db)).toHaveLength(0);
   });
   it('só em talhão arrendado e sem passar da área', () => {
-    expect(validateRecord('arrendamentos', normalizeRecord('arrendamentos', { ...arr, talhao: 'p', safra: '' }, db), db).talhao).toMatch(/não está marcado como arrendado/);
-    const outro = { ...db, arrendamentos: [{ ...arr, id: 'x', area: '40' }] };
-    expect(validateRecord('arrendamentos', normalizeRecord('arrendamentos', { ...arr, area: '20' }, outro), outro, ['2025/26']).area).toMatch(/somam/);
+    expect(validateRecord('arrendamentos', normalizeRecord('arrendamentos', { ...arr, talhao: 'p', safra: '' }, db), db).talhoes).toMatch(/não está marcado como arrendado/);
+    // área parcial de um talhão próprio é aceita
+    expect(validateRecord('arrendamentos', normalizeRecord('arrendamentos', { ...arr, talhoes: JSON.stringify([{ talhao: 'p', area: '4' }]) }, db), db, ['2025/26']).talhoes).toBeUndefined();
+    const outro = { ...db, arrendamentos: [normalizeRecord('arrendamentos', { ...arr, id: 'x', area: '40' }, db)] };
+    expect(validateRecord('arrendamentos', normalizeRecord('arrendamentos', { ...arr, area: '20' }, outro), outro, ['2025/26']).talhoes).toMatch(/somam/);
+  });
+  it('vários talhões, várias safras, reais e sacas', () => {
+    const db2: Record<string, Rec[]> = {
+      ...db,
+      areas: [...db.areas, { id: 't2', nome: 'Coxilha', area: '30', posse: 'Própria', safra: '2025/26' }, { id: 't-26', nome: 'Várzea', area: '50', posse: 'Arrendada', safra: '2026/27', origem: 't' }],
+    };
+    const multi = { ...arr, talhao: '', talhoes: JSON.stringify([{ talhao: 't', area: '' }, { talhao: 't2', area: '10' }]), numSafras: '2', numParcelas: '1', cultura: 'Soja' };
+    const r: Rec = { ...normalizeRecord('arrendamentos', multi, db2), id: 'm' };
+    expect(r.area).toBe('60');
+    expect(r.talhoesNomes).toBe('Várzea, Coxilha (10 ha)');
+    expect(r.periodo).toBe('2025/26 a 2026/27');
+    // 12 sc/ha × 60 ha × 2 safras = 1440 sc = R$ 172.800; custo por ha em cada safra = R$ 1.440
+    expect(r).toMatchObject({ sacasTotal: '1440', custo: '172800', custoHa: '1440', pendente: '172800', pendenteSc: '1440' });
+    const ps = parcelasDe(r);
+    expect(ps.map((p) => [p.safra, p.vencimento, p.valor, p.sacas])).toEqual([['2025/26', '2026-05-10', '86400', '720'], ['2026/27', '2027-05-10', '86400', '720']]);
+    // custo na safra de uso, no talhão daquela safra
+    const custos = automaticCosts({ ...db2, arrendamentos: [r] }).filter((c) => c.categoria === 'Arrendamento');
+    expect(custos.map((c) => [c.safra, c.talhao, c.area])).toEqual([['2025/26', 't', '50'], ['2025/26', 't2', '10'], ['2026/27', 't-26', '50'], ['2026/27', 't2', '10']]);
+  });
+  it('pagamento antecipado: caixa na data do pagamento, custo na safra de uso', () => {
+    const ant = JSON.stringify([
+      { n: '1', vencimento: '2099-05-10', situacao: 'Pendente', valor: '' },
+      { n: 'A1', avulsa: '1', safra: '2025/26', vencimento: '2025-03-01', situacao: 'Paga', dataPagamento: '2025-03-01', valor: '30000' },
+    ]);
+    const r: Rec = { ...normalizeRecord('arrendamentos', { ...arr, numParcelas: '1', parcelas: ant }, db), id: 'p' };
+    const ps = parcelasDe(r);
+    expect(ps.map((p) => [p.n, p.valor, p.situacao])).toEqual([['1', '42000', 'Pendente'], ['A1', '30000', 'Paga']]);
+    expect(situacaoParcelaArrendamento(ps[1])).toBe('Paga antecipadamente');
+    expect(r).toMatchObject({ pago: '30000', pagoSc: '250', pendente: '42000', situacao: 'Parcialmente pago' });
+    const l = lancamentosDe('arrendamentos', r, db);
+    expect(l.find((x) => x.origem === 'arrendamentos:p:A1')).toMatchObject({ data: '2025-03-01', safra: '2025/26', status: 'Realizado' });
+    // custo continua um só, na safra de uso
+    expect(automaticCosts({ ...db, arrendamentos: [r] }).filter((c) => c.categoria === 'Arrendamento').map((c) => [c.safra, custoTotal(c)])).toEqual([['2025/26', 72000]]);
+    // entrega em grãos: não vai para o caixa
+    const graos = { ...r, parcelas: JSON.stringify(parcelasDe(r).map((p) => ({ ...p, forma: 'Grãos' }))) };
+    expect(lancamentosDe('arrendamentos', graos, db)).toHaveLength(0);
   });
 });
 

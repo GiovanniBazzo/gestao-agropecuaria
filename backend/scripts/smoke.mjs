@@ -195,7 +195,7 @@ const finDepois = r.json.financiamentos.find((x) => x.id === fin.id);
 ok(JSON.parse(finDepois.parcelas)[0].situacao === 'Paga' && finDepois.saldo === '60000', 'parcela marcada como paga no financiamento');
 const tal = r.json.areas.find((x) => x.id === talhao);
 r = await call('POST', `${F}/arrendamentos`, { talhao, safra, proprietario: 'Vizinho', inicio: '2026-07-01', modalidade: 'R$ por hectare', reaisHa: '1000', formaPagamento: 'Em dinheiro', primeiroVencimento: '2027-05-10' });
-ok(r.status === 422 && /arrendado/.test(r.json.fields?.talhao), 'arrendamento só em talhão arrendado');
+ok(r.status === 422 && /arrendado/.test(r.json.fields?.talhoes), 'arrendamento só em talhão arrendado');
 await call('PUT', `${F}/areas/${talhao}`, { ...tal, posse: 'Arrendada' });
 r = await call('POST', `${F}/arrendamentos`, { talhao, safra, proprietario: 'Vizinho', inicio: '2026-07-01', modalidade: 'R$ por hectare', reaisHa: '1000', formaPagamento: 'Em dinheiro', primeiroVencimento: '2027-05-10' });
 ok(r.status === 201 && Number(r.json.custo) > 0, 'arrendamento calcula o custo');

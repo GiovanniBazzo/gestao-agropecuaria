@@ -8,8 +8,21 @@ import { useTela } from '../tela.ts';
 const isMoney = (f: Field) => /R\$/.test(f.label);
 const isNum = (f: Field) => ['number', 'positive', 'integer'].includes(f.type);
 const isHa = (f: Field) => /\(ha\)/.test(f.label);
-/** Soma de uma coluna formatada: dinheiro, hectares ou número. */
-const somaFmt = (f: Field, v: number) => (isMoney(f) ? money(v) : isHa(f) ? `${fmt(v, 2)} ha` : fmt(v));
+const isSc = (f: Field) => /\(sc\)/.test(f.label);
+/** Soma de uma coluna formatada: dinheiro, hectares, sacas ou número. */
+const somaFmt = (f: Field, v: number) => (isMoney(f) ? money(v) : isHa(f) ? `${fmt(v, 2)} ha` : isSc(f) ? `${fmt(v, 2)} sc` : fmt(v));
+/** Total da coluna: soma ou, nos valores por hectare, média ponderada (ex.: pela área), nunca a soma dos R$/ha. */
+function agregar(f: Field, rows: Rec[]) {
+  if (!f.mediaPor) return sumCol(rows, f.name);
+  const peso = sumCol(rows, f.mediaPor);
+  return peso ? rows.reduce((a, r) => a + n(r[f.name]) * n(r[f.mediaPor!]), 0) / peso : 0;
+}
+/** Número com duas casas (a unidade está no cabeçalho). */
+const num2 = (v?: string | number) => Number(n(v as string)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const semUnidade = (l: string) => l.replace(/\s*\(.*\)$/, '');
+/** Cabeçalho sem a unidade, a não ser que outra coluna tenha o mesmo nome (ex.: Total em R$ e em sacas). */
+const cabecalho = (f: Field, cols: Field[]) => (cols.filter((c) => semUnidade(c.label) === semUnidade(f.label)).length > 1 ? f.label : semUnidade(f.label));
+const rotuloTotal = (f: Field, cols: Field[]) => cabecalho(f, cols) + (f.mediaPor ? ' (média ponderada)' : '');
 
 export function useFormat() {
   const { nameOf } = useApp();
@@ -20,7 +33,7 @@ export function useFormat() {
     if (REF_TARGET[f.type]) return nameOf(REF_TARGET[f.type]!, v);
     if (isMoney(f)) return money(n(v));
     if (/^unidade/i.test(f.name)) return unidadeExtenso(v);
-    if (isNum(f)) return isHa(f) ? `${fmt(n(v), 2)} ha` : fmt(n(v), 3);
+    if (isNum(f)) return isHa(f) ? `${fmt(n(v), 2)} ha` : isSc(f) ? `${fmt(n(v), 2)} sc` : fmt(n(v), 3);
     if (f.type === 'photo') return 'foto';
     if (f.type === 'itens') {
       const itens = itensCompra(r);
@@ -68,7 +81,11 @@ export function RecordTable(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, q, status, db]);
 
-  const showInd = ['plantios', 'aplicacoes', 'custos', 'colheitas', 'graos', 'precos', 'rebanho', 'forragens', 'alimentacao', 'diesel', 'estoque', 'patrimonio', 'receitas', 'financiamentos', 'arrendamentos'].includes(section);
+  const showInd = ['plantios', 'aplicacoes', 'custos', 'colheitas', 'graos', 'precos', 'rebanho', 'forragens', 'alimentacao', 'diesel', 'estoque', 'patrimonio', 'receitas', 'financiamentos'].includes(section);
+  // arrendamentos: indicadores atrás do botão, para a tabela caber sem rolagem lateral
+  const indDetalhe = section === 'arrendamentos';
+  // tabela larga: a unidade fica no cabeçalho e as células mostram só o número
+  const unidadeNoCabecalho = section === 'arrendamentos';
 
   // seleção para excluir vários; "Limpar tabela" exclui todos os registros visíveis (safra e filtros atuais)
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
@@ -109,18 +126,18 @@ export function RecordTable(props: {
       else x.add(id);
       return x;
     });
-  const moneyCols = section === 'rebanho' ? [] : cols.filter((c) => isMoney(c) || ['kg', 'litros', 'horas', 'mm'].includes(c.name) || (section === 'areas' && c.name === 'area'));
+  const moneyCols = section === 'rebanho' ? [] : cols.filter((c) => isMoney(c) || isSc(c) || ['kg', 'litros', 'horas', 'mm'].includes(c.name) || ((section === 'areas' || section === 'arrendamentos') && c.name === 'area'));
   // soma: dos registros marcados (respeitando busca e filtros) ou, sem seleção, de tudo o que aparece na tabela
   const linhasSel = filtered.filter((r) => marcados.has(r.id!));
   const somaTexto = (rs: Rec[]) =>
     moneyCols.flatMap((c) => {
-      const nome = c.label.replace(/\s*\(.*\)$/, '');
+      const nome = rotuloTotal(c, cols);
       if (section === 'financeiro' && c.name === 'valor') {
         const rec = sumCol(rs.filter((r) => r.tipo === 'Receita'), 'valor');
         const desp = sumCol(rs.filter((r) => r.tipo !== 'Receita'), 'valor');
         return [`Receitas ${money(rec)}`, `Despesas ${money(desp)}`, `Saldo ${money(rec - desp)}`];
       }
-      return [`${nome}: ${somaFmt(c, sumCol(rs, c.name))}`];
+      return [`${nome}: ${somaFmt(c, agregar(c, rs))}`];
     });
 
   return (
@@ -220,7 +237,7 @@ export function RecordTable(props: {
           marcados={marcados}
           onMarcar={marcar}
           editingId={props.editingId}
-          total={moneyCols.length > 0 && filtered.length > 1 ? moneyCols.map((c) => `${c.label.replace(/\s*\(.*\)$/, '')}: ${somaFmt(c, sumCol(filtered, c.name))}`) : []}
+          total={moneyCols.length > 0 && filtered.length > 1 ? moneyCols.map((c) => `${rotuloTotal(c, cols)}: ${somaFmt(c, agregar(c, filtered))}`) : []}
         />
       ) : (
         <div className="tabela-wrap">
@@ -237,7 +254,7 @@ export function RecordTable(props: {
                 </th>
                 {cols.map((c) => (
                   <th key={c.name} className={(isNum(c) ? 'n' : '') + ((section === 'aplicacoes' && c.name === 'produto') || c.type === 'cultivares' ? ' col-lista' : '')}>
-                    {c.label.replace(/\s*\(.*\)$/, '')}
+                    {unidadeNoCabecalho ? c.label : cabecalho(c, cols)}
                   </th>
                 ))}
                 {showInd && <th>Indicadores</th>}
@@ -248,9 +265,9 @@ export function RecordTable(props: {
             </thead>
             <tbody>
               {filtered.map((r) => {
-                const ind = showInd ? indicadores(section, r, db) : [];
+                const ind = showInd || indDetalhe ? indicadores(section, r, db) : [];
                 const aberto = abertos.has(r.id!);
-                const detalhavel = section === 'precos' || ind.length > 2;
+                const detalhavel = section === 'precos' || ind.length > 2 || (indDetalhe && ind.length > 0);
                 return (
                 <Fragment key={r.id}>
                 <tr className={(props.editingId === r.id ? 'editando ' : '') + (marcados.has(r.id!) ? 'marcada' : '')}>
@@ -282,6 +299,8 @@ export function RecordTable(props: {
                         </ul>
                       ) : c.type === 'photo' ? (
                         r[c.name] ? <img src={r[c.name]} alt="" className="miniatura" loading="lazy" /> : <span className="miniatura vazia" aria-hidden />
+                      ) : unidadeNoCabecalho && isNum(c) ? (
+                        num2(r[c.name])
                       ) : (
                         format(c, r)
                       )}
@@ -336,7 +355,7 @@ export function RecordTable(props: {
                   <td className="sel no-print" />
                   {cols.map((c, i) => (
                     <td key={c.name} className={isNum(c) ? 'n' : ''}>
-                      {i === 0 ? 'Total' : moneyCols.includes(c) ? (somaFmt(c, sumCol(filtered, c.name))) : ''}
+                      {i === 0 ? 'Total' : moneyCols.includes(c) ? (unidadeNoCabecalho ? num2(agregar(c, filtered)) : somaFmt(c, agregar(c, filtered))) : ''}
                     </td>
                   ))}
                   {showInd && <td />}
@@ -347,7 +366,7 @@ export function RecordTable(props: {
                     <td className="sel no-print" />
                     {cols.map((c, i) => (
                       <td key={c.name} className={isNum(c) ? 'n' : ''}>
-                        {i === 0 ? `Selecionados (${linhasSel.length})` : moneyCols.includes(c) ? (somaFmt(c, sumCol(linhasSel, c.name))) : ''}
+                        {i === 0 ? `Selecionados (${linhasSel.length})` : moneyCols.includes(c) ? (unidadeNoCabecalho ? num2(agregar(c, linhasSel)) : somaFmt(c, agregar(c, linhasSel))) : ''}
                       </td>
                     ))}
                     {showInd && <td />}
@@ -365,9 +384,10 @@ export function RecordTable(props: {
 
 const sumCol = (rows: Rec[], k: string) => rows.reduce((a, r) => a + n(r[k]), 0);
 export function tone(v?: string) {
-  if (['Realizado', 'Concluída', 'Ativo', 'Entregue', 'Viva'].includes(v ?? '')) return 'ok';
-  if (['Pendente', 'Contratado', 'Armazenado'].includes(v ?? '')) return 'grao';
-  if (['Óbito', 'Natimorta'].includes(v ?? '')) return 'alerta';
+  if (['Realizado', 'Concluída', 'Ativo', 'Entregue', 'Viva', 'Pago', 'Paga', 'Pago antecipadamente', 'Quitado', 'Recebido'].includes(v ?? '')) return 'ok';
+  if (['Pendente', 'Contratado', 'Armazenado', 'Parcialmente pago', 'A receber', 'A pagar'].includes(v ?? '')) return 'grao';
+  if (['Óbito', 'Natimorta', 'Em atraso', 'Atrasada', 'Vencido', 'Vencida'].includes(v ?? '')) return 'alerta';
+  if (['Aguardando colheita'].includes(v ?? '')) return 'info';
   return '';
 }
 
@@ -415,7 +435,7 @@ function Cartoes(props: {
                   .filter((c) => format(c, r))
                   .map((c) => (
                     <div key={c.name}>
-                      <dt>{c.label.replace(/\s*\(.*\)$/, '')}</dt>
+                      <dt>{cabecalho(c, props.cols)}</dt>
                       <dd>{format(c, r)}</dd>
                     </div>
                   ))}

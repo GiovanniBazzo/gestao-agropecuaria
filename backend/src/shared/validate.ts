@@ -49,13 +49,21 @@ import {
   type MarcoReceita,
 } from './calc.ts';
 import { GESTACAO_DIAS, PERIODO_SECO_DIAS } from './leite.ts';
-import { gerarParcelasFinanciamento, parcelasArrendamento, resumoFinanciamento, custoArrendamento, valorParcela, valorPagoParcela, situacaoParcela, type Parcela } from './financas.ts';
+import { gerarParcelasFinanciamento, parcelasArrendamento, resumoFinanciamento, resumoArrendamento, talhoesArrendamento, safrasArrendamento, talhaoDaSafra, MODALIDADES_SACAS, valorParcela, type Parcela } from './financas.ts';
 
 /** Limpa a lista de parcelas vinda do formulário. */
 function limparParcelas(v?: string): Parcela[] {
+  let geradas = 0;
+  let avulsas = 0;
   return listaJSON(v)
-    .map((p, i) => {
-      const out: Parcela = { n: String(i + 1), vencimento: String(p.vencimento ?? '').trim(), valor: dec(p.valor), situacao: p.situacao === 'Paga' ? 'Paga' : 'Pendente' };
+    .map((p) => {
+      const avulsa = has(p.avulsa);
+      const out: Parcela = { n: avulsa ? 'A' + ++avulsas : String(++geradas), vencimento: String(p.vencimento ?? '').trim(), valor: dec(p.valor), situacao: p.situacao === 'Paga' ? 'Paga' : 'Pendente' };
+      // arrendamento: safra de uso, sacas, forma de pagamento e pagamento avulso (antecipado)
+      if (has(p.safra)) out.safra = String(p.safra).trim();
+      if (has(p.sacas)) out.sacas = dec(p.sacas);
+      if (p.forma === 'Grãos' || p.forma === 'Dinheiro') out.forma = p.forma;
+      if (avulsa) out.avulsa = '1';
       for (const k of ['amortizacao', 'juros', 'encargos', 'valorPago'] as const) if (has(p[k])) out[k] = dec(p[k]);
       if (out.situacao === 'Paga') out.dataPagamento = String(p.dataPagamento ?? '').trim() || out.vencimento;
       if (has(out.amortizacao) || has(out.juros) || has(out.encargos)) out.valor = String(round(valorParcela(out), 2));
@@ -283,24 +291,37 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
   if (section === 'arrendamentos') {
     const campos: Record<string, string> = { 'Sacas por hectare': 'scHa', 'Sacas pela área total': 'scTotal', 'R$ por hectare': 'reaisHa', 'Valor fixo (R$)': 'valorFixo', '% da produção': 'percentual' };
     for (const [mod, k] of Object.entries(campos)) if (r.modalidade !== mod) delete r[k];
-    if (!['Sacas por hectare', 'Sacas pela área total', '% da produção'].includes(r.modalidade ?? '')) delete r.precoSaca;
     if (!(n(r.numParcelas) > 1)) delete r.periodicidade;
+    if (!(n(r.numSafras) > 1)) delete r.numSafras;
+    // talhões com a área arrendada de cada um; contratos antigos (um talhão e a área) passam para a lista
+    const areaDe = (id: string) => (db.areas ?? []).find((a) => a.id === id);
+    const lista = has(r.talhoes) ? listaJSON(r.talhoes) : r.talhao ? [{ talhao: r.talhao, area: r.area ?? '' }] : [];
+    const vistos = new Set<string>();
+    const ts = lista
+      .filter((t) => t.talhao && !vistos.has(String(t.talhao)) && vistos.add(String(t.talhao)))
+      .map((t) => ({ talhao: String(t.talhao), area: n(dec(t.area)) > 0 ? dec(t.area) : String(n(areaDe(String(t.talhao))?.area) || '') }));
+    if (ts.length) r.talhoes = JSON.stringify(ts);
+    else delete r.talhoes;
+    const tls = talhoesArrendamento(r, db);
+    if (tls[0]) r.talhao = tls[0].talhao;
+    else delete r.talhao;
+    const safras = safrasArrendamento(r);
+    r.periodo = safras.length > 1 ? `${safras[0]} a ${safras[safras.length - 1]}` : (safras[0] ?? '');
+    r.talhoesNomes = tls.map((t) => (areaDe(t.talhao)?.nome ?? '—') + (t.parcial ? ` (${fmt(t.area)} ha)` : '')).join(', ');
     const limpas = limparParcelas(r.parcelas);
     const ps = parcelasArrendamento({ ...r, parcelas: JSON.stringify(limpas) }, db);
     if (ps.length && ps.every((p) => p.vencimento)) r.parcelas = JSON.stringify(ps);
     else delete r.parcelas;
-    const c = custoArrendamento(r, db);
-    r.custo = String(c.total);
-    r.custoHa = String(c.porHa);
-    const pago = ps.filter((p) => p.situacao === 'Paga').reduce((a, p) => a + valorPagoParcela(p), 0);
-    r.pago = String(round(pago, 2));
-    r.situacao = c.aguardandoColheita
-      ? 'Aguardando colheita'
-      : ps.length && ps.every((p) => p.situacao === 'Paga')
-        ? 'Pago'
-        : ps.some((p) => situacaoParcela(p) === 'Atrasada')
-          ? 'Em atraso'
-          : 'Pendente';
+    const x = resumoArrendamento(r, db, ps);
+    r.area = String(round(x.custo.area, 4));
+    r.custo = String(x.custo.total);
+    r.custoHa = String(x.custo.porHa);
+    r.sacasTotal = String(x.custo.sacas);
+    r.pago = String(x.pago);
+    r.pagoSc = String(x.pagoSc);
+    r.pendente = String(x.pendente);
+    r.pendenteSc = String(x.pendenteSc);
+    r.situacao = x.situacao;
   }
 
   if (section === 'plantios' && plantioNovo(r)) {
@@ -601,8 +622,15 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       break;
     }
     case 'arrendamentos': {
-      const t = (db.areas ?? []).find((a) => a.id === r.talhao);
-      if (t && t.posse !== 'Arrendada' && !e.talhao) e.talhao = `${t.nome} não está marcado como arrendado. Mude o tipo de posse do talhão para Arrendada.`;
+      const tls = talhoesArrendamento(r, db);
+      for (const tl of tls) {
+        const t = (db.areas ?? []).find((a) => a.id === tl.talhao);
+        if (!t || e.talhoes) continue;
+        if (tl.area > tl.areaTalhao + 1e-6) e.talhoes = `A área arrendada em ${t.nome} (${fmt(tl.area)} ha) passa dos ${fmt(tl.areaTalhao)} ha do talhão.`;
+        else if (!tl.parcial && t.posse !== 'Arrendada') e.talhoes = `${t.nome} não está marcado como arrendado. Mude o tipo de posse do talhão para Arrendada ou informe a área parcial arrendada.`;
+      }
+      if (MODALIDADES_SACAS.includes(r.modalidade ?? '') && !(n(r.precoSaca) > 0) && !e.precoSaca) e.precoSaca = 'Informe o valor da saca para converter as sacas em reais.';
+      if (has(r.numSafras) && !(n(r.numSafras) >= 1 && n(r.numSafras) <= 30)) e.numSafras = 'Informe de 1 a 30 safras.';
       if (r.fim && r.inicio && r.fim < r.inicio) e.fim = 'Antes do início do contrato.';
       if (has(r.percentual) && n(r.percentual) > 100) e.percentual = 'Informe até 100%.';
       if (has(r.numParcelas) && !(n(r.numParcelas) >= 1)) e.numParcelas = 'Informe pelo menos 1 parcela.';
@@ -610,13 +638,20 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
         if (e.parcelas) break;
         if (!DATE.test(p.vencimento)) e.parcelas = `Informe o vencimento da parcela ${p.n}.`;
         else if (p.situacao === 'Paga' && !DATE.test(p.dataPagamento ?? '')) e.parcelas = `Informe a data de pagamento da parcela ${p.n}.`;
+        else if (p.avulsa && !(n(p.valor) > 0)) e.parcelas = `Informe o valor do pagamento antecipado ${p.n}.`;
       }
-      // a mesma área não pode ser arrendada duas vezes na safra além da área do talhão
-      if (t && r.safra) {
-        const outros = others.filter((x) => x.talhao === r.talhao && x.safra === r.safra);
-        const soma = outros.reduce((a, x) => a + (n(x.area) || n(t.area)), 0) + (n(r.area) || n(t.area));
-        if (outros.length && soma > n(t.area) + 1e-6 && !e.area) e.area = `Os arrendamentos deste talhão na safra somam ${fmt(soma)} ha, mais que os ${fmt(n(t.area))} ha do talhão.`;
-      }
+      // a mesma área não pode ser arrendada duas vezes na mesma safra além da área do talhão
+      const safras = safrasArrendamento(r);
+      for (const s of safras)
+        for (const tl of tls) {
+          if (e.talhoes) break;
+          const alvo = talhaoDaSafra(db, tl.talhao, s);
+          const soma = others
+            .filter((x) => safrasArrendamento(x).includes(s))
+            .flatMap((x) => talhoesArrendamento(x, db).filter((y) => talhaoDaSafra(db, y.talhao, s) === alvo))
+            .reduce((a, y) => a + y.area, tl.area);
+          if (soma > tl.areaTalhao + 1e-6) e.talhoes = `Na safra ${s}, os arrendamentos de ${(db.areas ?? []).find((a) => a.id === tl.talhao)?.nome ?? 'um talhão'} somam ${fmt(soma)} ha, mais que os ${fmt(tl.areaTalhao)} ha do talhão.`;
+        }
       break;
     }
     case 'receitas':

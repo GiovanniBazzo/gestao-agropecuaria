@@ -237,6 +237,22 @@ app.get(
         lista = await store.records(farm.id);
       }
     }
+    // arrendamentos antigos (um talhão, uma safra): passam para a lista de talhões e ganham os totais em reais e sacas
+    {
+      const antigos = lista.filter((x) => x.section === 'arrendamentos' && !x.data.periodo);
+      if (antigos.length) {
+        const db: Db = Object.fromEntries(SECTION_KEYS.map((k) => [k, []]));
+        for (const r of lista) if (SECTIONS[r.section]) db[r.section].push({ ...r.data, id: r.id });
+        await store.transaction(async () => {
+          for (const r of antigos) {
+            const novo = normalizeRecord('arrendamentos', { ...r.data, id: r.id }, db);
+            delete novo.id;
+            await store.updateRecord(farm.id, r.id, Object.fromEntries(Object.entries(novo).filter(([, v]) => v !== '')) as Rec, r.version);
+          }
+        });
+        lista = await store.records(farm.id);
+      }
+    }
     const out: Record<string, Rec[]> = Object.fromEntries(SECTION_KEYS.map((k) => [k, []]));
     for (const r of lista) if (SECTIONS[r.section]) out[r.section].push(toClient(r));
     res.json(out);

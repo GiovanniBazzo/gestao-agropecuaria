@@ -48,6 +48,7 @@ import { ProdutosAplicacaoEditor } from './ProdutosAplicacao.tsx';
 import { MaquinasEditor, PlanoTanquesPainel } from './Operacoes.tsx';
 import { TalhoesAplicacaoEditor } from './TalhoesAplicacao.tsx';
 import { ParcelasEditor, AntecipacoesEditor } from './Parcelas.tsx';
+import { ParcelasArrendamentoEditor, TalhoesArrendamentoEditor } from './Arrendamento.tsx';
 import { SoloTabelas } from './SoloTabelas.tsx';
 import { RecomendacaoSolo, formulacoesDoEstoque } from './RecomendacaoSolo.tsx';
 import { Combo, type OpcaoCombo } from './Combo.tsx';
@@ -420,7 +421,13 @@ export function FieldInput(props: { field: Field; value: string; error?: string;
     case 'documentos':
       return <DocumentosEditor field={f} value={value} error={error} onChange={onChange} />;
     case 'parcelas':
-      return <ParcelasEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} section={ctx.section ?? ''} />;
+      return ctx.section === 'arrendamentos' ? (
+        <ParcelasArrendamentoEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} />
+      ) : (
+        <ParcelasEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} section={ctx.section ?? ''} />
+      );
+    case 'talhoesArrendamento':
+      return <TalhoesArrendamentoEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} />;
     case 'antecipacoes':
       return <AntecipacoesEditor field={f} value={value} error={error} onChange={onChange} />;
     case 'talhoesAplicacao':

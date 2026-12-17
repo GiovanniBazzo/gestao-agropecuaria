@@ -9,6 +9,7 @@ import { Layout } from './components/Layout.tsx';
 import { Login } from './pages/Login.tsx';
 import { Overview } from './pages/Overview.tsx';
 import { ModuleRoute } from './pages/ModulePage.tsx';
+import { Contratos } from './pages/Contratos.tsx';
 import { Propriedade } from './pages/Propriedade.tsx';
 import { Safras } from './pages/Safras.tsx';
 import { Resultados, Comparacao, ResumoCustos } from './pages/Analises.tsx';
@@ -85,6 +86,10 @@ function App() {
               <Route path="m/aplicacoes" element={<Aplicacoes />} />
               <Route path="m/areas" element={<Navigate to="/talhoes" replace />} />
               <Route path="m/rebanho" element={<Navigate to="/rebanho" replace />} />
+              <Route path="contratos" element={<Contratos />} />
+              <Route path="contratos/:guia" element={<Contratos />} />
+              <Route path="m/contratos" element={<Navigate to="/contratos" replace />} />
+              <Route path="m/arrendamentos" element={<Navigate to="/contratos/arrendamentos" replace />} />
               <Route path="m/:section" element={<ModuleRoute />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>

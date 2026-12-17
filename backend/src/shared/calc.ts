@@ -1,6 +1,6 @@
 // Regras de negócio e cálculos, portados do app original.
 import { CULTURAS, CATEGORIAS_FINANCEIRO, CATEGORIAS_INVESTIMENTO, DEPRECIACAO_PADRAO, VALORIZA, type Rec } from './sections.ts';
-import { custoArrendamento, culturaArrendamento, parcelasDe, valorParcela, valorPagoParcela, antecipacoesDe, resumoFinanciamento, totalParcelas, situacaoParcela } from './financas.ts';
+import { custoArrendamento, culturaArrendamento, parcelasDe, valorParcela, valorPagoParcela, antecipacoesDe, resumoFinanciamento, totalParcelas, situacaoParcela, inicioDaSafra, talhoesArrendamento, talhaoDaSafra, formaParcela, pagaAntecipada, resumoArrendamento, emGraos } from './financas.ts';
 
 export type Db = Record<string, Rec[]>;
 
@@ -1075,12 +1075,16 @@ export function automaticCosts(db: Db): Rec[] {
       out.push({ id: `auto-diesel-${sec}-${r.id}`, auto: '1', data: r.data, safra: r.safra, talhao: r.talhao, cultura: r.cultura, fase: sec === 'colheitas' ? 'Colheita' : sec === 'plantios' ? 'Plantio' : 'Vegetativo', categoria: 'Combustível', produto: `Diesel — ${sec === 'plantios' ? 'plantio' : sec === 'colheitas' ? 'colheita' : 'aplicação'}`, unidade: 'L', dose: String(d.litros / d.area), area: String(d.area), preco: String(d.custo / d.litros) });
     }
   // arrendamento: custo da área na safra, na cultura de referência (ou na do plantio)
+  // (cada safra do contrato, em cada talhão, na data de início da safra de uso; o pagamento antecipado não muda a safra do custo)
   for (const r of db.arrendamentos ?? []) {
-    if (!r.safra || !r.talhao) continue;
+    if (!r.safra) continue;
     const c = custoArrendamento(r, db);
-    const cultura = culturaArrendamento(r, db);
-    if (!(c.total > 0) || !(c.area > 0) || !cultura) continue;
-    out.push({ id: 'auto-arr-' + r.id, auto: '1', data: r.inicio || '', safra: r.safra, talhao: r.talhao, cultura, fase: 'Plantio', categoria: 'Arrendamento', produto: `Arrendamento — ${r.proprietario ?? ''}`.trim(), unidade: 'ha', dose: '1', area: String(c.area), preco: String(c.total / c.area) });
+    for (const s of c.porSafra)
+      for (const [i, t] of s.talhoes.entries()) {
+        const cultura = culturaArrendamento(r, db, t.talhao, s.safra);
+        if (!(t.total > 0) || !(t.area > 0) || !cultura) continue;
+        out.push({ id: `auto-arr-${r.id}-${s.safra}-${i}`, auto: '1', data: s.safra === r.safra && r.inicio ? r.inicio : inicioDaSafra(s.safra), safra: s.safra, talhao: t.talhao, cultura, fase: 'Plantio', categoria: 'Arrendamento', produto: `Arrendamento — ${r.proprietario ?? ''}`.trim(), unidade: 'ha', dose: '1', area: String(t.area), preco: String(t.total / t.area) });
+      }
   }
   const key = (r: Rec) =>
     [r.data, r.safra, r.talhao, r.cultura?.toLowerCase(), r.categoria, r.produto?.toLowerCase()].join('|');
@@ -1631,15 +1635,20 @@ export function lancamentosDe(section: string, r: Rec, db: Db): LancamentoOrigem
       return out;
     }
     case 'arrendamentos': {
-      if (r.formaPagamento !== 'Em dinheiro') return [];
+      // só o que é pago em dinheiro sai do caixa, na data efetiva do pagamento; a safra é a de uso da área
       const ps = parcelasDe(r);
-      const cultura = culturaArrendamento(r, db);
-      const talhao = (db.areas ?? []).find((a) => a.id === r.talhao)?.nome ?? '';
+      const geradas = ps.filter((p) => !p.avulsa).length;
+      const talhoes = talhoesArrendamento(r, db).map((t) => (db.areas ?? []).find((a) => a.id === t.talhao)?.nome).filter(Boolean).join(', ');
       return ps
-        .filter((p) => p.vencimento && valorParcela(p) > 0)
-        .map((p) => ({ ...base, origem: `arrendamentos:${id}:${p.n}`, tipo: 'Despesa', categoria: 'Arrendamentos', atividade: 'Agricultura', cultura: culturaPadrao(cultura),
-          valor: round(p.situacao === 'Paga' ? valorPagoParcela(p) : valorParcela(p), 2), data: p.situacao === 'Paga' ? p.dataPagamento || p.vencimento : p.vencimento, vencimento: p.vencimento,
-          descricao: [`Arrendamento${ps.length > 1 ? ` · parcela ${p.n}/${ps.length}` : ''}`, talhao, r.proprietario].filter(Boolean).join(' · '), status: p.situacao === 'Paga' ? 'Realizado' : 'Pendente', travarSituacao: true }));
+        .filter((p) => formaParcela(r, p) === 'Dinheiro' && p.vencimento && valorParcela(p) > 0)
+        .map((p) => {
+          const safra = p.safra || r.safra || '';
+          const cultura = culturaArrendamento(r, db, talhaoDaSafra(db, r.talhao ?? '', safra), safra);
+          const rotulo = p.avulsa ? 'pagamento antecipado' : geradas > 1 ? `parcela ${p.n}/${geradas}` : '';
+          return { ...base, safra, origem: `arrendamentos:${id}:${p.n}`, tipo: 'Despesa' as const, categoria: 'Arrendamentos', atividade: 'Agricultura', cultura: culturaPadrao(cultura),
+            valor: round(p.situacao === 'Paga' ? valorPagoParcela(p) : valorParcela(p), 2), data: p.situacao === 'Paga' ? p.dataPagamento || p.vencimento : p.vencimento, vencimento: p.vencimento,
+            descricao: [`Arrendamento safra ${safra}`, rotulo, pagaAntecipada(p) ? 'pago antecipadamente' : '', talhoes, r.proprietario].filter(Boolean).join(' · '), status: p.situacao === 'Paga' ? ('Realizado' as const) : ('Pendente' as const), travarSituacao: true };
+        });
     }
     case 'patrimonio': {
       if (r.tipo === 'Dívida') return [];
@@ -1802,10 +1811,10 @@ export function alertas(db: Db, nomes: (section: string, id?: string) => string,
     for (const r of db[sec] ?? [])
       for (const p of parcelasDe(r))
         if (p.situacao !== 'Paga' && p.vencimento >= hoje && p.vencimento <= ate15)
-          out.push({ tipo: 'conta', texto: `Parcela ${p.n} ${sec === 'financiamentos' ? 'do financiamento ' + (r.instituicao ?? '') : 'do arrendamento de ' + nomes('areas', r.talhao)} vence em ${fmtDate(p.vencimento)} (${money(valorParcela(p))})`, section: sec, id: r.id });
+          out.push({ tipo: 'conta', texto: `Parcela ${p.n} ${sec === 'financiamentos' ? 'do financiamento ' + (r.instituicao ?? '') : 'do arrendamento de ' + (r.talhoesNomes || nomes('areas', r.talhao))} vence em ${fmtDate(p.vencimento)} (${money(valorParcela(p))})`, section: sec, id: r.id });
   for (const r of db.arrendamentos ?? [])
     if (r.fim && r.fim >= hoje && r.fim <= addDays(hoje, 60))
-      out.push({ tipo: 'agenda', texto: `Contrato de arrendamento de ${nomes('areas', r.talhao)} (${r.proprietario}) termina em ${fmtDate(r.fim)}`, section: 'arrendamentos', id: r.id });
+      out.push({ tipo: 'agenda', texto: `Contrato de arrendamento de ${r.talhoesNomes || nomes('areas', r.talhao)} (${r.proprietario}) termina em ${fmtDate(r.fim)}`, section: 'arrendamentos', id: r.id });
   for (const e of db.estoque ?? []) {
     if (has(e.minimo) && n(e.quantidade) <= n(e.minimo))
       out.push({ tipo: 'estoque', texto: `${e.produto}: ${fmt(n(e.quantidade))} ${e.unidade} (mínimo ${fmt(n(e.minimo))})`, section: 'estoque', id: e.id });
@@ -1920,15 +1929,14 @@ export function indicadores(section: string, r: Rec, db: Db): string[] {
       return out;
     }
     case 'arrendamentos': {
-      const c = custoArrendamento(r, db);
-      const out: string[] = [];
-      if (c.sacas) out.push(`${fmt(c.sacas, 1)} sc`);
-      if (c.aguardandoColheita) out.push('valor sai após a colheita');
-      const ps = parcelasDe(r);
-      const atras = ps.filter((p) => situacaoParcela(p) === 'Atrasada').length;
-      if (atras) out.push(`${atras} parcela(s) atrasada(s)`);
-      if (r.formaPagamento !== 'Em dinheiro') out.push('pago em grãos');
-      return out;
+      const x = resumoArrendamento(r, db);
+      const out: string[] = [r.modalidade ?? ''];
+      if (x.custo.aguardandoColheita) out.push('valor definido após a colheita');
+      if (x.atrasadas) out.push(`${x.atrasadas} parcela(s) atrasada(s)`);
+      if (x.antecipadas) out.push(`${x.antecipadas} paga(s) antecipadamente`);
+      if (x.pagoGraos > 0) out.push(`${money(x.pagoGraos)} entregue em grãos`);
+      if (emGraos(r.formaPagamento)) out.push('pagamento em grãos');
+      return out.filter(Boolean);
     }
     case 'estoque':
       return has(r.minimo) && n(r.quantidade) <= n(r.minimo) ? ['abaixo do mínimo'] : [];

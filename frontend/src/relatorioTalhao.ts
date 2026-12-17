@@ -8,7 +8,8 @@ import {
   planejarPlantio,
   plantioNovo,
   resultadoTalhao,
-  custoArrendamento,
+  resumoArrendamento,
+  arrendamentoNoTalhao,
   sacas,
   scHa,
   geoStats,
@@ -82,7 +83,7 @@ export function relatorioTalhao(db: Record<string, Rec[]>, talhao: Rec, precoSac
   const grupos = harvestGroups(colh);
   const custos = allCosts(db).filter(doTalhao).sort(porData);
   const res = resultadoTalhao(db, ids, (c) => n(precoSaca[culturaPadrao(c)] ?? precoSaca[c]));
-  const arrend = (db.arrendamentos ?? []).filter(doTalhao).sort((a, b) => (a.safra ?? '').localeCompare(b.safra ?? ''));
+  const arrend = (db.arrendamentos ?? []).filter((r) => arrendamentoNoTalhao(r, db, ids)).sort((a, b) => (a.safra ?? '').localeCompare(b.safra ?? ''));
 
   return [
     {
@@ -182,12 +183,12 @@ export function relatorioTalhao(db: Record<string, Rec[]>, talhao: Rec, precoSac
     {
       titulo: 'Arrendamentos',
       colunas: [
-        { titulo: 'Safra' }, { titulo: 'Proprietário' }, { titulo: 'Início', tipo: 'data' }, { titulo: 'Término', tipo: 'data' }, { titulo: 'Modalidade' }, { titulo: 'Área (ha)', tipo: 'numero' },
-        { titulo: 'Sacas', tipo: 'numero' }, { titulo: 'Valor da saca', tipo: 'dinheiro' }, { titulo: 'Custo/ha', tipo: 'dinheiro' }, { titulo: 'Custo total', tipo: 'dinheiro' }, { titulo: 'Pago', tipo: 'dinheiro' }, { titulo: 'Pendente', tipo: 'dinheiro' }, { titulo: 'Situação' },
+        { titulo: 'Safras' }, { titulo: 'Talhões' }, { titulo: 'Proprietário' }, { titulo: 'Modalidade' }, { titulo: 'Área (ha)', tipo: 'numero' },
+        { titulo: 'Custo/ha por safra', tipo: 'dinheiro' }, { titulo: 'Total (R$)', tipo: 'dinheiro' }, { titulo: 'Total (sc)', tipo: 'numero' }, { titulo: 'Pago (R$)', tipo: 'dinheiro' }, { titulo: 'Pendente (R$)', tipo: 'dinheiro' }, { titulo: 'Pendente (sc)', tipo: 'numero' }, { titulo: 'Situação' },
       ],
       linhas: arrend.map((a) => {
-        const c = custoArrendamento(a, db);
-        return [a.safra, a.proprietario, a.inicio, a.fim, a.modalidade, c.area, c.sacas || null, n(a.precoSaca) || null, c.porHa, c.total, n(a.pago), Math.max(0, c.total - n(a.pago)), a.situacao];
+        const x = resumoArrendamento(a, db);
+        return [a.periodo || a.safra, a.talhoesNomes, a.proprietario, a.modalidade, x.custo.area, x.custo.porHa, x.custo.total, x.custo.sacas || null, x.pago, x.pendente, x.pendenteSc || null, x.situacao];
       }),
       vazio: 'Sem arrendamentos.',
     },

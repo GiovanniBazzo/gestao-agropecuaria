@@ -1831,3 +1831,37 @@ table.tabela-adubacao th, table.tabela-adubacao td { text-align: center; vertica
 .memoria-bloco li { margin: 2px 0; font-variant-numeric: tabular-nums; }
 .recomendacao-solo.empilhada > * { min-width: 0; }
 @media (max-width: 640px) { .recomendacao-solo .rec-linha { grid-template-columns: 1fr 1fr; } }
+
+/* arrendamentos: tabela de contratos centralizada e compacta; nomes à esquerda */
+.etiqueta.info { background: #E4EEF8; color: #1F5F99; }
+table.tabela-arrendamentos { font-size: 13.5px; }
+table.tabela-arrendamentos th, table.tabela-arrendamentos td { text-align: center; vertical-align: middle; padding: 8px 8px; }
+table.tabela-arrendamentos td.n { white-space: nowrap; font-variant-numeric: tabular-nums; }
+table.tabela-arrendamentos th:nth-child(3), table.tabela-arrendamentos td:nth-child(3),
+table.tabela-arrendamentos th:nth-child(4), table.tabela-arrendamentos td:nth-child(4) { text-align: left; }
+table.tabela-arrendamentos td:nth-child(3) { min-width: 140px; max-width: 220px; white-space: normal; }
+table.tabela-arrendamentos td.acoes { text-align: center; white-space: nowrap; }
+table.tabela-arrendamentos .col-ind { text-align: left; max-width: 200px; }
+.resumo-arrendamento { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 0 0 10px; border: 1px solid var(--linha); border-radius: var(--r-campo); overflow: hidden; }
+.resumo-arrendamento > div { padding: 8px 12px; text-align: center; border-right: 1px solid var(--linha); }
+.resumo-arrendamento > div:last-child { border-right: 0; }
+.resumo-arrendamento dt { font-size: var(--t-xs); color: var(--tinta-2, #5b6b63); }
+.resumo-arrendamento dd { margin: 2px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.resumo-arrendamento dd.sc { font-weight: 600; color: var(--grao); font-size: var(--t-sm); }
+.resumo-arrendamento dd.sub { font-weight: 400; font-size: var(--t-xs); }
+.resumo-arrendamento dd.positivo { color: var(--ok); }
+.resumo-arrendamento dd.negativo { color: var(--alerta); }
+table.tabela-arrendamento th, table.tabela-arrendamento td { text-align: center; vertical-align: middle; padding: 5px 6px; }
+table.tabela-arrendamento input[type='date'] { width: 9.5em; }
+table.tabela-arrendamento input[type='text'] { width: 8em; text-align: center; }
+@media (max-width: 640px) { .resumo-arrendamento { grid-template-columns: 1fr; } .resumo-arrendamento > div { border-right: 0; border-bottom: 1px solid var(--linha); } }
+table.tabela-arrendamentos th { white-space: normal; line-height: 1.2; font-size: 12.5px; }
+table.tabela-arrendamentos td:nth-child(2) { white-space: normal; min-width: 70px; }
+table.tabela-arrendamentos td:nth-child(4) { max-width: 140px; }
+table.tabela-arrendamentos td.acoes .btn { padding: 2px 4px; }
+table.tabela-arrendamentos th, table.tabela-arrendamentos td { padding: 7px 6px; }
+table.tabela-arrendamentos td.acoes { white-space: normal; width: 1%; }
+table.tabela-arrendamentos td.acoes .btn { display: block; margin: 0 auto; line-height: 1.5; }
+table.tabela-arrendamentos td { font-size: 13px; }
+table.tabela-arrendamentos td:nth-child(3) { min-width: 120px; }
+table.tabela-arrendamentos td.acoes .btn { font-size: 12.5px; }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams } from 'react-router';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { fmt, fmtDate, listaJSON, produtosAplicacao, unidadeExtenso, aplicacaoNoTalhao, talhoesAplicacao, fracaoTalhao, harvestGroups, money, n, sacas, scHa, sum, resultadoTalhao, culturaPadrao, isValidSafra, type Rec } from '@agro/shared';
+import { fmt, fmtDate, listaJSON, produtosAplicacao, unidadeExtenso, aplicacaoNoTalhao, talhoesAplicacao, fracaoTalhao, harvestGroups, money, n, sacas, scHa, sum, resultadoTalhao, culturaPadrao, isValidSafra, arrendamentoNoTalhao, type Rec } from '@agro/shared';
 import { ResultadoFinanceiroTalhao } from '../components/ResultadoTalhao.tsx';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
@@ -299,7 +299,7 @@ export function FichaTalhao() {
   const daSafra = resultados.filter((r) => r.safra === safraAtual);
   const custoSafra = daSafra.reduce((a, r) => a + r.custo, 0);
   const areaSafra = Math.max(0, ...daSafra.map((r) => r.area)) || n(t.area);
-  const arrendado = t.posse === 'Arrendada' || (db.arrendamentos ?? []).some((a) => familia.has(a.talhao));
+  const arrendado = t.posse === 'Arrendada' || (db.arrendamentos ?? []).some((a) => arrendamentoNoTalhao(a, db, familia));
 
   return (
     <>
@@ -420,7 +420,7 @@ export function FichaTalhao() {
         <>
           <h2 className="secao-titulo">Arrendamento</h2>
           {t.posse !== 'Arrendada' && <p className="muted small">Este talhão não está mais marcado como arrendado; os contratos anteriores ficam no histórico.</p>}
-          <ModulePage section="arrendamentos" semTitulo filtro={(r) => familia.has(r.talhao)} defaults={{ talhao: t.id!, safra: t.safra ?? '', formaPagamento: 'Em dinheiro', modalidade: 'Sacas por hectare' }} />
+          <ModulePage section="arrendamentos" semTitulo filtro={(r) => arrendamentoNoTalhao(r, db, familia)} defaults={{ talhoes: JSON.stringify([{ talhao: t.id!, area: t.area ?? '' }]), safra: t.safra ?? '', formaPagamento: 'Em dinheiro', modalidade: 'Sacas por hectare' }} />
         </>
       )}
       <h2 className="secao-titulo">Fertilidade do solo</h2>
