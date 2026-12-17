@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams } from 'react-router';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { fmt, fmtDate, listaJSON, produtosAplicacao, unidadeExtenso, aplicacaoNoTalhao, talhoesAplicacao, fracaoTalhao, harvestGroups, money, n, sacas, scHa, sum, resultadoTalhao, culturaPadrao, isValidSafra, arrendamentoNoTalhao, type Rec } from '@agro/shared';
+import { fmt, fmtDate, listaJSON, produtosAplicacao, unidadeExtenso, aplicacaoNoTalhao, talhoesAplicacao, fracaoTalhao, harvestGroups, money, n, sacas, scHa, sum, resultadoTalhao, culturaPadrao, isValidSafra, arrendamentoNoTalhao, resultadoPastagem, safraDaData, today, type Rec } from '@agro/shared';
 import { ResultadoFinanceiroTalhao } from '../components/ResultadoTalhao.tsx';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
@@ -299,6 +299,10 @@ export function FichaTalhao() {
   const daSafra = resultados.filter((r) => r.safra === safraAtual);
   const custoSafra = daSafra.reduce((a, r) => a + r.custo, 0);
   const areaSafra = Math.max(0, ...daSafra.map((r) => r.area)) || n(t.area);
+  // pastagem: indicadores da produção pecuária (sem sacas, comercialização nem custo por saca)
+  const pastagem = t.uso === 'Pastagem';
+  const safraPasto = [safraFiltro, t.safra].find((x) => x && isValidSafra(x)) ?? safraDaData(today());
+  const rp = pastagem ? resultadoPastagem(db, familia, safraPasto) : null;
   const arrendado = t.posse === 'Arrendada' || (db.arrendamentos ?? []).some((a) => arrendamentoNoTalhao(a, db, familia));
 
   return (
@@ -330,6 +334,20 @@ export function FichaTalhao() {
           </>
         }
       />
+      {rp ? (
+        <Metrics
+          items={[
+            { label: polys.length ? 'Área medida no mapa' : 'Área (sem mapa)', value: fmt(n(t.area)), unit: 'ha' },
+            { label: `Custo total · ${rp.safra}`, value: money(rp.custo) },
+            { label: 'Custo por hectare', value: money(rp.custoHa) },
+            { label: 'Implantação', value: money(rp.implantacao) },
+            { label: 'Manutenção', value: money(rp.manutencao) },
+            { label: 'Animais na área', value: fmt(rp.animais, 0), unit: 'cab', sub: rp.animais ? `${fmt(rp.ua, 1)} UA` : 'área vazia' },
+            { label: 'Lotação atual', value: fmt(rp.lotacaoUaHa, 2), unit: 'UA/ha', sub: `${fmt(rp.lotacaoCabHa, 2)} cab/ha` },
+            { label: 'Dias de uso na safra', value: fmt(rp.diasUso, 0), sub: rp.uaHaMedia ? `média ${fmt(rp.uaHaMedia, 2)} UA/ha` : undefined },
+          ]}
+        />
+      ) : (
       <Metrics
         items={[
           { label: polys.length ? 'Área medida no mapa' : 'Área (sem mapa)', value: fmt(n(t.area)), unit: 'ha' },
@@ -341,6 +359,7 @@ export function FichaTalhao() {
           { label: 'Aplicações', value: String(aplic.length) },
         ]}
       />
+      )}
       <div style={{ marginTop: 16 }} />
       {polys.length ? (
         <Panel title="Mapa">
@@ -352,6 +371,41 @@ export function FichaTalhao() {
         </Panel>
       )}
       <div className="grade" style={{ '--min': '420px' } as CSSProperties}>
+        {rp ? (
+          <Panel title={`Custos da pastagem · ${rp.safra}`}>
+            {rp.porCategoria.length ? (
+              <div className="tabela-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Categoria</th>
+                      <th className="n">Custo</th>
+                      <th className="n">Por ha</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rp.porCategoria.map((c) => (
+                      <tr key={c.categoria}>
+                        <td>{c.categoria}</td>
+                        <td className="n">{money(c.valor)}</td>
+                        <td className="n">{rp.area ? money(c.valor / rp.area) : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <th>Total</th>
+                      <th className="n">{money(rp.custo)}</th>
+                      <th className="n">{money(rp.custoHa)}</th>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            ) : (
+              <p className="muted small">Sem custos na safra. Sementes, fertilizantes, defensivos e operações lançados no talhão entram aqui.</p>
+            )}
+          </Panel>
+        ) : (
         <Panel title="Colheitas">
           {colh.length ? (
             <div className="tabela-wrap">
@@ -382,7 +436,8 @@ export function FichaTalhao() {
             <p className="muted small">Nenhuma colheita.</p>
           )}
         </Panel>
-        <Panel title="Plantios">
+        )}
+        <Panel title={pastagem ? 'Implantação (plantios)' : 'Plantios'}>
           {plantios.length ? (
             <div className="tabela-wrap">
             <table>
@@ -415,7 +470,14 @@ export function FichaTalhao() {
           )}
         </Panel>
       </div>
-      <ResultadoFinanceiroTalhao key={safraAtual} resultados={resultados} safraInicial={safraAtual} />
+      {pastagem ? (
+        <>
+          <h2 className="secao-titulo">Utilização pecuária</h2>
+          <ModulePage section="ocupacoes" semTitulo filtro={(r) => familia.has(r.talhao)} defaults={{ talhao: t.id!, safra: safraPasto, tipoAnimal: 'Bovinos de corte' }} />
+        </>
+      ) : (
+        <ResultadoFinanceiroTalhao key={safraAtual} resultados={resultados} safraInicial={safraAtual} />
+      )}
       {arrendado && (
         <>
           <h2 className="secao-titulo">Arrendamento</h2>

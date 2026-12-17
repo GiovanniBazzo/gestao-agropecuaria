@@ -35,7 +35,10 @@ export function Resultados() {
   const [precos, setPrecos] = useState<Record<string, string>>(salvos);
   const precoDe = (cultura: string) => n(precos[chaveCultura(cultura)]);
   const todas = results(db, precoDe);
-  const res = todas.filter((r) => safraFiltro === '*' || (safraFiltro === '-' ? !r.safra : r.safra === safraFiltro));
+  const daSafra = todas.filter((r) => safraFiltro === '*' || (safraFiltro === '-' ? !r.safra : r.safra === safraFiltro));
+  // pastagens são da atividade pecuária: sem preço da saca, produtividade em sacas nem custo por saca
+  const res = daSafra.filter((r) => !r.pastagem);
+  const pastagens = daSafra.filter((r) => r.pastagem);
   const culturas = [...new Map(res.map((r) => [chaveCultura(r.cultura), r.cultura])).values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
   async function guardar() {
@@ -51,6 +54,7 @@ export function Resultados() {
   }
 
   const soma = (k: 'custo' | 'receita' | 'lucro' | 'area' | 'sacas') => res.reduce((a, r) => a + r[k], 0);
+  const custoPastagens = pastagens.reduce((a, r) => a + r.custo, 0);
   const receita = soma('receita');
   const lucro = soma('lucro');
   const tom = (v: number) => (v < 0 ? 'var(--alerta)' : 'var(--ok)');
@@ -84,18 +88,18 @@ export function Resultados() {
           <p className="muted small" style={{ margin: 0 }}>Os campos aparecem quando houver plantios, aplicações, custos ou colheitas na safra.</p>
         )}
       </Panel>
-      {res.length > 0 && (
+      {daSafra.length > 0 && (
         <Metrics
           items={[
-            { label: 'Custo total', value: money(soma('custo')) },
-            { label: 'Receita bruta', value: receita ? money(receita) : '—' },
-            { label: receita ? (lucro >= 0 ? 'Lucro' : 'Prejuízo') : 'Lucro / prejuízo', value: receita ? money(lucro) : '—', tone: receita ? (lucro >= 0 ? 'positivo' : 'negativo') : undefined },
+            { label: 'Custo total da propriedade', value: money(soma('custo') + custoPastagens), sub: custoPastagens ? `lavouras ${money(soma('custo'))} · pastagens ${money(custoPastagens)}` : undefined },
+            { label: 'Receita bruta das lavouras', value: receita ? money(receita) : '—' },
+            { label: receita ? (lucro >= 0 ? 'Lucro das lavouras' : 'Prejuízo das lavouras') : 'Lucro / prejuízo', value: receita ? money(lucro) : '—', tone: receita ? (lucro >= 0 ? 'positivo' : 'negativo') : undefined },
             { label: 'Margem de lucro', value: receita ? `${fmt((lucro / receita) * 100, 1)}%` : '—' },
             { label: 'Produção', value: fmt(soma('sacas'), 0), unit: 'sc' },
           ]}
         />
       )}
-      <Panel title="Resultado por talhão e cultura">
+      <Panel title="Lavouras: resultado por talhão e cultura">
         {res.length ? (
           <div className="tabela-wrap">
             <table className="tabela-resultados">
@@ -156,6 +160,58 @@ export function Resultados() {
           de fora para o mesmo gasto não ser contado duas vezes.
         </p>
       </Panel>
+      {pastagens.length > 0 && (
+        <Panel title="Pastagens (atividade pecuária)">
+          <div className="tabela-wrap">
+            <table className="tabela-resultados">
+              <thead>
+                <tr>
+                  <th>Safra</th>
+                  <th>Talhão</th>
+                  <th>Forrageira</th>
+                  <th className="n">Área</th>
+                  <th className="n">Implantação</th>
+                  <th className="n">Manutenção</th>
+                  <th className="n">Custo total</th>
+                  <th className="n">Custo/ha</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pastagens.map((r) => (
+                  <tr key={r.safra + r.talhao + r.cultura}>
+                    <td>{r.safra}</td>
+                    <td>
+                      <Link to={`/talhoes/${r.talhao}`}>{nameOf('areas', r.talhao)}</Link>
+                    </td>
+                    <td>{r.cultura}</td>
+                    <td className="n">{fmt(r.area)} ha</td>
+                    <td className="n">{money(r.implantacao)}</td>
+                    <td className="n">{money(r.manutencao)}</td>
+                    <td className="n">
+                      <strong>{money(r.custo)}</strong>
+                    </td>
+                    <td className="n">{money(r.custoHa)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th colSpan={3}>Total das pastagens</th>
+                  <th className="n">{fmt(pastagens.reduce((a, r) => a + r.area, 0))} ha</th>
+                  <th className="n">{money(pastagens.reduce((a, r) => a + r.implantacao, 0))}</th>
+                  <th className="n">{money(pastagens.reduce((a, r) => a + r.manutencao, 0))}</th>
+                  <th className="n">{money(custoPastagens)}</th>
+                  <th className="n">{money(custoPastagens / (pastagens.reduce((a, r) => a + r.area, 0) || 1))}</th>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <p className="muted small" style={{ marginTop: 10 }}>
+            O custo das pastagens entra no custo total da propriedade uma vez só e é da atividade pecuária. Lotação e período de uso estão na ficha de cada talhão e em{' '}
+            <Link to="/m/ocupacoes">Utilização das pastagens</Link>.
+          </p>
+        </Panel>
+      )}
       <PatrimonioPainel />
     </>
   );

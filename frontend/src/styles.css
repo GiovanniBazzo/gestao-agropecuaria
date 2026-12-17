@@ -1888,3 +1888,11 @@ table.tabela-conferencia th, table.tabela-conferencia td { text-align: center; v
 table.tabela-conferencia td:first-child, table.tabela-conferencia th:first-child { text-align: left; }
 table.tabela-conferencia tr.ok td:last-child { box-shadow: inset 3px 0 0 var(--ok); }
 table.tabela-conferencia tr.falta td { background: var(--alerta-claro); }
+
+/* utilização das pastagens */
+table.tabela-ocupacoes { font-size: 13px; }
+table.tabela-ocupacoes th { white-space: normal; line-height: 1.2; font-size: 12.5px; }
+table.tabela-ocupacoes th, table.tabela-ocupacoes td { text-align: center; vertical-align: middle; padding: 7px 6px; }
+table.tabela-ocupacoes th:nth-child(2), table.tabela-ocupacoes td:nth-child(2) { text-align: left; }
+table.tabela-ocupacoes td.acoes { white-space: normal; width: 1%; }
+table.tabela-ocupacoes td.acoes .btn { display: block; margin: 0 auto; }

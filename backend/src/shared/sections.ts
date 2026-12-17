@@ -193,6 +193,8 @@ export const FONTES_RECEITA_PASSIVA = [
   'Rendimentos de investimentos',
   'Outras receitas recorrentes',
 ];
+export const TIPOS_ANIMAL_PASTAGEM = ['Bovinos de corte', 'Bovinos de leite', 'Ovinos', 'Caprinos', 'Equinos', 'Bubalinos', 'Outros'];
+export const CATEGORIAS_ANIMAL_PASTAGEM = ['Vacas', 'Vacas em lactação', 'Vacas secas', 'Novilhas', 'Terneiros(as)', 'Garrotes', 'Bois', 'Touros', 'Ovelhas', 'Cordeiros', 'Carneiros', 'Cabras', 'Éguas', 'Cavalos', 'Potros', 'Outros'];
 export const PERIODICIDADES = ['Mensal', 'Trimestral', 'Semestral', 'Anual'];
 
 export const CATEGORIAS_FINANCIAMENTO = ['Custeio agrícola', 'Custeio pecuário', 'Investimentos', 'Máquinas', 'Implementos', 'Imóveis', 'Outros'];
@@ -781,6 +783,31 @@ const list: Section[] = [
       f('obs', 'Observações', 'textarea'),
     ],
     columns: ['data', 'animal', 'tipo', 'produto', 'proximo', 'custo'],
+  },
+  {
+    key: 'ocupacoes',
+    title: 'Utilização das pastagens',
+    desc: 'Entrada e saída dos animais em cada talhão de pastagem: período de uso, lotação (cabeças e UA por hectare) e histórico de cada área. O lote do rebanho preenche a quantidade e o peso.',
+    group: 'pecuaria',
+    sector: 'pecuaria',
+    labelField: 'lote',
+    fields: [
+      f('talhao', 'Talhão / pastagem', 'area', true),
+      f('safra', 'Safra', 'safra', false, undefined, { hint: 'Vazio: pela data de entrada' }),
+      f('tipoAnimal', 'Tipo de animal', 'select', true, TIPOS_ANIMAL_PASTAGEM),
+      f('categoria', 'Categoria', 'select', false, CATEGORIAS_ANIMAL_PASTAGEM),
+      f('lote', 'Lote', 'text', false, undefined, { sugestoes: 'lotes', hint: 'Preenche a quantidade e o peso médio do lote' }),
+      f('quantidade', 'Cabeças', 'integer', false, undefined, { hint: 'Quantidade de animais. Vazio: animais ativos do lote' }),
+      f('pesoMedio', 'Peso médio (kg)', 'positive', false, undefined, { hint: 'Para a lotação em UA (450 kg); vazio: peso do lote' }),
+      f('entrada', 'Entrada na área', 'date', true),
+      f('saida', 'Saída da área', 'date', false, undefined, { inicioDe: 'entrada', hint: 'Vazio: os animais ainda estão na área' }),
+      f('obs', 'Observações', 'textarea'),
+      f('dias', 'Dias de uso', 'integer', false, undefined, { computed: true }),
+      f('cabHa', 'Lotação (cab/ha)', 'number', false, undefined, { computed: true }),
+      f('uaHa', 'Lotação (UA/ha)', 'number', false, undefined, { computed: true }),
+      f('situacao', 'Situação', 'text', false, undefined, { computed: true }),
+    ],
+    columns: ['talhao', 'tipoAnimal', 'categoria', 'lote', 'quantidade', 'entrada', 'saida', 'dias', 'uaHa', 'situacao'],
   },
   {
     key: 'forragens',

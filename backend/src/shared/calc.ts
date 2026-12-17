@@ -1464,6 +1464,11 @@ export interface ResultRow {
   margem: number | null; // % sobre a receita
   scHaNecessaria: number; // produtividade que cobre o custo
   colhido: boolean;
+  /** Pastagem (atividade pecuária): sem sacas, preço da saca nem custo por saca. */
+  pastagem: boolean;
+  /** Custos de implantação (fase de plantio) e de manutenção (demais). */
+  implantacao: number;
+  manutencao: number;
 }
 /**
  * Custos de produção (custos detalhados + automáticos de plantios e aplicações) cruzados com a colheita,
@@ -1473,10 +1478,10 @@ export interface ResultRow {
 type GrupoRef = Rec | HarvestGroup;
 export function results(db: Db, precoSaca: (cultura: string) => number = () => 0): ResultRow[] {
   const chave = (r: GrupoRef) => [r.safra, r.talhao, norm(r.cultura)].join('|');
-  const grupos = new Map<string, { safra: string; talhao: string; cultura: string; custo: number; area: number; kg: number; colhido: boolean }>();
+  const grupos = new Map<string, { safra: string; talhao: string; cultura: string; custo: number; implantacao: number; area: number; kg: number; colhido: boolean }>();
   const grupo = (r: GrupoRef) => {
     const k = chave(r);
-    if (!grupos.has(k)) grupos.set(k, { safra: r.safra ?? '', talhao: r.talhao ?? '', cultura: (r.cultura ?? '').trim(), custo: 0, area: 0, kg: 0, colhido: false });
+    if (!grupos.has(k)) grupos.set(k, { safra: r.safra ?? '', talhao: r.talhao ?? '', cultura: (r.cultura ?? '').trim(), custo: 0, implantacao: 0, area: 0, kg: 0, colhido: false });
     return grupos.get(k)!;
   };
   // silagem tem resultados próprios (toneladas de matéria verde e seca), fora das sacas
@@ -1486,14 +1491,21 @@ export function results(db: Db, precoSaca: (cultura: string) => number = () => 0
     g.area = Math.max(g.area, h.area);
     g.colhido = true;
   }
-  for (const c of allCosts(db)) if (c.safra && c.talhao && has(c.cultura) && !isSilagem(c.cultura)) grupo(c).custo += custoTotal(c);
+  for (const c of allCosts(db))
+    if (c.safra && c.talhao && has(c.cultura) && !isSilagem(c.cultura)) {
+      const g = grupo(c);
+      g.custo += custoTotal(c);
+      if (c.fase === 'Plantio' && c.categoria !== 'Arrendamento') g.implantacao += custoTotal(c);
+    }
+  const usoPastagem = new Set((db.areas ?? []).filter(talhaoPastagem).map((a) => a.id));
   for (const p of db.plantios ?? []) if (grupos.has(chave(p))) { const g = grupos.get(chave(p))!; if (!g.colhido) g.area = Math.max(g.area, n(p.area)); }
   const areaTalhao = new Map((db.areas ?? []).map((a) => [a.id, n(a.area)]));
   return [...grupos.values()]
     .map((g) => {
       const area = g.area || areaTalhao.get(g.talhao) || 0;
-      const sc = sacas(g.kg);
-      const preco = precoSaca(g.cultura);
+      const pastagem = isPastagem(g.cultura) || usoPastagem.has(g.talhao);
+      const sc = pastagem ? 0 : sacas(g.kg);
+      const preco = pastagem ? 0 : precoSaca(g.cultura);
       const receita = sc * preco;
       const lucro = receita - g.custo;
       const custoHa = area ? g.custo / area : 0;
@@ -1514,11 +1526,18 @@ export function results(db: Db, precoSaca: (cultura: string) => number = () => 0
         margem: receita > 0 ? (lucro / receita) * 100 : null,
         scHaNecessaria: breakEven(custoHa, preco),
         colhido: g.colhido,
+        pastagem,
+        implantacao: g.implantacao,
+        manutencao: g.custo - g.implantacao,
       };
     })
     .sort((a, b) => b.safra.localeCompare(a.safra) || a.cultura.localeCompare(b.cultura, 'pt-BR'));
 }
 /** Ponto de equilíbrio em sc/ha. */
+/** Cultura de pastagem (forrageira de pastejo): não é grão, não tem saca nem custo por saca. */
+export const isPastagem = (cultura?: string) => /pastag|pastejo|pastoreio|azev[ée]m|tifton|braqui|brachi|capim|forrageir|milheto|sudão|trevo|cornich|pensacola|jiggs|aruana/i.test(cultura ?? '');
+/** Talhão de pastagem pelo uso cadastrado. */
+export const talhaoPastagem = (t?: Rec) => t?.uso === 'Pastagem';
 export const breakEven = (custoHa: number, precoSaca: number) => (precoSaca > 0 ? custoHa / precoSaca : 0);
 
 // ---------------- Financeiro integrado ----------------

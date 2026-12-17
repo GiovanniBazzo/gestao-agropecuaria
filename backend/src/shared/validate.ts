@@ -49,6 +49,7 @@ import {
   type MarcoReceita,
 } from './calc.ts';
 import { GESTACAO_DIAS, PERIODO_SECO_DIAS } from './leite.ts';
+import { animaisDoLote, diasOcupacao, uaOcupacao, naArea } from './pastagens.ts';
 import { gerarParcelasFinanciamento, parcelasArrendamento, resumoFinanciamento, resumoArrendamento, talhoesArrendamento, safrasArrendamento, talhaoDaSafra, MODALIDADES_SACAS, valorParcela, type Parcela } from './financas.ts';
 
 /** Limpa a lista de parcelas vinda do formulário. */
@@ -322,6 +323,24 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     r.pendente = String(x.pendente);
     r.pendenteSc = String(x.pendenteSc);
     r.situacao = x.situacao;
+  }
+
+  if (section === 'ocupacoes') {
+    // o lote do rebanho preenche a quantidade e o peso médio; dias de uso e lotação pela área do talhão
+    const lt = animaisDoLote(db, r.lote);
+    if (!has(r.quantidade) && lt.cabecas) r.quantidade = String(lt.cabecas);
+    if (!has(r.pesoMedio) && lt.pesoMedio) r.pesoMedio = String(lt.pesoMedio);
+    if (!r.safra && r.entrada) r.safra = safraDaData(r.entrada);
+    const area = n((db.areas ?? []).find((a) => a.id === r.talhao)?.area);
+    r.dias = String(diasOcupacao(r));
+    if (area > 0 && n(r.quantidade) > 0) {
+      r.cabHa = String(round(n(r.quantidade) / area, 2));
+      r.uaHa = String(round(uaOcupacao(r) / area, 2));
+    } else {
+      delete r.cabHa;
+      delete r.uaHa;
+    }
+    r.situacao = r.entrada && r.entrada > today() ? 'Prevista' : naArea(r) ? 'Na área' : 'Encerrada';
   }
 
   if (section === 'plantios' && plantioNovo(r)) {
@@ -654,6 +673,10 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
         }
       break;
     }
+    case 'ocupacoes':
+      if (!(n(r.quantidade) > 0) && !e.quantidade) e.quantidade = 'Informe a quantidade de animais ou escolha um lote com animais ativos.';
+      if (r.saida && r.entrada && r.saida < r.entrada) e.saida = 'Antes da entrada na área.';
+      break;
     case 'receitas':
       if (r.situacao === 'Encerrada' && !r.fim) e.fim = 'Informe quando a receita foi encerrada.';
       if (r.fim && r.inicio && r.fim < r.inicio) e.fim = 'Antes do primeiro recebimento.';
