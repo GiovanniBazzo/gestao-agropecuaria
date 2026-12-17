@@ -436,33 +436,7 @@ table th.n {
 }
 
 /* ---------------- indicadores ---------------- */
-.metricas {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
-  gap: 0;
-  background: var(--papel);
-  border: 1px solid var(--linha);
-  border-radius: var(--r-painel);
-  overflow: hidden;
-}
-.metrica {
-  background: var(--papel);
-  box-shadow: 1px 0 0 var(--linha), 0 1px 0 var(--linha);
-  padding: 14px 16px 12px;
-}
-.metrica dt {
-  font-size: var(--t-sm);
-  color: var(--tinta-2);
-}
-.metrica dd {
-  margin: 2px 0 0;
-  font-size: clamp(var(--t-md), 1.7vw, var(--t-xl));
-  font-weight: 680;
-  overflow-wrap: anywhere;
-  font-variation-settings: 'wdth' 75;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
+/* indicadores: ver o fim do arquivo */
 .metrica dd small {
   font-size: var(--t-sm);
   font-weight: 500;
@@ -1212,9 +1186,6 @@ tfoot td {
   .painel {
     padding: 14px;
   }
-  .metricas {
-    grid-template-columns: repeat(auto-fit, minmax(min(140px, 100%), 1fr));
-  }
   .filtro {
     max-width: none;
   }
@@ -1275,12 +1246,6 @@ tfoot td {
     justify-content: center;
     min-height: 46px;
   }
-  .metricas {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .metrica {
-    padding: 10px 12px;
-  }
   .campos {
     grid-template-columns: 1fr;
     gap: 12px;
@@ -1302,9 +1267,6 @@ tfoot td {
 @media (min-width: 600px) and (max-width: 860px) {
   .campos {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .metricas {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
@@ -1802,4 +1764,70 @@ tfoot tr.total-selecionado td { background: var(--grao-claro); font-weight: 600;
 .subtitulo { font-size: var(--t-sm); font-weight: 650; color: var(--tinta-2); margin: 14px 0 6px; text-transform: none; }
 .detalhe-custos { margin-top: 12px; }
 .detalhe-custos summary { cursor: pointer; font-weight: 600; font-size: var(--t-sm); color: var(--mata); }
-@media (min-width: 700px) { .metricas.col-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* ---------------- indicadores (Metrics) ---------------- */
+.metricas-caixa { container-type: inline-size; }
+.metricas {
+  --cols: 2;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  background: var(--papel);
+  border: 1px solid var(--linha);
+  border-radius: var(--r-painel);
+  overflow: hidden;
+}
+.metrica {
+  background: var(--papel);
+  box-shadow: 1px 0 0 var(--linha), 0 1px 0 var(--linha);
+  padding: 10px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-width: 0;
+  margin: 0 -1px -1px 0; /* esconde a linha da borda externa */
+}
+.metricas .metrica.ultima { grid-column: span var(--span-2); }
+.metrica dt { font-size: var(--t-sm); color: var(--tinta-2); line-height: 1.25; }
+.metrica dd {
+  margin: 3px 0 0;
+  font-size: clamp(15px, calc((100cqi / var(--cols) - 20px) / 6.6), var(--t-xl));
+  font-weight: 680;
+  white-space: nowrap;
+  font-variation-settings: 'wdth' 75;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+}
+.metricas.n-1 { --cols: 1; }
+@container (min-width: 480px) {
+  .metricas { --cols: var(--meio); }
+  .metricas .metrica.ultima { grid-column: span var(--span-meio); }
+}
+@container (min-width: 270px) { .metricas.n-2 { --cols: 2; } .metricas.n-2 .metrica.ultima { grid-column: auto; } }
+@container (min-width: 405px) { .metricas.n-3 { --cols: 3; } .metricas.n-3 .metrica.ultima { grid-column: auto; } }
+@container (min-width: 540px) { .metricas.n-4 { --cols: 4; } .metricas.n-4 .metrica.ultima { grid-column: auto; } }
+@container (min-width: 675px) { .metricas.n-5 { --cols: 5; } .metricas.n-5 .metrica.ultima { grid-column: auto; } }
+@container (min-width: 810px) { .metricas.n-6 { --cols: 6; } .metricas.n-6 .metrica.ultima { grid-column: auto; } }
+@container (min-width: 945px) { .metricas.n-7 { --cols: 7; } .metricas.n-7 .metrica.ultima { grid-column: auto; } }
+@container (min-width: 1080px) { .metricas.n-8 { --cols: 8; } .metricas.n-8 .metrica.ultima { grid-column: auto; } }
+@container (min-width: 1215px) { .metricas.n-9 { --cols: 9; } .metricas.n-9 .metrica.ultima { grid-column: auto; } }
+/* talhões: nome à esquerda, demais colunas e ações centralizadas */
+table.tabela-areas th, table.tabela-areas td { text-align: center; vertical-align: middle; padding-top: 9px; padding-bottom: 9px; }
+table.tabela-areas th:nth-child(2), table.tabela-areas td:nth-child(2) { text-align: left; }
+table.tabela-areas td.acoes, table.tabela-areas th.acoes { text-align: center; }
+
+/* recomendação de solo: calagem em cima, adubação na largura toda, memória de cálculo recolhida */
+.recomendacao-solo.empilhada { display: grid; gap: 14px; }
+.recomendacao-solo .rec-linha { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 16px; }
+table.tabela-adubacao { width: 100%; font-size: 13px; table-layout: auto; }
+table.tabela-adubacao th, table.tabela-adubacao td { text-align: center; vertical-align: middle; padding: 5px 8px; line-height: 1.25; white-space: nowrap; }
+.memoria-calculo { border: 1px solid var(--linha); border-radius: var(--r-campo); padding: 8px 12px; background: var(--nevoa); }
+.memoria-calculo summary { cursor: pointer; font-weight: 650; color: var(--mata); font-size: var(--t-sm); }
+.memoria-bloco h5 { margin: 12px 0 4px; font-size: var(--t-sm); }
+.memoria-bloco ol { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.45; }
+.memoria-bloco li { margin: 2px 0; font-variant-numeric: tabular-nums; }
+.recomendacao-solo.empilhada > * { min-width: 0; }
+@media (max-width: 640px) { .recomendacao-solo .rec-linha { grid-template-columns: 1fr 1fr; } }

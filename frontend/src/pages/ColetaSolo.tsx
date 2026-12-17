@@ -8,7 +8,7 @@ import { useApp } from '../state.tsx';
 import { PageHeader, Panel } from '../components/ui.tsx';
 import { FieldInput } from '../components/RecordForm.tsx';
 import { SoloTabelasMulti, TABELAS_SOLO, secoesSoloMulti } from '../components/SoloTabelas.tsx';
-import { RecomendacaoSolo } from '../components/RecomendacaoSolo.tsx';
+import { RecomendacaoSolo, secoesRecomendacao } from '../components/RecomendacaoSolo.tsx';
 import { baixar, gerarXlsx, imprimirRelatorio } from '../exportar.ts';
 
 const CAMPOS_COMUNS = ['data', 'safra', 'talhao', 'amostra', 'laboratorio', 'sistema', 'culturaRec', 'expectativa', 'cultivo', 'anterior', 'msAnterior', 'estrategia', 'muitoAlto', 'prnt', 'formulacao', 'situacao', 'responsavel', 'registro', 'parecer'];
@@ -92,6 +92,10 @@ export function ColetaSolo() {
   const exportar = () => [
     { titulo: 'Coleta', colunas: [{ titulo: 'Campo' }, { titulo: 'Valor' }], linhas: [['Propriedade', farm.nome], ['Talhão', nameOf('areas', comum.talhao)], ['Safra', comum.safra], ['Data da coleta', fmtDate(comum.data)], ['Amostra', comum.amostra], ['Laboratório', comum.laboratorio], ['Profundidades', camadas.map((c) => c.profundidade).join(', ')], ['Situação técnica', comum.situacao]] as [string, string][] },
     ...secoesSoloMulti(registros),
+    ...(() => {
+      const ref = solo.amostraReferencia(registros);
+      return ref ? secoesRecomendacao(ref.rec, ref.camada1020, ref.descricao, 'Recomendação') : [];
+    })(),
   ];
 
   return (
@@ -176,7 +180,7 @@ export function ColetaSolo() {
                     const erro = erros[`${i}:${campo}`];
                     return (
                       <td key={i} className={'c' + (nv ? ` campo-nivel nivel-${nv}` : '') + (erro ? ' com-erro' : '')}>
-                        <input type="number" inputMode="decimal" step="any" min={0} aria-label={`${nome} ${c.profundidade}`} value={c.valores[campo] ?? ''} onChange={(e) => setValor(i, campo, e.target.value)} title={erro} />
+                        <input type="text" inputMode="decimal" autoComplete="off" aria-label={`${nome} ${c.profundidade}`} value={c.valores[campo] ?? ''} onChange={(e) => setValor(i, campo, e.target.value.replace(',', '.').replace(/[^\d.]/g, ''))} title={erro} />
                       </td>
                     );
                   })}

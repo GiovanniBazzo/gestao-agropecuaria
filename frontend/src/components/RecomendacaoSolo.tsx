@@ -1,8 +1,8 @@
 // Recomendação de calagem e adubação de uma análise de solo (Manual RS/SC 2016), com a formulação comercial escolhida.
-import type { CSSProperties } from 'react';
 import { solo, estoqueInsumos, fmt, money, n, type Rec } from '@agro/shared';
 import { useApp } from '../state.tsx';
 import { refTexto } from './SoloTabelas.tsx';
+import type { Secao } from '../exportar.ts';
 
 /** Formulações disponíveis: fertilizantes do estoque com composição (ou fórmula no nome). */
 export function formulacoesDoEstoque(db: Record<string, Rec[]>) {
@@ -43,12 +43,15 @@ export function RecomendacaoSolo({ r, camadas }: { r: Rec; camadas?: Rec[] }) {
   })();
   const plano = adub && escolhida ? solo.planejarFormulacao({ n: adub.n, p: adub.p, k: adub.k }, escolhida, 0, 0) : null;
   const prnt = n(r.prnt) || 100;
+  const memoria = solo.memoriaCalculo(base, cal, adub, ref?.descricao);
+  const refCurta = (x: { tabela: string; pagina: number } | null) => (x ? `${/^\d/.test(x.tabela) ? 'Tab. ' : ''}${x.tabela}, p. ${x.pagina}` : '—');
+  const classeCel = (c: solo.Interpretacao['classe']) => (c ? `c nivel nivel-${solo.NIVEL[c]}` : 'c');
   return (
-    <div className="grade recomendacao-solo" style={{ '--min': '320px' } as CSSProperties}>
+    <div className="recomendacao-solo empilhada">
       <section className="recomendacao">
         <h4>Calagem</h4>
         {cal.indicada ? (
-          <dl>
+          <dl className="rec-linha">
             <div>
               <dt>Necessidade (PRNT 100%)</dt>
               <dd>{fmt(cal.doseT100, 2)} t/ha</dd>
@@ -74,81 +77,84 @@ export function RecomendacaoSolo({ r, camadas }: { r: Rec; camadas?: Rec[] }) {
         <p className="small">
           <strong>Critério:</strong> {cal.motivo} {cal.amostragem && `Amostra de referência: ${cal.amostragem}.`}
         </p>
-        {cal.avisos.map((a) => (
-          <p key={a} className="aviso-rascunho" style={{ margin: 0 }}>
-            {a}
+        {cal.avisos.map((x) => (
+          <p key={x} className="aviso-rascunho" style={{ margin: 0 }}>
+            {x}
           </p>
         ))}
-        <p className="ref-manual">Manual: {cal.refs.map(refTexto).join('; ')}{!r.sistema ? ' · sistema não informado: considerado convencional' : ''}</p>
-        {ref && <p className="ref-manual">Camada usada: {ref.descricao}.</p>}
+        <p className="ref-manual">
+          Manual: {cal.refs.map(refTexto).join('; ')}
+          {!r.sistema ? ' · sistema não informado: considerado convencional' : ''}
+          {ref ? ` · camada usada: ${ref.descricao}` : ''}
+        </p>
       </section>
       <section className="recomendacao">
         <h4>Adubação (kg de nutriente por hectare)</h4>
         {adub ? (
           <>
-            <dl>
-              <div>
-                <dt>N</dt>
-                <dd>{adub.n !== null ? `${fmt(adub.n, 0)} kg/ha` : adub.cultura === 'Soja' ? 'não recomendado' : '—'}</dd>
-              </div>
-              <div>
-                <dt>P₂O₅</dt>
-                <dd>
-                  {adub.pAte ? 'até ' : ''}
-                  {fmt(adub.p, 0)} kg/ha
-                </dd>
-              </div>
-              <div>
-                <dt>K₂O</dt>
-                <dd>
-                  {adub.kAte ? 'até ' : ''}
-                  {fmt(adub.k, 0)} kg/ha
-                </dd>
-              </div>
-            </dl>
             <div className="tabela-wrap">
-            <table className="tabela-detalhe">
-              <thead>
-                <tr>
-                  <th>Nutriente</th>
-                  <th className="c">Classe</th>
-                  <th>Tipo de adubação</th>
-                  <th className="c">Correção</th>
-                  <th className="c">Manutenção</th>
-                  <th className="c">Reposição</th>
-                  <th className="c">Total (kg/ha)</th>
-                  <th>Referência</th>
-                </tr>
-              </thead>
-              <tbody>
-                {[adub.detalheP, adub.detalheK].map((d) => (
-                  <tr key={d.nutriente} title={d.explicacao}>
-                    <td>{d.nutriente}</td>
-                    <td className="c">{d.classe ?? '—'}</td>
-                    <td>{d.tipo ?? '—'}</td>
-                    <td className="c">{d.correcao ? fmt(d.correcao, 0) : '—'}</td>
-                    <td className="c">{d.manutencao ? fmt(d.manutencao, 0) : '—'}</td>
-                    <td className="c">{d.reposicao ? fmt(d.reposicao, 0) : '—'}</td>
-                    <td className="c">
-                      <strong>
-                        {d.ate ? 'até ' : ''}
-                        {fmt(d.total, 0)}
-                      </strong>
-                    </td>
-                    <td className="small">
-                      {refTexto(d.ref)}
-                      {d.explicacao && <div className="muted">{d.explicacao}</div>}
-                    </td>
+              <table className="tabela-detalhe tabela-adubacao">
+                <thead>
+                  <tr>
+                    <th>Nutriente</th>
+                    <th>Teor no solo</th>
+                    <th>Classe</th>
+                    <th>Tipo de adubação</th>
+                    <th>Correção</th>
+                    <th>Manutenção</th>
+                    <th>Reposição</th>
+                    <th>Total (kg/ha)</th>
+                    <th>Referência</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>N</td>
+                    <td>{base.mo ? `MO ${fmt(n(base.mo), 1)}%` : '—'}</td>
+                    <td className="c">—</td>
+                    <td>{adub.n !== null ? 'Dose da cultura' : adub.cultura === 'Soja' || adub.cultura === 'Feijão' ? 'Não recomendado' : '—'}</td>
+                    <td>—</td>
+                    <td>—</td>
+                    <td>—</td>
+                    <td>
+                      <strong>{adub.n !== null ? fmt(adub.n, 0) : '—'}</strong>
+                    </td>
+                    <td>{refCurta(solo.CULTURAS_MANUAL[adub.cultura].ref)}</td>
+                  </tr>
+                  {[adub.detalheP, adub.detalheK].map((d) => {
+                    const teor = d.nutriente === 'P₂O₅' ? base.p : base.k;
+                    return (
+                      <tr key={d.nutriente}>
+                        <td>{d.nutriente}</td>
+                        <td>{teor ? `${d.nutriente === 'P₂O₅' ? 'P' : 'K'} ${fmt(n(teor), 1)} mg/dm³` : '—'}</td>
+                        <td className={classeCel(d.classe)}>{d.classe ?? '—'}</td>
+                        <td>{d.tipo ?? '—'}</td>
+                        <td>{d.correcao ? fmt(d.correcao, 0) : '—'}</td>
+                        <td>{d.manutencao ? fmt(d.manutencao, 0) : '—'}</td>
+                        <td>{d.reposicao ? fmt(d.reposicao, 0) : '—'}</td>
+                        <td>
+                          <strong>
+                            {d.ate ? 'até ' : ''}
+                            {fmt(d.total, 0)}
+                          </strong>
+                        </td>
+                        <td>{refCurta(d.ref)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-            <p className="small">
-              {adub.estrategia} · {adub.cultura} · expectativa {fmt(adub.expectativa, 1)} t/ha · {r.cultivo || '1º cultivo'} · cultura anterior: {r.anterior || 'gramínea (padrão)'}{r.msAnterior ? ` com ${r.msAnterior} t/ha de matéria seca` : ''} · P {adub.classeP?.toLowerCase() ?? 'sem interpretação'}, K{' '}
-              {adub.classeK?.toLowerCase() ?? 'sem interpretação'}.
+            <p className="small" style={{ marginTop: 8 }}>
+              {adub.estrategia} · {adub.cultura} · expectativa {fmt(adub.expectativa, 1)} t/ha · {r.cultivo || '1º cultivo'} · cultura anterior: {r.anterior || 'gramínea (padrão)'}
+              {r.msAnterior ? ` com ${r.msAnterior} t/ha de matéria seca` : ''}.
             </p>
             <ul className="lista-simples small">
+              {[adub.detalheP, adub.detalheK].filter((d) => d.explicacao).map((d) => (
+                <li key={d.nutriente}>
+                  <strong>{d.nutriente}:</strong> {d.explicacao}
+                </li>
+              ))}
               {adub.notas.map((t) => (
                 <li key={t}>{t}</li>
               ))}
@@ -195,6 +201,40 @@ export function RecomendacaoSolo({ r, camadas }: { r: Rec; camadas?: Rec[] }) {
           )}
         </section>
       )}
+      <details className="memoria-calculo">
+        <summary>Ver memória de cálculo</summary>
+        {memoria.map((m) => (
+          <div key={m.titulo} className="memoria-bloco">
+            <h5>{m.titulo}</h5>
+            <ol>
+              {m.linhas.map((l, i) => (
+                <li key={i}>{l}</li>
+              ))}
+            </ol>
+          </div>
+        ))}
+        <p className="ref-manual">{solo.FONTE}</p>
+      </details>
     </div>
   );
+}
+
+/** Recomendação e memória de cálculo para o PDF e o Excel. */
+export function secoesRecomendacao(base: Rec, camada1020: Rec | null, camada: string | undefined, titulo: string): Secao[] {
+  const cal = solo.calagem(base, base.sistema === 'Plantio direto consolidado' ? camada1020 : null);
+  const adub = solo.adubacao(base);
+  const memoria = solo.memoriaCalculo(base, cal, adub, camada);
+  const out: Secao[] = [];
+  if (adub)
+    out.push({
+      titulo: `${titulo} — adubação`,
+      colunas: [{ titulo: 'Nutriente' }, { titulo: 'Classe', centro: true }, { titulo: 'Tipo de adubação' }, { titulo: 'Correção', tipo: 'numero', casas: 0 }, { titulo: 'Manutenção', tipo: 'numero', casas: 0 }, { titulo: 'Reposição', tipo: 'numero', casas: 0 }, { titulo: 'Total (kg/ha)', tipo: 'numero', casas: 0 }, { titulo: 'Referência' }],
+      linhas: [
+        ['N', '—', adub.n !== null ? 'Dose da cultura' : 'Não recomendado', null, null, null, adub.n, refTexto(solo.CULTURAS_MANUAL[adub.cultura].ref)],
+        ...[adub.detalheP, adub.detalheK].map((d) => [d.nutriente, d.classe ?? '—', d.tipo ?? '—', d.correcao || null, d.manutencao || null, d.reposicao || null, Math.round(d.total), refTexto(d.ref)]),
+      ],
+      cores: [[], ...[adub.detalheP, adub.detalheK].map((d) => [null, d.classe ? solo.NIVEL[d.classe] : null])],
+    });
+  out.push({ titulo: `${titulo} — memória de cálculo`, colunas: [{ titulo: 'Etapa' }, { titulo: 'Cálculo' }], linhas: memoria.flatMap((m) => m.linhas.map((l, i) => [i === 0 ? m.titulo : '', l])) });
+  return out;
 }

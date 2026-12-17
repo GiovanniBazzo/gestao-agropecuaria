@@ -9,7 +9,7 @@ import { ModulePage } from './ModulePage.tsx';
 import { Empty, Metrics, PageHeader, Panel, Tabs } from '../components/ui.tsx';
 import { LineChart } from '../components/charts.tsx';
 import { SoloTabelas, SoloTabelasMulti, TABELAS_SOLO, secoesSolo, secoesSoloMulti, refTexto, LegendaSolo } from '../components/SoloTabelas.tsx';
-import { RecomendacaoSolo, camada1020 } from '../components/RecomendacaoSolo.tsx';
+import { RecomendacaoSolo, camada1020, secoesRecomendacao } from '../components/RecomendacaoSolo.tsx';
 import { familiasDeTalhoes } from '../relatorioTalhao.ts';
 import { baixar, gerarXlsx, imprimirRelatorio, type Secao } from '../exportar.ts';
 
@@ -104,6 +104,7 @@ function relatorioSoloTalhao(db: Record<string, Rec[]>, nome: string, analises: 
       return [
         ...secoesSoloMulti(g).map((sec) => ({ ...sec, titulo: `${fmtDate(g[0].data)} ${g[0].amostra} — ${sec.titulo.replace(/^Tabela \d — /, '')}` })),
         { titulo: `${fmtDate(g[0].data)} ${g[0].amostra} — recomendação`, colunas: [{ titulo: 'Item' }, { titulo: 'Valor' }], linhas: [['Talhão', nome], ['Camada de referência', ref.descricao], ['Calagem', cal.indicada ? `${fmt(cal.doseT, 2)} t/ha (PRNT ${g[0].prnt || 100}%)` : 'Sem necessidade'], ['Critério', cal.motivo], ...(ad ? [['Adubação', `N ${ad.n ?? '—'} · P₂O₅ ${ad.p} (${ad.detalheP.tipo ?? '—'}) · K₂O ${ad.k} (${ad.detalheK.tipo ?? '—'}) kg/ha — ${ad.cultura}`] as [string, string]] : [])] } satisfies Secao,
+        ...secoesRecomendacao(ref.rec, ref.camada1020, ref.descricao, `${fmtDate(g[0].data)} ${g[0].amostra}`),
       ];
     }),
   ];
@@ -246,6 +247,7 @@ export function FichaAnalise() {
     { titulo: 'Diagnóstico', colunas: [{ titulo: 'Diagnóstico da fertilidade' }], linhas: solo.diagnostico(r).map((d) => [d]) },
     { titulo: 'Calagem', colunas: [{ titulo: 'Item' }, { titulo: 'Valor' }], linhas: [['Sistema', r.sistema || 'Convencional'], ['Decisão', cal.motivo], ['Dose PRNT 100% (t/ha)', cal.doseT100 ? cal.doseT100.toFixed(2) : '0'], [`Dose com PRNT ${r.prnt || 100}% (t/ha)`, cal.doseT.toFixed(2)], ['Dose no talhão (t)', (cal.doseT * area).toFixed(2)], ['Aplicação', cal.modo], ['Amostragem', cal.amostragem], ['Manual', cal.refs.map(refTexto).join('; ')], ...cal.avisos.map((a) => ['Aviso', a] as [string, string])] },
     ...(adub ? [{ titulo: 'Adubação', colunas: [{ titulo: 'Nutriente' }, { titulo: 'kg/ha', tipo: 'numero' as const }, { titulo: 'kg no talhão', tipo: 'numero' as const }, { titulo: 'Observação' }], linhas: [['N', adub.n, adub.n !== null ? adub.n * area : null, adub.nFaixa ? `faixa ${adub.nFaixa}` : ''], ['P₂O₅', adub.p, adub.p * area, `P ${adub.classeP ?? '—'}${adub.pAte ? ' (até)' : ''}`], ['K₂O', adub.k, adub.k * area, `K ${adub.classeK ?? '—'}${adub.kAte ? ' (até)' : ''}`], ...adub.notas.map((t) => ['Nota', null, null, t] as [string, null, null, string])] } satisfies Secao] : []),
+    ...secoesRecomendacao(r, c10, r.profundidade, 'Recomendação').slice(-1),
     ...(planos.length ? [{ titulo: 'Formulações', colunas: [{ titulo: 'Formulação' }, { titulo: 'kg/ha', tipo: 'numero' as const }, { titulo: 'KCl kg/ha', tipo: 'numero' as const }, { titulo: 'Ureia kg/ha', tipo: 'numero' as const }, { titulo: 'Custo/ha', tipo: 'dinheiro' as const }, { titulo: 'Custo no talhão', tipo: 'dinheiro' as const }], linhas: planos.map((p) => [p.formulacao.nome, Math.round(p.doseHa), Math.round(p.complementoK), Math.round(p.complementoN), p.custoHa, p.custoHa * area]) } satisfies Secao] : []),
   ];
   const tituloRel = `Análise de solo ${r.amostra} — ${nameOf('areas', r.talhao)} — ${farm.nome}`;

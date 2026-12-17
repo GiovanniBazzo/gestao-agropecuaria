@@ -36,20 +36,30 @@ export interface Metric {
   /** Linha de apoio abaixo do valor. */
   sub?: ReactNode;
 }
-export function Metrics({ items, colunas }: { items: Metric[]; /** Colunas fixas em telas largas (ex.: 3 para 6 indicadores). */ colunas?: number }) {
+/**
+ * Indicadores sem células vazias: numa linha só quando cabem; senão em duas linhas equilibradas
+ * (ou duas colunas no celular), com o último ocupando o espaço que sobra.
+ */
+export function Metrics({ items, colunas }: { items: Metric[]; /** Colunas na tela média (padrão: metade dos indicadores). */ colunas?: number }) {
+  const n = items.length;
+  const meio = Math.min(n, colunas ?? Math.ceil(n / 2));
+  const span = (c: number) => (n % c ? c - (n % c) + 1 : 1);
+  const estilo = { '--n': n, '--meio': meio, '--span-meio': span(meio), '--span-2': span(Math.min(2, n)) } as CSSProperties;
   return (
-    <dl className={'metricas' + (colunas ? ' col-' + colunas : '')}>
-      {items.map((m) => (
-        <div key={m.label} className={'metrica ' + (m.tone ?? '')}>
-          <dt>{m.label}</dt>
-          <dd>
-            {m.value}
-            {m.unit && <small>{m.unit}</small>}
-          </dd>
-          {m.sub && <dd className="metrica-sub">{m.sub}</dd>}
-        </div>
-      ))}
-    </dl>
+    <div className="metricas-caixa">
+      <dl className={'metricas n-' + Math.min(n, 9)} style={estilo}>
+        {items.map((m, i) => (
+          <div key={m.label} className={'metrica ' + (m.tone ?? '') + (i === n - 1 ? ' ultima' : '')}>
+            <dt>{m.label}</dt>
+            <dd>
+              {m.value}
+              {m.unit && <small>{m.unit}</small>}
+            </dd>
+            {m.sub && <dd className="metrica-sub">{m.sub}</dd>}
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 
