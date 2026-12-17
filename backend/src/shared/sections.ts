@@ -54,6 +54,8 @@ export interface Field {
   inicioDe?: string;
   /** Na linha de total da tabela: média ponderada por este campo (ex.: custo por ha ponderado pela área), em vez da soma. */
   mediaPor?: string;
+  /** Rótulo curto no cabeçalho da tabela. */
+  rotuloColuna?: string;
 }
 
 export type Rec = Record<string, string> & { id?: string };
@@ -1028,7 +1030,7 @@ const list: Section[] = [
       f('categoria', 'Categoria', 'text', true, undefined, { sugestoes: 'categoriasFinanceiro', hint: 'Escolha da lista ou digite uma nova', showIf: (r) => !origemTravada(r.origem) }),
       f('tipo', 'Tipo', 'select', true, ['Receita', 'Despesa'], { showIf: (r) => !origemTravada(r.origem) }),
       f('status', 'Situação', 'select', true, ['Realizado', 'Pendente']),
-      f('data', 'Data de pagamento / recebimento', 'date'),
+      f('data', 'Data de pagamento / recebimento', 'date', false, undefined, { rotuloColuna: 'Pago / recebido em' }),
       f('vencimento', 'Vencimento', 'date'),
       f('atividade', 'Atividade', 'select', true, ['Agricultura', 'Pecuária', 'Leite', 'Geral'], { showIf: (r) => !origemTravada(r.origem) }),
       f('descricao', 'Descrição', 'text', true, undefined, { showIf: (r) => !origemTravada(r.origem) }),

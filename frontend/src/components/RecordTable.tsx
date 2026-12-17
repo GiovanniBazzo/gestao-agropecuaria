@@ -21,7 +21,7 @@ function agregar(f: Field, rows: Rec[]) {
 const num2 = (v?: string | number) => Number(n(v as string)).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const semUnidade = (l: string) => l.replace(/\s*\(.*\)$/, '');
 /** Cabeçalho sem a unidade, a não ser que outra coluna tenha o mesmo nome (ex.: Total em R$ e em sacas). */
-const cabecalho = (f: Field, cols: Field[]) => (cols.filter((c) => semUnidade(c.label) === semUnidade(f.label)).length > 1 ? f.label : semUnidade(f.label));
+const cabecalho = (f: Field, cols: Field[]) => f.rotuloColuna ?? (cols.filter((c) => semUnidade(c.label) === semUnidade(f.label)).length > 1 ? f.label : semUnidade(f.label));
 const rotuloTotal = (f: Field, cols: Field[]) => cabecalho(f, cols) + (f.mediaPor ? ' (média ponderada)' : '');
 
 export function useFormat() {
@@ -240,7 +240,7 @@ export function RecordTable(props: {
           total={moneyCols.length > 0 && filtered.length > 1 ? moneyCols.map((c) => `${rotuloTotal(c, cols)}: ${somaFmt(c, agregar(c, filtered))}`) : []}
         />
       ) : (
-        <div className="tabela-wrap">
+        <div className={'tabela-wrap' + (section === 'financeiro' ? ' tabela-rolavel' : '')}>
           <table className={'tabela-' + section}>
             <thead>
               <tr>
@@ -253,7 +253,7 @@ export function RecordTable(props: {
                   />
                 </th>
                 {cols.map((c) => (
-                  <th key={c.name} className={(isNum(c) ? 'n' : '') + ((section === 'aplicacoes' && c.name === 'produto') || c.type === 'cultivares' ? ' col-lista' : '')}>
+                  <th key={c.name} className={`col-${c.name}${c.type === 'date' ? ' col-data' : ''} ` + (isNum(c) ? 'n' : '') + ((section === 'aplicacoes' && c.name === 'produto') || c.type === 'cultivares' ? ' col-lista' : '')}>
                     {unidadeNoCabecalho ? c.label : cabecalho(c, cols)}
                   </th>
                 ))}
@@ -275,7 +275,7 @@ export function RecordTable(props: {
                     <input type="checkbox" aria-label="Selecionar registro" checked={marcados.has(r.id!)} onChange={(e) => marcar(r.id!, e.target.checked)} />
                   </td>
                   {cols.map((c, i) => (
-                    <td key={c.name} className={(isNum(c) ? 'n' : '') + ((section === 'aplicacoes' && c.name === 'produto') || c.type === 'cultivares' ? ' col-lista' : '')}>
+                    <td key={c.name} className={`col-${c.name}${c.type === 'date' ? ' col-data' : ''} ` + (isNum(c) ? 'n' : '') + ((section === 'aplicacoes' && c.name === 'produto') || c.type === 'cultivares' ? ' col-lista' : '')}>
                       {i === 0 && props.onOpen ? (
                         <button className="btn texto" style={{ padding: 0 }} onClick={() => props.onOpen!(r)}>
                           {format(c, r) || '—'}

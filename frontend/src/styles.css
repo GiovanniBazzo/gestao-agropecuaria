@@ -1964,3 +1964,26 @@ table.tabela-solo td[title] { cursor: help; }
 .nutr-grupo { margin-top: 8px; }
 .nutr-titulo { display: block; font-size: var(--t-xs); color: var(--tinta-2); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 2px; }
 .dica.alerta-txt { color: var(--alerta); }
+
+/* ---------- Financeiro: colunas proporcionais, cabeçalho fixo e linhas compactas ---------- */
+.tabela-wrap.tabela-rolavel { max-height: 72vh; overflow: auto; }
+table.tabela-financeiro { table-layout: fixed; min-width: 860px; }
+table.tabela-financeiro th, table.tabela-financeiro td { padding: 6px 8px; vertical-align: middle; text-align: center; }
+table.tabela-financeiro th { z-index: 1; white-space: normal; line-height: 1.2; }
+table.tabela-financeiro .sel { width: 34px; }
+table.tabela-financeiro .col-data { width: 92px; font-variant-numeric: tabular-nums; }
+table.tabela-financeiro td.col-data { white-space: nowrap; }
+table.tabela-financeiro .col-tipo { width: 70px; }
+table.tabela-financeiro .col-categoria { width: 16%; text-align: left; }
+table.tabela-financeiro .col-descricao { width: auto; text-align: left; }
+table.tabela-financeiro td.col-categoria, table.tabela-financeiro td.col-descricao { overflow-wrap: anywhere; }
+table.tabela-financeiro .col-valor { width: 112px; text-align: center; font-variant-numeric: tabular-nums; }
+table.tabela-financeiro .col-status { width: 96px; }
+table.tabela-financeiro th.acoes, table.tabela-financeiro td.acoes { width: 122px; text-align: center; }
+table.tabela-financeiro th.col-ind, table.tabela-financeiro td.col-ind { width: 160px; text-align: left; }
+table.tabela-financeiro tfoot td { text-align: center; }
+@media print {
+  .tabela-wrap.tabela-rolavel { max-height: none; overflow: visible; }
+  table.tabela-financeiro { min-width: 0; }
+  table.tabela-financeiro .sel, table.tabela-financeiro .acoes { display: none; }
+}
