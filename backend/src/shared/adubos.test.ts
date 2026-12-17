@@ -1,22 +1,22 @@
 import { describe, it, expect } from 'vitest';
 import { planejarAdubacao, composicaoDoProduto, type FonteNutriente } from './adubos.ts';
 
-const fonte = (nome: string, materiaPrima?: string, saldo = 0, precoKg = 0): FonteNutriente => {
-  const c = composicaoDoProduto(nome, null, materiaPrima)!;
+const fonte = (nome: string, comp: Record<string, string> | null = null, saldo = 0, precoKg = 0): FonteNutriente => {
+  const c = composicaoDoProduto(nome, comp ? { n: '', p: '', k: '', s: '', micros: [], ...comp } : null)!;
   return { nome, ...c, precoKg, saldo, doEstoque: true };
 };
 
 describe('adubos', () => {
-  it('reconhece o fertilizante pela composição ou matéria-prima, não pelo nome comercial', () => {
-    expect(composicaoDoProduto('CLORETO', null)?.teores).toEqual({ k: 60 });
-    expect(composicaoDoProduto('Fertilizante X', null, 'Cloreto de potássio')?.teores).toEqual({ k: 60 });
+  it('identifica o fertilizante pelos percentuais cadastrados, não pelo nome comercial', () => {
+    expect(composicaoDoProduto('CLORETO', null)).toBeNull();
+    expect(composicaoDoProduto('CLORETO', { n: '', p: '', k: '60', s: '', micros: [] })?.teores).toEqual({ k: 60 });
     expect(composicaoDoProduto('Adubo 06-36-10', null)?.teores).toEqual({ n: 6, p: 36, k: 10 });
     expect(composicaoDoProduto('Marca Y', { n: '', p: '', k: '', s: '', micros: [{ nome: 'Ca', pct: '16' }] })?.teores).toEqual({ Ca: 16 });
     expect(composicaoDoProduto('Produto sem nada', null)).toBeNull();
   });
   it('pontos fornecidos: 06-36-10 + cloreto atendem P₂O₅ 76 e K₂O 108', () => {
     const principal = fonte('06-36-10', undefined, 5000, 4);
-    const cloreto = fonte('CLORETO', undefined, 1000, 3.5);
+    const cloreto = fonte('CLORETO', { k: '60' }, 1000, 3.5);
     const p = planejarAdubacao({ n: 0, p: 76, k: 108 }, principal, [principal, cloreto], 10);
     expect(p.itens.map((i) => [i.fonte.nome, i.kgHa])).toEqual([['06-36-10', 211], ['CLORETO', 145]]);
     expect(p.itens[0].pontos).toEqual({ n: 12.66, p: 75.96, k: 21.1 });
@@ -33,7 +33,7 @@ describe('adubos', () => {
     expect(p.custoHa).toBeCloseTo(211 * 4 + 145 * 3.5);
   });
   it('nutriente sem dose recomendada nunca aparece como déficit', () => {
-    const ssp = fonte('Superfosfato simples');
+    const ssp = fonte('Superfosfato simples', { p: '18', s: '10', micros: [{ nome: 'Ca', pct: '16' }] } as unknown as Record<string, string>);
     const p = planejarAdubacao({ n: null, p: 36, k: 0 }, ssp, [ssp], 1);
     const b = Object.fromEntries(p.balanco.map((x) => [x.nutriente.chave, x.situacao]));
     expect(b.Ca).toBe('nao-necessario');

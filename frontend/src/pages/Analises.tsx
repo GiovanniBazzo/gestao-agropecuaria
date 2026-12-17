@@ -385,7 +385,7 @@ export function ResumoCustos() {
         <Metrics
           items={[
             { label: 'Custo total', value: money(total) },
-            { label: 'Custo por hectare', value: area ? money(total / area) : '—' },
+            { label: 'Custo (R$/ha)', value: area ? money(total / area) : '—' },
             { label: 'Custo por saca', value: area && prod ? money(total / area / prod) : '—' },
             { label: 'Lançamentos', value: String(rows.length) },
           ]}

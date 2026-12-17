@@ -339,7 +339,7 @@ export function FichaTalhao() {
           items={[
             { label: polys.length ? 'Área medida no mapa' : 'Área (sem mapa)', value: fmt(n(t.area)), unit: 'ha' },
             { label: `Custo total · ${rp.safra}`, value: money(rp.custo) },
-            { label: 'Custo por hectare', value: money(rp.custoHa) },
+            { label: 'Custo (R$/ha)', value: money(rp.custoHa) },
             { label: 'Implantação', value: money(rp.implantacao) },
             { label: 'Manutenção', value: money(rp.manutencao) },
             { label: 'Animais na área', value: fmt(rp.animais, 0), unit: 'cab', sub: rp.animais ? `${fmt(rp.ua, 1)} UA` : 'área vazia' },
@@ -352,7 +352,7 @@ export function FichaTalhao() {
         items={[
           { label: polys.length ? 'Área medida no mapa' : 'Área (sem mapa)', value: fmt(n(t.area)), unit: 'ha' },
           { label: 'Perímetro', value: polys.length ? fmt(geo.perimetro / 1000, 2) : '—', unit: polys.length ? 'km' : '' },
-          { label: safraAtual ? `Custo por hectare · ${safraAtual}` : 'Custo por hectare', value: safraAtual ? money(areaSafra ? custoSafra / areaSafra : 0) : '—', sub: daSafra.map((r) => r.cultura).join(' + ') || undefined },
+          { label: safraAtual ? `Custo por hectare · ${safraAtual}` : 'Custo (R$/ha)', value: safraAtual ? money(areaSafra ? custoSafra / areaSafra : 0) : '—', sub: daSafra.map((r) => r.cultura).join(' + ') || undefined },
           { label: 'Custo total na safra', value: safraAtual ? money(custoSafra) : '—', sub: daSafra.some((r) => r.custoArrendamento) ? `${money(daSafra.reduce((a, r) => a + r.custoArrendamento, 0))} de arrendamento` : undefined },
           ...daSafra.filter((r) => r.colhido).slice(0, 1).map((r) => ({ label: `Resultado ${r.situacao.toLowerCase()}`, value: money(r.lucro), tone: (r.lucro >= 0 ? 'positivo' : 'negativo') as 'positivo' | 'negativo', sub: `${money(r.lucroHa)} por ha` })),
           { label: 'Plantios', value: String(plantios.length) },
@@ -496,7 +496,7 @@ export function FichaTalhao() {
                   <th>Data</th>
                   <th>Entrada</th>
                   <th>Produto</th>
-                  <th className="n">Dose por hectare</th>
+                  <th className="n">Dose/ha</th>
                   <th className="n">Área</th>
                   <th className="n">Custo</th>
                 </tr>

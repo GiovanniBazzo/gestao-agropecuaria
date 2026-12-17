@@ -99,7 +99,7 @@ export function MaquinasEditor(props: { field: Field; value: string; error?: str
         {d.litros > 0 && (
           <strong className="num">
             {qtdExtenso(d.litros, 'L', 1)} · {d.area ? `${fmt(d.litrosHa, 2)} L/ha · ` : ''}combustível {money(d.custo)}
-            {d.area ? ` · ${money(d.custoHa)} por hectare` : ''}
+            {d.area ? ` · ${money(d.custoHa)}/ha` : ''}
           </strong>
         )}
       </div>
@@ -128,7 +128,7 @@ export function PlanoTanquesPainel({ r }: { r: Rec }) {
           <thead>
             <tr>
               <th>Produto</th>
-              <th className="c">Dose por hectare</th>
+              <th className="c">Dose/ha</th>
               <th className="c">Por tanque cheio</th>
               {pl.ultimoHa > 0 && <th className="c">Último tanque</th>}
               <th className="c">Total</th>

@@ -108,7 +108,7 @@ export function ColetaSolo() {
           <>
             {!nova && (
               <>
-                <button className="btn" onClick={() => imprimirRelatorio(`Coleta de solo ${comum.amostra} — ${nameOf('areas', comum.talhao)} — ${farm.nome}`, `Manual RS/SC 2016 · módulo Beta · ${fmtDate(comum.data)}`, exportar()) || toast('Libere as janelas pop-up para gerar o PDF.', 'erro')}>
+                <button className="btn" onClick={() => imprimirRelatorio(`Coleta de solo ${comum.amostra} — ${nameOf('areas', comum.talhao)} — ${farm.nome}`, `Manual RS/SC 2016 · CQFS-RS/SC · ${fmtDate(comum.data)}`, exportar()) || toast('Libere as janelas pop-up para gerar o PDF.', 'erro')}>
                   Exportar PDF
                 </button>
                 <button className="btn" onClick={() => baixar(gerarXlsx(exportar()), `coleta-solo-${comum.amostra || 'amostra'}.xlsx`)}>

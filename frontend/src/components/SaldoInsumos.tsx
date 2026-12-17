@@ -23,7 +23,7 @@ import { api } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { Panel, Tabs } from './ui.tsx';
 
-const precoTexto = (e: SaldoInsumo) => (e.unidade === 'sementes' ? `${money(e.preco * 1000)} por mil sementes` : `${money(e.preco)} por ${unidadeExtenso(e.unidade, 1)}`);
+const precoTexto = (e: SaldoInsumo) => (e.unidade === 'sementes' ? `${money(e.preco * 1000)}/mil sementes` : `${money(e.preco)}/${e.unidade}`);
 const TODAS = 'Todas';
 /** "4.200.000 sementes" com "(70 sc)" embaixo. */
 function Qtd({ e, q }: { e: SaldoInsumo; q: number }) {
@@ -45,7 +45,11 @@ export function SaldoInsumos(props: { categoria?: string; titulo?: string }) {
   const classes = comClasse ? [...new Set(daCategoria.flatMap((e) => e.classificacoes))].sort((a, b) => a.localeCompare(b, 'pt-BR')) : [];
   const lista = daCategoria.filter((e) => !classe || e.classificacoes.includes(classe));
   const minimos = (farm.propriedade?.estoqueMinimo ?? {}) as Record<string, number>;
-  const alertas = alertasEstoque(lista, minimos);
+  // sementes, fertilizantes e inoculantes não têm estoque mínimo: a conferência é feita no plantio e na aplicação
+  const SEM_MINIMO = ['Sementes', 'Fertilizantes', 'Inoculantes'];
+  const comMinimo = !!categoria && !SEM_MINIMO.includes(categoria);
+  const minimosAtivos = Object.fromEntries(Object.entries(minimos).filter(([k]) => todos.some((e) => e.chave === k && !SEM_MINIMO.includes(e.categoria))));
+  const alertas = alertasEstoque(lista, minimosAtivos);
   const safra = safraFiltro !== '*' && safraFiltro !== '-' ? safraFiltro : '';
   if (!todos.length) return null;
 
@@ -97,7 +101,7 @@ export function SaldoInsumos(props: { categoria?: string; titulo?: string }) {
         </ul>
       )}
       <div className="tabela-wrap">
-        <table className="tabela-saldo">
+        <table className="tabela-saldo tabela-saldo-insumos">
           <thead>
             <tr>
               <th>{semente ? 'Cultivar' : 'Produto'}</th>
@@ -116,7 +120,7 @@ export function SaldoInsumos(props: { categoria?: string; titulo?: string }) {
               )}
               <th className="n">Disponível</th>
               <th className="n">Custo médio</th>
-              <th className="n">Mínimo</th>
+              {comMinimo && <th className="n">Mínimo</th>}
               <th className="acoes" />
             </tr>
           </thead>
@@ -150,6 +154,7 @@ export function SaldoInsumos(props: { categoria?: string; titulo?: string }) {
                       <strong><Qtd e={e} q={e.saldo} /></strong>
                     </td>
                     <td className="n">{precoTexto(e)}</td>
+                    {comMinimo && (
                     <td className="n">
                       <input
                         className="minimo"
@@ -162,6 +167,7 @@ export function SaldoInsumos(props: { categoria?: string; titulo?: string }) {
                         onBlur={(ev) => salvarMinimo(e.chave, ev.target.value)}
                       />
                     </td>
+                    )}
                     <td className="acoes">
                       <button type="button" className="btn texto" aria-expanded={aberto === e.chave} onClick={() => setAberto(aberto === e.chave ? '' : e.chave)}>
                         {aberto === e.chave ? 'Fechar' : 'Detalhes'}
@@ -268,5 +274,5 @@ function composicaoReconhecida(produto: string) {
   const c = composicaoDoProduto(produto, null);
   if (!c) return 'sem composição';
   const t = Object.entries(c.teores).map(([k, v]) => `${NUTRIENTES.find((x) => x.chave === k)?.simbolo ?? k} ${v}%`).join(' · ');
-  return `${c.materiaPrima ? c.materiaPrima + ' · ' : ''}${t} (pelo nome)`;
+  return `${t} (pela fórmula do nome)`;
 }

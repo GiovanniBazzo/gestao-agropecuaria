@@ -587,7 +587,7 @@ function PrecoPicker(props: { onPick: (p: Rec) => void }) {
         <option value="">Escolha um produto</option>
         {linhas.map((l, i) => (
           <option key={i} value={i}>
-            {l.produto} · {money(n(l.preco))} por {unidadeExtenso(l.unidade, 1)} · {l.tipo} {l.data}
+            {l.produto} · {money(n(l.preco))}/{l.unidade} · {l.tipo} {l.data}
           </option>
         ))}
       </select>
@@ -631,7 +631,7 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
           if (c) {
             if (defensivo) Object.assign(y, { principioAtivo: c.principioAtivo ?? '', classificacao: c.classificacao ?? '' });
             if (inoculante) y.microrganismos = c.microrganismos ?? '';
-            if (adubo) Object.assign(y, { n: c.n ?? '', p: c.p ?? '', k: c.k ?? '', s: c.s ?? '', micros: c.micros ?? [], materiaPrima: c.materiaPrima ?? '' });
+            if (adubo) Object.assign(y, { n: c.n ?? '', p: c.p ?? '', k: c.k ?? '', s: c.s ?? '', micros: c.micros ?? [] });
             if (comEmbalagem && !y.unidade) Object.assign(y, { unidade: c.unidade, tamEmb: c.tamEmb ?? '' });
           }
         }
@@ -747,7 +747,7 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
             {b && qtdBase > 0 && (
               <p className="item-resumo">
                 Total adquirido: {qtdExtenso(qtdBase, b.unidade, 2)}
-                {liquido(x) > 0 && <> · <strong>{money(liquido(x) / qtdBase)} por {unidadeExtenso(b.unidade, 1)}</strong>{comDesconto && n(x.desconto) > 0 ? ' (com desconto)' : ''}</>}
+                {liquido(x) > 0 && <> · <strong>{money(liquido(x) / qtdBase)}/{b.unidade}</strong>{comDesconto && n(x.desconto) > 0 ? ' (com desconto)' : ''}</>}
                 {adubo && textoComposicao(x) && <> · {textoComposicao(x)}</>}
               </p>
             )}

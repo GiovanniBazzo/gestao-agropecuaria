@@ -1,6 +1,6 @@
 // Recomendação de calagem e adubação de uma análise de solo (Manual RS/SC 2016), organizada em seções numeradas:
 // dados, interpretação, calagem, necessidade de nutrientes, recomendação agronômica, formulação comercial
-// (pontos fornecidos e atendimento), custos e conferência de estoque. Fórmulas em "Ver detalhes técnicos".
+// (pontos fornecidos e atendimento) e custos. É planejamento anterior à compra: não confere o estoque. Fórmulas em "Ver detalhes técnicos".
 import { useState, type ReactNode } from 'react';
 import {
   solo,
@@ -22,7 +22,7 @@ import type { Secao } from '../exportar.ts';
 
 type Db = Record<string, Rec[]>;
 
-/** Formulações disponíveis: fertilizantes do estoque cuja composição é conhecida (cadastro, fórmula ou matéria-prima). */
+/** Formulações de referência: fertilizantes cadastrados nas compras com composição conhecida (garantia ou fórmula no nome). */
 export function formulacoesDoEstoque(db: Db) {
   return fertilizantesDoEstoque(db).fontes.map((f) => ({ nome: f.nome, n: f.teores.n ?? 0, p: f.teores.p ?? 0, k: f.teores.k ?? 0, precoKg: f.precoKg, saldo: f.saldo }));
 }
@@ -446,7 +446,7 @@ export function RecomendacaoSolo({ r, camadas }: { r: Rec; camadas?: Rec[] }) {
           {plano && principal ? (
             <>
               <p className="small">
-                {sugerida ? 'Sugestão automática (fertilizante com P do estoque de menor custo por hectare): ' : 'Formulação escolhida: '}
+                {sugerida ? 'Sugestão automática (fertilizante cadastrado com P de menor custo por hectare): ' : 'Formulação escolhida: '}
                 <strong>{principal.nome}</strong> · {origemTexto(principal)}
                 {sugerida && <span className="muted"> — escolha outra no campo “Formulação comercial”.</span>}
               </p>
@@ -461,7 +461,7 @@ export function RecomendacaoSolo({ r, camadas }: { r: Rec; camadas?: Rec[] }) {
           )}
           {semComp.length > 0 && (
             <p className="aviso-rascunho small">
-              Sem composição cadastrada (fora do cálculo): {semComp.map((e) => e.produto).join(', ')}. Informe a garantia ou a matéria-prima na compra.
+              Sem composição cadastrada (fora do cálculo): {semComp.map((e) => e.produto).join(', ')}. Informe os percentuais da garantia na compra.
             </p>
           )}
         </Secao>
@@ -469,11 +469,6 @@ export function RecomendacaoSolo({ r, camadas }: { r: Rec; camadas?: Rec[] }) {
       {plano && (
         <Secao num={++k} titulo="Custos">
           <TabelaCustos plano={plano} area={area} />
-        </Secao>
-      )}
-      {plano && (
-        <Secao num={++k} titulo="Conferência de estoque">
-          <TabelaEstoque plano={plano} area={area} />
         </Secao>
       )}
       {tecnico && (
@@ -512,7 +507,7 @@ export function RecomendacaoSolo({ r, camadas }: { r: Rec; camadas?: Rec[] }) {
 }
 
 const origemTexto = (f: FonteNutriente) =>
-  ({ cadastro: 'composição da compra', formula: 'composição pela fórmula N-P-K do nome', 'materia-prima': `garantia típica de ${f.materiaPrima}`, padrao: 'garantia padrão' })[f.origem] +
+  ({ cadastro: 'composição da compra', formula: 'composição pela fórmula N-P-K do nome', padrao: 'garantia padrão' })[f.origem] +
   ` (${Object.entries(f.teores).map(([k, v]) => `${simbolo(k)} ${fmt(v, 2)}%`).join(' · ')})`;
 
 function TabelaCustos({ plano, area }: { plano: PlanoAdubacao; area: number }) {
@@ -557,42 +552,8 @@ function TabelaCustos({ plano, area }: { plano: PlanoAdubacao; area: number }) {
           </tfoot>
         </table>
       </div>
-      {semPreco.length > 0 && <p className="small muted">Sem preço no estoque: {semPreco.map((i) => i.fonte.nome).join(', ')} (custo não somado). Registre a compra ou uma cotação em Compra X Preço.</p>}
+      {semPreco.length > 0 && <p className="small muted">Sem preço cadastrado: {semPreco.map((i) => i.fonte.nome).join(', ')} (custo não somado). Registre a compra ou uma cotação em Compra X Preço.</p>}
     </>
-  );
-}
-
-function TabelaEstoque({ plano, area }: { plano: PlanoAdubacao; area: number }) {
-  if (!area) return <p className="muted small">Escolha o talhão para conferir o estoque.</p>;
-  return (
-    <div className="tabela-wrap">
-      <table className="tabela-detalhe tabela-conferencia">
-        <thead>
-          <tr>
-            <th>Produto</th>
-            <th className="c">Necessário (kg)</th>
-            <th className="c">Disponível (kg)</th>
-            <th className="c">Saldo após (kg)</th>
-            <th className="c">Falta (kg)</th>
-            <th className="c">Situação</th>
-          </tr>
-        </thead>
-        <tbody>
-          {plano.itens.map((i) => (
-            <tr key={i.fonte.nome + i.papel}>
-              <td>{i.fonte.nome}</td>
-              <td className="c num">{fmt(i.kgTotal, 0)}</td>
-              <td className="c num">{i.fonte.doEstoque ? fmt(i.disponivel, 0) : '—'}</td>
-              <td className={'c num' + (i.disponivel - i.kgTotal < 0 ? ' negativo' : '')}>{fmt(i.disponivel - i.kgTotal, 0)}</td>
-              <td className="c num">{i.deficit > 0 ? fmt(i.deficit, 0) : '—'}</td>
-              <td className="c">
-                <span className={'etiqueta ' + (i.deficit > 0 ? 'alerta' : 'ok')}>{i.deficit > 0 ? (i.disponivel > 0 ? 'Insuficiente' : 'Sem estoque') : 'Suficiente'}</span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 
@@ -679,13 +640,6 @@ export function secoesRecomendacao(base: Rec, c1020: Rec | null, camada: string 
       colunas: [{ titulo: 'Produto' }, { titulo: 'Papel' }, { titulo: 'kg/ha', tipo: 'numero', casas: 0 }, { titulo: 'kg no talhão', tipo: 'numero', casas: 0 }, { titulo: 'R$/kg', tipo: 'dinheiro' }, { titulo: 'R$/ha', tipo: 'dinheiro' }, { titulo: 'R$ no talhão', tipo: 'dinheiro' }],
       linhas: [...plano.itens.map((i) => [i.fonte.nome, i.papel, i.kgHa, area ? i.kgTotal : null, i.fonte.precoKg || null, i.fonte.precoKg ? i.custoHa : null, i.fonte.precoKg && area ? i.custoTotal : null]), ['Total', '', plano.totalKgHa, area ? plano.totalKgHa * area : null, null, plano.custoHa, area ? plano.custoTotal : null]],
     });
-    if (area)
-      out.push({
-        titulo: t('Conferência de estoque'),
-        colunas: [{ titulo: 'Produto' }, { titulo: 'Necessário (kg)', tipo: 'numero', casas: 0 }, { titulo: 'Disponível (kg)', tipo: 'numero', casas: 0 }, { titulo: 'Saldo após (kg)', tipo: 'numero', casas: 0 }, { titulo: 'Falta (kg)', tipo: 'numero', casas: 0 }, { titulo: 'Situação', centro: true }],
-        linhas: plano.itens.map((i) => [i.fonte.nome, i.kgTotal, i.disponivel, i.disponivel - i.kgTotal, i.deficit || null, i.deficit > 0 ? (i.disponivel > 0 ? 'Insuficiente' : 'Sem estoque') : 'Suficiente']),
-        cores: plano.itens.map((i) => [null, null, null, null, null, i.deficit > 0 ? 1 : 5]),
-      });
   }
   out.push({
     titulo: t('Detalhes técnicos — fórmulas e memória de cálculo'),

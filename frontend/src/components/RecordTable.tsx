@@ -485,7 +485,7 @@ function DetalheCompra({ r }: { r: Rec }) {
           {itens.map((i, k) => {
             const b = cat === 'Sementes' ? null : baseInsumo(i.unidade, i.kgEmb, i.tamEmb);
             const qtdBase = b ? n(i.quantidade) * b.fator : 0;
-            const emb = n(i.tamEmb) > 0 ? `${fmt(n(i.tamEmb))} ${unidadeExtenso(i.unidade, n(i.tamEmb))} por ${i.unidade === 'L' || i.unidade === 'mL' ? 'galão' : 'embalagem'}` : n(i.kgEmb) > 0 ? `${fmt(n(i.kgEmb))} kg por ${unidadeExtenso(i.unidade, 1)}` : n(i.sementesEmb) > 0 ? `${fmt(n(i.sementesEmb), 0)} sementes por ${unidadeExtenso(i.unidade, 1)}` : '—';
+            const emb = n(i.tamEmb) > 0 ? `${fmt(n(i.tamEmb))} ${unidadeExtenso(i.unidade, n(i.tamEmb))} por ${i.unidade === 'L' || i.unidade === 'mL' ? 'galão' : 'embalagem'}` : n(i.kgEmb) > 0 ? `${fmt(n(i.kgEmb))} kg/${i.unidade}` : n(i.sementesEmb) > 0 ? `${fmt(n(i.sementesEmb), 0)} sementes por ${unidadeExtenso(i.unidade, 1)}` : '—';
             return (
               <tr key={k}>
                 <td>
@@ -500,7 +500,7 @@ function DetalheCompra({ r }: { r: Rec }) {
                 <td className="c">{money(n(i.quantidade) * n(i.preco))}</td>
                 <td className="c">{n(i.desconto) ? money(n(i.desconto)) : '—'}</td>
                 <td className="c"><strong>{money(n(i.total))}</strong></td>
-                <td className="c">{b && qtdBase ? `${money(n(i.total) / qtdBase)} por ${unidadeExtenso(b.unidade, 1)}` : cat === 'Sementes' && n(i.sementesEmb) ? `${money(n(i.total) / ((n(i.quantidade) * n(i.sementesEmb)) / 1000))} por mil sementes` : '—'}</td>
+                <td className="c">{b && qtdBase ? `${money(n(i.total) / qtdBase)}/${b.unidade}` : cat === 'Sementes' && n(i.sementesEmb) ? `${money(n(i.total) / ((n(i.quantidade) * n(i.sementesEmb)) / 1000))}/mil sementes` : '—'}</td>
               </tr>
             );
           })}

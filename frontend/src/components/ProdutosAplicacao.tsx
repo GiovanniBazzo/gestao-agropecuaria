@@ -131,7 +131,7 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
                 </label>
               ) : (
                 <label className="mini">
-                  <span>Dose por hectare</span>
+                  <span>Dose/ha</span>
                   <input aria-label={`Dose do produto ${i + 1}`} type="number" inputMode="decimal" min={0} step="any" value={p.dose ?? ''} onChange={(e) => mudar(i, { dose: e.target.value })} />
                 </label>
               )}
@@ -140,14 +140,14 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
                 <select aria-label={`Unidade do produto ${i + 1}`} value={p.unidade ?? ''} onChange={(e) => mudar(i, { unidade: e.target.value })}>
                   {unidades.map((u) => (
                     <option key={u} value={u}>
-                      {unidadeExtenso(u)} por hectare
+                      {u}/ha
                     </option>
                   ))}
                 </select>
               </label>
               {!est && (
                 <label className="mini">
-                  <span>Preço por {unidadeExtenso(p.unidade, 1) || 'unidade'} (R$)</span>
+                  <span>Preço (R$/{p.unidade || 'un'})</span>
                   <input aria-label={`Preço do produto ${i + 1}`} type="number" inputMode="decimal" min={0} step="any" value={p.preco ?? ''} onChange={(e) => mudar(i, { preco: e.target.value })} />
                 </label>
               )}
@@ -162,17 +162,46 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
               </button>
             </div>
             {qtd > 0 && (
-              <p className="item-resumo">
-                {porTanque && <>Dose calculada: <strong>{qtdExtenso(dose, p.unidade, 3)} por hectare</strong> (confira com a bula) · </>}
-                {qtdExtenso(qtd, p.unidade, 3)} no total
+              <dl className="dados-calc">
+                <div>
+                  <dt>Dose ({p.unidade}/ha)</dt>
+                  <dd>
+                    {fmt(dose, 3)}
+                    {porTanque ? ' (calculada; confira com a bula)' : ''}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Quantidade total ({p.unidade})</dt>
+                  <dd>{fmt(qtd, 3)}</dd>
+                </div>
                 {c && n(c.preco) > 0 && (
-                  <>
-                    {' '}· {money(n(c.preco))} por {unidadeExtenso(p.unidade, 1)}
-                    {c.precoFonte === 'compra' ? ' (Compra X Preço)' : ''} · <strong>{money(n(c.custo))}</strong>
-                  </>
+                  <div>
+                    <dt>Preço (R$/{p.unidade})</dt>
+                    <dd>
+                      {money(n(c.preco))}
+                      {c.precoFonte === 'compra' ? <span className="muted small"> · Compra X Preço</span> : null}
+                    </dd>
+                  </div>
                 )}
-                {est && <> · estoque disponível {textoSaldo(est, Math.max(0, est.saldo))}</>}
-              </p>
+                {c && n(c.preco) > 0 && area > 0 && (
+                  <div>
+                    <dt>Custo (R$/ha)</dt>
+                    <dd>{money(n(c.custo) / area)}</dd>
+                  </div>
+                )}
+                {c && n(c.preco) > 0 && (
+                  <div className="destaque">
+                    <dt>Custo total (R$)</dt>
+                    <dd>{money(n(c.custo))}</dd>
+                  </div>
+                )}
+                {est && (
+                  <div>
+                    <dt>Estoque disponível</dt>
+                    <dd>{textoSaldo(est, Math.max(0, est.saldo))}</dd>
+                  </div>
+                )}
+              </dl>
             )}
           </div>
         );
@@ -184,7 +213,7 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
         {total > 0 && (
           <strong className="num">
             Custo da entrada: {money(total)}
-            {area ? ` · ${money(total / area)} por hectare` : ''}
+            {area ? ` · ${money(total / area)}/ha` : ''}
           </strong>
         )}
       </div>

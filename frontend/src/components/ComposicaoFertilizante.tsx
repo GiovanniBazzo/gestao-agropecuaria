@@ -1,10 +1,10 @@
-import { NUTRIENTES, MATERIAS_PRIMAS, composicaoDoProduto, fmt, has, type ItemCompra } from '@agro/shared';
+import { NUTRIENTES, composicaoDoProduto, fmt, has, type ItemCompra } from '@agro/shared';
 
 type Nutr = { nome: string; pct: string };
 const NA_LISTA = ['Ca', 'Mg', 'B', 'Zn', 'Cu', 'Mn', 'Mo', 'Fe', 'Ni', 'Co'];
 const simbolo = (k: string) => NUTRIENTES.find((x) => x.chave === k)?.simbolo ?? k;
 
-/** Matéria-prima e garantia do fertilizante (% em massa): N, P₂O₅, K₂O, Ca, Mg, S, micronutrientes e outros. */
+/** Garantia do fertilizante (% em massa): N, P₂O₅, K₂O, Ca, Mg, S, micronutrientes e outros. */
 export function ComposicaoFertilizante(props: { item: ItemCompra; indice: number; onChange: (patch: Partial<ItemCompra>) => void }) {
   const x = props.item;
   const lista: Nutr[] = x.micros ?? [];
@@ -27,47 +27,11 @@ export function ComposicaoFertilizante(props: { item: ItemCompra; indice: number
       <input aria-label={`${rotulo} (%) do produto ${props.indice + 1}`} type="number" inputMode="decimal" min={0} max={100} step="any" placeholder="%" value={valor} onChange={(e) => mudar(e.target.value)} />
     </label>
   );
-  const mp = MATERIAS_PRIMAS.find((m) => m.nome === x.materiaPrima) ?? MATERIAS_PRIMAS.find((m) => m.padrao.test(x.materiaPrima ?? ''));
-  const vazio = ![x.n, x.p, x.k, x.s].some(has) && !lista.length;
-  const usarGarantia = () => {
-    if (!mp) return;
-    const c = mp.comp;
-    props.onChange({
-      n: c.n ? String(c.n) : '',
-      p: c.p ? String(c.p) : '',
-      k: c.k ? String(c.k) : '',
-      s: c.s ? String(c.s) : '',
-      micros: NA_LISTA.filter((k) => c[k]).map((k) => ({ nome: k, pct: String(c[k]) })),
-    });
-  };
-  const reconhecido = has(x.produto) ? composicaoDoProduto(x.produto, x, x.materiaPrima) : null;
-  const origem = reconhecido && { cadastro: 'garantia informada', formula: 'fórmula N-P-K do nome', 'materia-prima': 'garantia típica da matéria-prima', padrao: '' }[reconhecido.origem];
+  const reconhecido = has(x.produto) ? composicaoDoProduto(x.produto, x) : null;
+  const origem = reconhecido && { cadastro: 'garantia informada', formula: 'fórmula N-P-K do nome', padrao: '' }[reconhecido.origem];
   return (
     <fieldset className="composicao-fert">
-      <legend>Matérias-primas e composição nutricional</legend>
-      <div className="linha-campos">
-        <label className="mini largo">
-          <span>Matéria-prima</span>
-          <input
-            aria-label={`Matéria-prima do produto ${props.indice + 1}`}
-            list="materias-primas"
-            placeholder="ex.: Cloreto de potássio, MAP, Ureia"
-            value={x.materiaPrima ?? ''}
-            onChange={(e) => props.onChange({ materiaPrima: e.target.value })}
-          />
-          <datalist id="materias-primas">
-            {MATERIAS_PRIMAS.map((m) => (
-              <option key={m.nome} value={m.nome} />
-            ))}
-            <option value="Formulado N-P-K (mistura)" />
-          </datalist>
-        </label>
-        {mp && (
-          <button type="button" className="btn texto" onClick={usarGarantia} title={Object.entries(mp.comp).map(([k, v]) => `${simbolo(k)} ${v}%`).join(' · ')}>
-            {vazio ? 'Usar garantia típica' : 'Substituir pela garantia típica'} ({Object.entries(mp.comp).map(([k, v]) => `${simbolo(k)} ${v}%`).join(' · ')})
-          </button>
-        )}
-      </div>
+      <legend>Composição nutricional</legend>
       <div className="nutr-grupo">
         <span className="nutr-titulo">Macronutrientes (%)</span>
         <div className="linha-campos">
@@ -104,7 +68,7 @@ export function ComposicaoFertilizante(props: { item: ItemCompra; indice: number
       <small className={reconhecido ? 'dica' : 'dica alerta-txt'}>
         {reconhecido
           ? `Composição usada nos cálculos (${origem}): ${Object.entries(reconhecido.teores).map(([k, v]) => `${simbolo(k)} ${fmt(v, 2)}%`).join(' · ')}.`
-          : 'Sem composição: informe a garantia ou a matéria-prima para o produto entrar no cálculo da adubação.'}
+          : 'Sem composição: informe os percentuais da garantia para o produto entrar no cálculo da adubação.'}
       </small>
     </fieldset>
   );

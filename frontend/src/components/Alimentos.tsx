@@ -42,7 +42,7 @@ export function EstoqueAlimentos() {
                 <td className="n">
                   <strong>{qtdExtenso(e.saldo, 'kg', 0)}</strong>
                 </td>
-                <td className="n">{e.custoKg ? `${money(e.custoKg)} por quilograma` : '—'}</td>
+                <td className="n">{e.custoKg ? `${money(e.custoKg)}/kg` : '—'}</td>
               </tr>
             ))}
           </tbody>
@@ -69,7 +69,7 @@ export function ProducaoSilagem() {
               <th className="n">t MV/ha</th>
               <th className="n">MS (%)</th>
               <th className="n">t MS/ha</th>
-              <th className="n">Custo por hectare</th>
+              <th className="n">Custo (R$/ha)</th>
               <th className="n">Custo por t MV</th>
               <th className="n">Custo por t MS</th>
             </tr>

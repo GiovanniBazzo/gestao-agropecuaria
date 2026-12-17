@@ -116,7 +116,6 @@ function limparItem(i: ItemCompra, categoria: string, cultura?: string): ItemCom
       .filter((m) => m && String(m.nome ?? '').trim() && !vistos.has(String(m.nome).trim()) && vistos.add(String(m.nome).trim()))
       .map((m) => ({ nome: String(m.nome).trim(), pct: dec(m.pct) }));
     if (micros.length) out.micros = micros;
-    if (has(i.materiaPrima)) out.materiaPrima = String(i.materiaPrima).trim();
   }
   return out;
 }
@@ -486,6 +485,8 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     const ha = areaDoMapa(r.geo);
     if (ha > 0) r.area = String(ha);
   }
+  // sementes, fertilizantes e inoculantes não têm estoque mínimo
+  if (section === 'estoque' && ['Sementes', 'Fertilizantes', 'Inoculantes'].includes(r.categoria)) delete r.minimo;
   if (section === 'pesagens' && r.frequencia && !r.proximo && r.data) {
     r.proximo = addDays(r.data, n(r.frequencia));
   }
@@ -826,7 +827,7 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
           const b = baseInsumo(p.unidade);
           const est = doProduto.find((x) => x.unidade === b.unidade);
           if (doProduto.length && !est)
-            e.produtos = `${p.produto}: comprado em ${unidadeExtenso(doProduto[0].unidade)}; use a dose em ${doProduto[0].unidade === 'L' ? 'litros ou mililitros' : doProduto[0].unidade === 'kg' ? 'quilogramas ou gramas' : unidadeExtenso(doProduto[0].unidade)}.`;
+            e.produtos = `${p.produto}: comprado em ${unidadeExtenso(doProduto[0].unidade)}; use a dose em ${doProduto[0].unidade === 'L' ? 'L ou mL' : doProduto[0].unidade === 'kg' ? 'kg ou g' : unidadeExtenso(doProduto[0].unidade)}.`;
           else if (est) {
             const precisa = (usado.get(est.chave) ?? 0) + n(p.dose) * n(r.area) * b.fator;
             usado.set(est.chave, precisa);
@@ -858,7 +859,7 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       break;
     case 'colheitas': {
       if (r.salvarSementes === 'Sim') {
-        if (!(n(r.kgSementes) > 0)) e.kgSementes = 'Informe os quilogramas reservados.';
+        if (!(n(r.kgSementes) > 0)) e.kgSementes = 'Informe os kg reservados.';
         else if (n(r.kgSementes) > n(r.kg) + 1e-9) e.kgSementes = 'Maior que a produção líquida desta carga.';
         if (!has(r.cultivarSalva)) e.cultivarSalva = 'Informe a cultivar das sementes.';
         if (!(n(r.pmsSemente) > 0)) e.pmsSemente = 'Informe o PMS para converter em número de sementes.';

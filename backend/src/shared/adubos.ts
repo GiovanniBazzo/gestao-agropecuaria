@@ -28,32 +28,12 @@ export const NUTRIENTES: Nutriente[] = [
 /** Nutrientes além de N, P₂O₅, K₂O e S que a composição aceita (Ca, Mg e micronutrientes). */
 export const NUTRIENTES_EXTRAS = NUTRIENTES.slice(3).filter((x) => x.chave !== 's').map((x) => x.chave);
 
-/** Matérias-primas comuns e a garantia típica, para reconhecer o fertilizante quando a composição não foi cadastrada. */
-export const MATERIAS_PRIMAS: { nome: string; padrao: RegExp; comp: Record<string, number> }[] = [
-  { nome: 'Cloreto de potássio', padrao: /cloreto|\bkcl\b/i, comp: { k: 60 } },
-  { nome: 'Ureia', padrao: /ur[ée]ia/i, comp: { n: 45 } },
-  { nome: 'MAP (fosfato monoamônico)', padrao: /\bmap\b|monoam[ôo]nico/i, comp: { n: 11, p: 52 } },
-  { nome: 'DAP (fosfato diamônico)', padrao: /\bdap\b|diam[ôo]nico/i, comp: { n: 18, p: 46 } },
-  { nome: 'Superfosfato simples', padrao: /superfosfato simples|\bssp\b/i, comp: { p: 18, Ca: 16, s: 10 } },
-  { nome: 'Superfosfato triplo', padrao: /superfosfato triplo|\btsp\b/i, comp: { p: 41, Ca: 10 } },
-  { nome: 'Sulfato de amônio', padrao: /sulfato de am[ôo]nio/i, comp: { n: 21, s: 24 } },
-  { nome: 'Nitrato de amônio', padrao: /nitrato de am[ôo]nio/i, comp: { n: 33 } },
-  { nome: 'Nitrato de potássio', padrao: /nitrato de pot[áa]ssio/i, comp: { n: 13, k: 44 } },
-  { nome: 'Sulfato de potássio', padrao: /sulfato de pot[áa]ssio/i, comp: { k: 50, s: 17 } },
-  { nome: 'Sulfato de magnésio', padrao: /sulfato de magn[ée]sio/i, comp: { Mg: 9, s: 12 } },
-  { nome: 'Gesso agrícola', padrao: /gesso/i, comp: { Ca: 17, s: 14 } },
-  { nome: 'Ácido bórico', padrao: /[áa]cido b[óo]rico/i, comp: { B: 17 } },
-  { nome: 'Bórax', padrao: /b[óo]rax/i, comp: { B: 11 } },
-  { nome: 'Sulfato de zinco', padrao: /sulfato de zinco/i, comp: { Zn: 20, s: 10 } },
-];
-
 export type Teores = Record<string, number>;
 export interface FonteNutriente {
   nome: string;
   teores: Teores;
-  /** De onde veio a composição: cadastro da compra, fórmula N-P-K no nome ou matéria-prima reconhecida. */
-  origem: 'cadastro' | 'formula' | 'materia-prima' | 'padrao';
-  materiaPrima?: string;
+  /** De onde veio a composição: garantia cadastrada na compra, fórmula N-P-K no nome ou fonte padrão (KCl, ureia). */
+  origem: 'cadastro' | 'formula' | 'padrao';
   precoKg: number;
   saldo: number;
   doEstoque: boolean;
@@ -69,26 +49,24 @@ export function teoresDaComposicao(c: Partial<Composicao> | null | undefined): T
   for (const m of c.micros ?? []) if (m.nome) t[m.nome] = (t[m.nome] ?? 0) + n(m.pct);
   return limpar(t);
 }
-/** Composição do produto: a cadastrada; sem ela, a fórmula N-P-K do nome ou a matéria-prima (ex.: "CLORETO" = 60% K₂O). */
-export function composicaoDoProduto(nome: string, comp: Partial<Composicao> | null | undefined, materiaPrima?: string): Pick<FonteNutriente, 'teores' | 'origem' | 'materiaPrima'> | null {
+/** Composição do produto: a garantia cadastrada (percentuais) ou, sem ela, a fórmula N-P-K do nome (ex.: 06-36-10). */
+export function composicaoDoProduto(nome: string, comp: Partial<Composicao> | null | undefined): Pick<FonteNutriente, 'teores' | 'origem'> | null {
   const cad = teoresDaComposicao(comp);
-  const mp = MATERIAS_PRIMAS.find((m) => m.padrao.test(materiaPrima ?? '')) ?? MATERIAS_PRIMAS.find((m) => m.padrao.test(nome));
-  if (Object.keys(cad).length) return { teores: cad, origem: 'cadastro', materiaPrima: mp?.nome };
+  if (Object.keys(cad).length) return { teores: cad, origem: 'cadastro' };
   const f = formula(nome);
   if (f && f.n + f.p + f.k > 0) return { teores: limpar(f), origem: 'formula' };
-  if (mp) return { teores: { ...mp.comp }, origem: 'materia-prima', materiaPrima: mp.nome };
   return null;
 }
 export interface FertilizanteEstoque extends FonteNutriente {
   item: SaldoInsumo;
 }
-/** Fertilizantes do estoque (em kg) com a composição reconhecida; os sem composição vêm à parte. */
+/** Fertilizantes cadastrados nas compras (em kg, com ou sem saldo) com composição; os sem composição vêm à parte. */
 export function fertilizantesDoEstoque(db: Db): { fontes: FertilizanteEstoque[]; semComposicao: SaldoInsumo[] } {
   const fontes: FertilizanteEstoque[] = [];
   const semComposicao: SaldoInsumo[] = [];
   for (const e of estoqueInsumos(db)) {
     if (e.categoria !== 'Fertilizantes' || e.unidade !== 'kg') continue;
-    const c = composicaoDoProduto(e.produto, e.composicao, e.composicao?.materiaPrima);
+    const c = composicaoDoProduto(e.produto, e.composicao);
     if (c) fontes.push({ nome: e.produto, ...c, precoKg: e.preco, saldo: Math.max(0, e.saldo), doEstoque: true, item: e });
     else semComposicao.push(e);
   }
@@ -133,15 +111,15 @@ export interface PlanoAdubacao {
   balanco: BalancoNutriente[];
   memoria: string[];
 }
-const PADRAO_K: FonteNutriente = { nome: 'Cloreto de potássio (KCl)', teores: { k: 60 }, origem: 'padrao', materiaPrima: 'Cloreto de potássio', precoKg: 0, saldo: 0, doEstoque: false };
-const PADRAO_N: FonteNutriente = { nome: 'Ureia', teores: { n: 45 }, origem: 'padrao', materiaPrima: 'Ureia', precoKg: 0, saldo: 0, doEstoque: false };
-/** Fonte simples de um nutriente no estoque (só ele, ou ele mais enxofre): a de menor custo por kg do nutriente. */
+const PADRAO_K: FonteNutriente = { nome: 'Cloreto de potássio (KCl)', teores: { k: 60 }, origem: 'padrao', precoKg: 0, saldo: 0, doEstoque: false };
+const PADRAO_N: FonteNutriente = { nome: 'Ureia', teores: { n: 45 }, origem: 'padrao', precoKg: 0, saldo: 0, doEstoque: false };
+/** Fonte simples de um nutriente entre os produtos cadastrados (pelos percentuais: só ele, ou ele mais S/micros): a de menor custo por kg do nutriente. */
 function fonteSimples(fontes: FonteNutriente[], chave: 'n' | 'k', padrao: FonteNutriente) {
   const outros = chave === 'n' ? ['p', 'k'] : ['n', 'p'];
   const simples = fontes.filter((f) => (f.teores[chave] ?? 0) > 0 && outros.every((o) => !(f.teores[o] > 0)));
   const custo = (f: FonteNutriente) => (f.precoKg > 0 ? f.precoKg / (f.teores[chave] / 100) : Infinity);
-  // com estoque primeiro; entre elas, a de menor custo por kg do nutriente
-  return simples.sort((a, b) => Number(b.saldo > 0) - Number(a.saldo > 0) || custo(a) - custo(b) || b.teores[chave] - a.teores[chave])[0] ?? padrao;
+  // planejamento antes da compra: vale o produto cadastrado de menor custo por kg do nutriente, com ou sem saldo
+  return simples.sort((a, b) => custo(a) - custo(b) || b.teores[chave] - a.teores[chave])[0] ?? padrao;
 }
 const br = (x: number, d = 1) => x.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: d });
 /**
@@ -194,7 +172,7 @@ export function planejarAdubacao(rec: Recomendacao, principal: FonteNutriente, f
   const custoHa = out.reduce((a, i) => a + i.custoHa, 0);
   return { itens: out, totalKgHa: out.reduce((a, i) => a + i.kgHa, 0), custoHa, custoTotal: custoHa * area, balanco, memoria };
 }
-/** Escolhe o produto principal: o informado ou, sem ele, a formulação do estoque com P de menor custo por hectare no plano. */
+/** Escolhe o produto principal: o informado ou, sem ele, o fertilizante cadastrado com P de menor custo por hectare no plano. */
 export function principalSugerido(rec: Recomendacao, fontes: FonteNutriente[], area: number, nome?: string): FonteNutriente | null {
   if (has(nome)) {
     const f = fontes.find((x) => x.nome.trim().toLowerCase() === nome!.trim().toLowerCase());
@@ -202,8 +180,7 @@ export function principalSugerido(rec: Recomendacao, fontes: FonteNutriente[], a
     const c = composicaoDoProduto(nome!, null);
     if (c) return { nome: nome!.trim(), ...c, precoKg: 0, saldo: 0, doEstoque: false };
   }
-  const comP = fontes.filter((f) => (f.teores.p ?? 0) > 0 && f.saldo > 0);
-  const lista = comP.length ? comP : fontes.filter((f) => (f.teores.p ?? 0) > 0);
+  const lista = fontes.filter((f) => (f.teores.p ?? 0) > 0);
   if (!lista.length) return null;
   return lista
     .map((f) => ({ f, custo: planejarAdubacao(rec, f, fontes, area).custoHa || Infinity }))

@@ -59,7 +59,7 @@ export function ResultadoFinanceiroTalhao({ resultados, safraInicial }: { result
             colunas={3}
             items={[
               { label: 'Custo total na safra', value: money(r.custo) },
-              { label: 'Custo por hectare', value: money(r.custoHa) },
+              { label: 'Custo (R$/ha)', value: money(r.custoHa) },
               { label: 'Custos operacionais', value: money(r.custoOperacional) },
               { label: 'Arrendamento', value: r.custoArrendamento ? money(r.custoArrendamento) : '—', sub: r.custoArrendamento && r.area ? `${money(r.custoArrendamento / r.area)} por ha` : undefined },
               { label: 'Custo por saca', value: r.custoSaca ? money(r.custoSaca) : '—' },
@@ -74,7 +74,7 @@ export function ResultadoFinanceiroTalhao({ resultados, safraInicial }: { result
               { label: 'Receita prevista', value: money(r.receitaContratada + r.receitaEstimada), sub: r.receitaContratada ? `${money(r.receitaContratada)} contratada` : undefined },
               { label: 'Receita total', value: r.receita ? money(r.receita) : '—' },
               { label: r.lucro >= 0 ? 'Lucro total' : 'Prejuízo total', value: r.colhido ? money(r.lucro) : '—', tone: r.colhido ? sinal(r.lucro) : undefined },
-              { label: r.lucroHa >= 0 ? 'Lucro por hectare' : 'Prejuízo por hectare', value: r.colhido ? money(r.lucroHa) : '—', tone: r.colhido ? sinal(r.lucroHa) : undefined },
+              { label: r.lucroHa >= 0 ? 'Lucro (R$/ha)' : 'Prejuízo (R$/ha)', value: r.colhido ? money(r.lucroHa) : '—', tone: r.colhido ? sinal(r.lucroHa) : undefined },
               { label: 'Margem', value: r.margem === null ? '—' : `${fmt(r.margem, 1)}%`, tone: r.margem === null ? undefined : sinal(r.margem) },
             ]}
           />

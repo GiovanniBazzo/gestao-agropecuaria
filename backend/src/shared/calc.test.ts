@@ -305,9 +305,9 @@ describe('plantio e colheita usam a área do talhão', () => {
     expect(normalizeRecord('plantios', { talhao: 't', cultura: 'Soja', area: '30' }, db).area).toBe('30');
   });
   it('micronutrientes e outros nutrientes com % no fertilizante comprado', () => {
-    const itens = JSON.stringify([{ produto: '02-20-20', quantidade: '10', unidade: 'sc', preco: '150', p: '20', micros: [{ nome: 'B', pct: '0,5' }, { nome: 'Si', pct: '1' }, { nome: '  ', pct: '2' }], materiaPrima: ' MAP ' }]);
+    const itens = JSON.stringify([{ produto: '02-20-20', quantidade: '10', unidade: 'sc', preco: '150', p: '20', micros: [{ nome: 'B', pct: '0,5' }, { nome: 'Si', pct: '1' }, { nome: '  ', pct: '2' }] }]);
     const r = normalizeRecord('precos', { data: '2025-08-01', tipo: 'Compra', categoria: 'Fertilizantes', itens }, db);
-    expect(JSON.parse(r.itens)[0]).toMatchObject({ kgEmb: '50', p: '20', micros: [{ nome: 'B', pct: '0.5' }, { nome: 'Si', pct: '1' }], materiaPrima: 'MAP' });
+    expect(JSON.parse(r.itens)[0]).toMatchObject({ kgEmb: '50', p: '20', micros: [{ nome: 'B', pct: '0.5' }, { nome: 'Si', pct: '1' }] });
     const ruim = JSON.stringify([{ produto: 'X', quantidade: '1', unidade: 'kg', preco: '1', micros: [{ nome: 'Zn', pct: '' }] }]);
     expect(validateRecord('precos', { data: '2025-08-01', tipo: 'Compra', categoria: 'Fertilizantes', itens: ruim }, db).itens).toMatch(/micronutriente/);
   });
@@ -444,7 +444,7 @@ describe('plantio V2: sementes, estoque, fertilizantes e tratamento', () => {
     expect(f.nutrientes.find((x) => x.nome === 'Zn')!.kg).toBeCloseTo(24.6);
     expect(f.falta).toBe(0); // 10.000 kg comprados
     const muito = normalizeRecord('plantios', plantio({ fertilizantes: JSON.stringify([{ produto: '02-20-20', dose: '700', unidade: 'kg/ha' }]) }), db);
-    expect(validateRecord('plantios', muito, db, ['2025/26']).fertilizantes).toMatch(/Faltam 1\.480 quilogramas \(29,6 sacas\)\. Necessário adquirir mais 30 sacas inteiras/);
+    expect(validateRecord('plantios', muito, db, ['2025/26']).fertilizantes).toMatch(/Faltam 1\.480 kg \(29,6 sacas\)\. Necessário adquirir mais 30 sacas inteiras/);
   });
 
   it('tratamento de sementes em R$/kg de semente tratada e custos vão para os resultados', () => {
@@ -529,11 +529,11 @@ describe('V3', () => {
   it('aplicação baixa o estoque e não pode deixá-lo negativo', () => {
     const db: Record<string, Rec[]> = { areas: [{ id: 't', nome: 'T1', area: '100' }], precos: [compraDef()] };
     const r = normalizeRecord('aplicacoes', { data: '2025-10-01', safra: '2025/26', talhao: 't', cultura: 'Soja', tipo: 'Dessecação', produto: 'Glifo', abrangencia: 'Área total', doseNum: '2', unidade: 'L' }, db);
-    expect(validateRecord('aplicacoes', r, db, ['2025/26']).produtos).toMatch(/Glifo: estoque insuficiente. Disponível 150 litros, a entrada usa 200 litros/);
+    expect(validateRecord('aplicacoes', r, db, ['2025/26']).produtos).toMatch(/Glifo: estoque insuficiente. Disponível 150 L, a entrada usa 200 L/);
     const prod = (o: Record<string, string>) => JSON.stringify([{ ...JSON.parse(r.produtos)[0], ...o }]);
     const ok = normalizeRecord('aplicacoes', { ...r, produtos: prod({ dose: '1' }) }, db);
     expect(validateRecord('aplicacoes', ok, db, ['2025/26'])).toEqual({});
-    expect(validateRecord('aplicacoes', { ...ok, produtos: prod({ dose: '1', unidade: 'kg' }) }, db, ['2025/26']).produtos).toMatch(/comprado em litros/);
+    expect(validateRecord('aplicacoes', { ...ok, produtos: prod({ dose: '1', unidade: 'kg' }) }, db, ['2025/26']).produtos).toMatch(/comprado em L/);
     // dois produtos na mesma entrada: custos separados por categoria
     const duas = normalizeRecord('aplicacoes', { ...r, produtos: JSON.stringify([{ tipoAplicacao: 'Defensivos agrícolas', classe: 'Herbicida', produto: 'Glifo', dose: '1', unidade: 'L' }, { tipoAplicacao: 'Fertilizantes líquidos', produto: 'Foliar X', dose: '2', unidade: 'L', preco: '10' }]) }, db);
     expect(duas.produto).toBe('Glifo + Foliar X');

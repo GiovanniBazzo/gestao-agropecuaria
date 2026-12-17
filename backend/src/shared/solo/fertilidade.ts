@@ -1,5 +1,5 @@
 // Interpretação da análise de solo, calagem e adubação com base no Manual RS/SC 2016 (dados em manual2016.ts).
-// Todos os cálculos são feitos aqui, sem serviços externos. Módulo Beta: as recomendações devem ser revisadas
+// Todos os cálculos são feitos aqui, sem serviços externos. As recomendações são revisadas
 // e aprovadas pelo responsável técnico.
 import {
   ARGILA,

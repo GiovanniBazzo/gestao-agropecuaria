@@ -89,7 +89,7 @@ function Dados(props: { itens: [string, string | false | null | undefined, boole
       {props.itens
         .filter(([, v]) => v)
         .map(([k, v, destaque]) => (
-          <div key={k} className={destaque ? 'destaque' : ''}>
+          <div key={k} className={destaque ? 'destaque' : k === 'Composição' ? 'largo' : ''}>
             <dt>{k}</dt>
             <dd>{v}</dd>
           </div>
@@ -178,17 +178,17 @@ export function CultivaresEditor(props: EditorProps) {
               <>
                 <Dados
                   itens={[
-                    ['Metros lineares por hectare', `${fmt(c.metrosHa, 0)} metros`],
+                    ['Metros lineares/ha', `${fmt(c.metrosHa, 0)} metros`],
                     ['Metros lineares no talhão', `${fmt(c.metros, 0)} metros`],
                     ['Sementes/ha sem incremento', fmt(c.sementesHa, 0)],
                     [`Sementes adicionais (${fmt(inc, 2)}%)`, inc ? fmt(c.adicionais, 0) : null],
                     ['Total de sementes necessárias', fmt(c.sementes, 0), true],
-                    ['Consumo por hectare', c.pms ? `${qtdExtenso(c.kgHa, 'kg', 1)} por hectare` : 'informe o PMS'],
+                    ['Consumo (kg/ha)', c.pms ? `${qtdExtenso(c.kgHa, 'kg', 1)}/ha` : 'informe o PMS'],
                     ['Consumo total', c.pms ? qtdExtenso(c.kg, 'kg', 1) : null],
                     [c.sementesSaca === 60000 ? 'Sacas necessárias (60 mil)' : `Sacas necessárias (${fmt(c.sementesSaca, 0)} sementes)`, fmt(c.sacas, 2)],
                     ['Big Bags de 1 tonelada', fmt(c.bigBags, 3)],
                     ['Custo por mil sementes', c.custoMil ? money(c.custoMil) : null],
-                    ['Custo de sementes por hectare', c.custo ? money(c.custoHa) : null],
+                    ['Custo de sementes (R$/ha)', c.custo ? money(c.custoHa) : null],
                     ['Custo de sementes no talhão', c.custo ? money(c.custo) : null, true],
                   ]}
                 />
@@ -249,8 +249,8 @@ export function TratamentosEditor(props: EditorProps) {
               <Dados
                 itens={[
                   ['Sementes tratadas', qtdExtenso(t.kg, 'kg', 1)],
-                  ['Preço', t.precoKg ? `${money(t.precoKg)} por quilograma` : null],
-                  ['Custo por hectare', t.custo ? money(t.custoHa) : null],
+                  ['Preço', t.precoKg ? `${money(t.precoKg)}/kg` : null],
+                  ['Custo (R$/ha)', t.custo ? money(t.custoHa) : null],
                   ['Custo no talhão', t.custo ? money(t.custo) : null, true],
                 ]}
               />
@@ -316,11 +316,11 @@ export function FertilizantesEditor(props: EditorProps) {
                 <Dados
                   itens={[
                     ['Composição', textoComposicao(f.composicao) || 'não informada na compra'],
-                    ['Preço', f.preco ? `${money(f.preco)} por quilograma` : null],
-                    ['Dose', f.kgHa ? `${qtdExtenso(f.kgHa, 'kg', 1)} por hectare` : null],
-                    ['Quantidade total', f.kg ? qtdExtenso(f.kg, 'kg', 1) : null],
-                    ['Custo por hectare', f.custo ? money(f.custoHa) : null],
-                    ['Custo no talhão', f.custo ? money(f.custo) : null, true],
+                    ['Preço (R$/kg)', f.preco ? money(f.preco) : null],
+                    ['Dose (kg/ha)', f.kgHa ? fmt(f.kgHa, 1) : null],
+                    ['Quantidade total (kg)', f.kg ? fmt(f.kg, 1) : null],
+                    ['Custo (R$/ha)', f.custo ? money(f.custoHa) : null],
+                    ['Custo no talhão (R$)', f.custo ? money(f.custo) : null, true],
                   ]}
                 />
                 {f.kg > 0 && f.nutrientes.length > 0 && <TabelaNutrientes linhas={f.nutrientes} />}
@@ -344,20 +344,20 @@ export function FertilizantesEditor(props: EditorProps) {
 function TabelaNutrientes(props: { linhas: { nome: string; kgHa: number; kg: number }[] }) {
   return (
     <div className="tabela-wrap">
-      <table className="tabela-nutrientes">
+      <table className="tabela-nutrientes tabela-padrao">
         <thead>
           <tr>
             <th>Nutriente</th>
-            <th className="n">quilogramas por hectare</th>
-            <th className="n">quilogramas no talhão</th>
+            <th className="c">kg/ha</th>
+            <th className="c">kg no talhão</th>
           </tr>
         </thead>
         <tbody>
           {props.linhas.map((x) => (
             <tr key={x.nome}>
               <td>{x.nome}</td>
-              <td className="n">{fmt(x.kgHa, 2)}</td>
-              <td className="n">{fmt(x.kg, 2)}</td>
+              <td className="c">{fmt(x.kgHa, 2)}</td>
+              <td className="c">{fmt(x.kg, 2)}</td>
             </tr>
           ))}
         </tbody>
@@ -375,19 +375,19 @@ export function ResumoPlantio({ plano }: { plano: PlanoPlantio }) {
   const linha = (nome: string, v: number) => (
     <tr key={nome}>
       <td>{nome}</td>
-      <td className="n">{money(v)}</td>
-      <td className="n">{area ? money(v / area) : '—'}</td>
+      <td className="c">{money(v)}</td>
+      <td className="c">{area ? money(v / area) : '—'}</td>
     </tr>
   );
   return (
     <div className="resumo-plantio">
       <div className="tabela-wrap">
-        <table>
+        <table className="tabela-padrao tabela-resumo-plantio">
           <thead>
             <tr>
               <th>Item</th>
-              <th className="n">Total</th>
-              <th className="n">Por hectare</th>
+              <th className="c">Total (R$)</th>
+              <th className="c">R$/ha</th>
             </tr>
           </thead>
           <tbody>
@@ -398,16 +398,20 @@ export function ResumoPlantio({ plano }: { plano: PlanoPlantio }) {
           </tbody>
           <tfoot>
             <tr>
-              <th>Custo do plantio</th>
-              <th className="n">{money(custos.total)}</th>
-              <th className="n">{area ? money(custos.porHa) : '—'}</th>
+              <th>Custo total do plantio</th>
+              <th className="c">
+                <strong>{money(custos.total)}</strong>
+              </th>
+              <th className="c">
+                <strong>{area ? money(custos.porHa) : '—'}</strong>
+              </th>
             </tr>
           </tfoot>
         </table>
       </div>
       {plano.nutrientes.length > 0 && (
         <div>
-          <strong className="small">Nutrientes aplicados</strong>
+          <strong className="small titulo-tabela">Nutrientes aplicados</strong>
           <TabelaNutrientes linhas={plano.nutrientes} />
         </div>
       )}
@@ -453,7 +457,7 @@ function SugestaoSolo(props: { rec: Rec; temLinha: (produto: string) => boolean;
 }
 
 // ---------------- Inoculação e coinoculação ----------------
-const ROTULO_DOSE: Record<string, string> = { 'mL/50 kg': 'mililitros por 50 kg de sementes', 'g/50 kg': 'gramas por 50 kg de sementes', 'L/ha': 'litros por hectare', 'mL/ha': 'mililitros por hectare', 'dose/ha': 'doses por hectare', 'dose/50 kg': 'doses por 50 kg de sementes' };
+const ROTULO_DOSE: Record<string, string> = { 'mL/50 kg': 'mL/50 kg de sementes', 'g/50 kg': 'g/50 kg de sementes', 'L/ha': 'L/ha', 'mL/ha': 'mL/ha', 'dose/ha': 'doses/ha', 'dose/50 kg': 'doses/50 kg de sementes' };
 export function InoculantesEditor(props: EditorProps) {
   const { rec, plano } = props;
   const { db } = useApp();
@@ -507,8 +511,8 @@ export function InoculantesEditor(props: EditorProps) {
                 <Dados
                   itens={[
                     ['Quantidade total', qtdExtenso(x.quantidade, x.unidadeBase, 3)],
-                    ['Preço', x.preco ? `${money(x.preco)} por ${unidadeExtenso(x.unidadeBase, 1)}` : 'sem compra'],
-                    ['Custo por hectare', x.custo && plano?.area ? money(x.custo / plano.area) : null],
+                    ['Preço', x.preco ? `${money(x.preco)}/${x.unidadeBase}` : 'sem compra'],
+                    ['Custo (R$/ha)', x.custo && plano?.area ? money(x.custo / plano.area) : null],
                     ['Custo no talhão', x.custo ? money(x.custo) : null, true],
                   ]}
                 />

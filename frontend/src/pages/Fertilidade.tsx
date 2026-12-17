@@ -1,4 +1,4 @@
-// Fertilidade do solo (Beta): análises por talhão, interpretação, calagem, adubação, formulações,
+// Fertilidade do Solo: análises por talhão, interpretação, calagem, adubação, formulações,
 // aprovação técnica, histórico e comparação. Regras em backend/src/shared/solo (Manual RS/SC 2016).
 import { useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -13,16 +13,16 @@ import { RecomendacaoSolo, camada1020, secoesRecomendacao, PontosFornecidos, Bar
 import { familiasDeTalhoes } from '../relatorioTalhao.ts';
 import { baixar, gerarXlsx, imprimirRelatorio, type Secao } from '../exportar.ts';
 
-const AVISO_BETA = (
-  <p className="aviso-beta">
-    <strong>Módulo Beta.</strong> As interpretações e recomendações seguem o Manual de Calagem e Adubação para os Estados do RS e de SC (CQFS-RS/SC, 2016) e são calculadas no próprio
-    sistema, sem inteligência artificial. Elas precisam ser revisadas e aprovadas por um responsável técnico antes do uso. As tabelas do manual pertencem ao NRS-SBCS; o uso comercial
+const AVISO_TECNICO = (
+  <p className="aviso-beta aviso-tecnico">
+    <strong>Base técnica.</strong> As interpretações e recomendações seguem o Manual de Calagem e Adubação para os Estados do RS e de SC (CQFS-RS/SC, 2016) e são calculadas no próprio
+    sistema, sem inteligência artificial. A aprovação do responsável técnico fica registrada em cada análise. As tabelas do manual pertencem ao NRS-SBCS; o uso comercial
     depende de autorização (contato@sbcs-nrs.org.br).
   </p>
 );
 const titulo = (
   <>
-    Fertilidade do solo <span className="selo-beta">Beta</span>
+    Fertilidade do Solo
   </>
 );
 
@@ -38,7 +38,7 @@ export function Fertilidade() {
   return (
     <>
       <PageHeader title={titulo} desc="Análises de solo separadas por talhão, com interpretação, calagem, adubação, histórico e comparação." sector="agricultura" />
-      {AVISO_BETA}
+      {AVISO_TECNICO}
       {familias.length ? (
         <Tabs
           label="Talhões"
@@ -65,7 +65,7 @@ function GuiaTalhaoSolo({ ids, talhao }: { ids: Set<string>; talhao: Rec }) {
   return (
     <>
       <div className="acoes-guia no-print">
-        <button className="btn" disabled={!analises.length} onClick={() => imprimirRelatorio(`Fertilidade do solo — ${talhao.nome} — ${farm.nome}`, `Manual RS/SC 2016 · módulo Beta · emitido em ${new Date().toLocaleDateString('pt-BR')}`, exportar()) || toast('Libere as janelas pop-up para gerar o PDF.', 'erro')}>
+        <button className="btn" disabled={!analises.length} onClick={() => imprimirRelatorio(`Fertilidade do solo — ${talhao.nome} — ${farm.nome}`, `Manual RS/SC 2016 · CQFS-RS/SC · emitido em ${new Date().toLocaleDateString('pt-BR')}`, exportar()) || toast('Libere as janelas pop-up para gerar o PDF.', 'erro')}>
           Exportar PDF do talhão
         </button>
         <button className="btn" disabled={!analises.length} onClick={() => baixar(gerarXlsx(exportar()), `fertilidade-${talhao.nome.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}.xlsx`)}>
@@ -133,7 +133,7 @@ export function FichaAnalise() {
   const pKcl = n(precoKcl) || precoEst(/kcl|cloreto/i) || 0;
   const pUreia = n(precoUreia) || precoEst(/ureia|uréia/i) || 0;
   const pCalcT = n(precoCalc) || (precoEst(/calc[aá]rio/i) ?? 0) * 1000;
-  // formulações: fertilizantes do estoque pela composição (cadastro, fórmula N-P-K ou matéria-prima) + a digitada
+  // formulações: fertilizantes cadastrados nas compras (com ou sem saldo), pela composição, + a digitada
   const { fontes, semComposicao } = fertilizantesDoEstoque(db);
   const candidatas: FonteNutriente[] = fontes.filter((x) => (x.teores.p ?? 0) > 0);
   const extraC = has(extra.nome) ? composicaoDoProduto(extra.nome, null) : null;
@@ -264,7 +264,7 @@ export function FichaAnalise() {
         sector="agricultura"
         actions={
           <>
-            <button className="btn" onClick={() => imprimirRelatorio(tituloRel, `Manual RS/SC 2016 · módulo Beta · ${r.situacao}${r.responsavel ? ' por ' + r.responsavel : ''} · emitido em ${new Date().toLocaleDateString('pt-BR')}`, exportar()) || toast('Libere as janelas pop-up para gerar o PDF.', 'erro')}>
+            <button className="btn" onClick={() => imprimirRelatorio(tituloRel, `Manual RS/SC 2016 · CQFS-RS/SC · ${r.situacao}${r.responsavel ? ' por ' + r.responsavel : ''} · emitido em ${new Date().toLocaleDateString('pt-BR')}`, exportar()) || toast('Libere as janelas pop-up para gerar o PDF.', 'erro')}>
               Exportar PDF
             </button>
             <button className="btn" onClick={() => baixar(gerarXlsx(exportar()), `analise-solo-${r.amostra}.xlsx`)}>
@@ -276,7 +276,7 @@ export function FichaAnalise() {
           </>
         }
       />
-      {AVISO_BETA}
+      {AVISO_TECNICO}
       <Panel title="Situação técnica">
         <p style={{ margin: 0 }}>
           <span className={'etiqueta ' + (aprovada ? 'ok' : r.situacao === 'Reprovada' ? 'alerta' : 'grao')}>{r.situacao || 'Em revisão'}</span>{' '}
@@ -332,15 +332,12 @@ export function FichaAnalise() {
                     <th className="n">Fornece N-P₂O₅-K₂O</th>
                     <th className="n">Compl. K₂O (kg/ha)</th>
                     <th className="n">Compl. N (kg/ha)</th>
-                    <th className="n">Custo por hectare</th>
+                    <th className="n">Custo (R$/ha)</th>
                     <th className="n">Custo no talhão</th>
-                    <th>Estoque</th>
                   </tr>
                 </thead>
                 <tbody>
                   {planos.map((p) => {
-                    const est = saldo(p.formulacao.nome);
-                    const precisa = p.doseHa * area;
                     return (
                       <tr key={p.formulacao.nome} className={p.custoHa === menor && menor > 0 ? 'melhor' : ''}>
                         <td>
@@ -353,11 +350,10 @@ export function FichaAnalise() {
                         <td className="n">
                           {fmt(p.forneceN, 0)}-{fmt(p.forneceP, 0)}-{fmt(p.forneceK, 0)}
                         </td>
-                        <td className="n" title={p.fonteK?.nome}>{p.complementoK ? `${fmt(p.complementoK, 0)} ${p.fonteK?.doEstoque ? `(${p.fonteK.nome})` : '(KCl)'}` : '—'}</td>
-                        <td className="n" title={p.fonteN?.nome}>{p.complementoN ? `${fmt(p.complementoN, 0)} ${p.fonteN?.doEstoque ? `(${p.fonteN.nome})` : '(ureia)'}` : '—'}</td>
+                        <td className="n" title={p.fonteK?.nome}>{p.complementoK ? `${fmt(p.complementoK, 0)} ${p.fonteK?.origem !== 'padrao' && p.fonteK ? `(${p.fonteK.nome})` : '(KCl)'}` : '—'}</td>
+                        <td className="n" title={p.fonteN?.nome}>{p.complementoN ? `${fmt(p.complementoN, 0)} ${p.fonteN?.origem !== 'padrao' && p.fonteN ? `(${p.fonteN.nome})` : '(ureia)'}` : '—'}</td>
                         <td className="n">{p.formulacao.precoKg ? money(p.custoHa) : 'informe o preço'}</td>
                         <td className="n">{p.formulacao.precoKg ? money(p.custoHa * area) : '—'}</td>
-                        <td className="small">{est ? (est.saldo >= precisa ? `suficiente (${textoSaldo(est, est.saldo)})` : `faltam ${textoSaldo(est, precisa - Math.max(0, est.saldo))}`) : 'sem estoque'}</td>
                       </tr>
                     );
                   })}
@@ -365,10 +361,10 @@ export function FichaAnalise() {
               </table>
             </div>
           ) : (
-            <p className="muted small">Nenhum fertilizante com fósforo e composição conhecida no estoque. Digite uma formulação acima (ex.: 05-30-15) ou cadastre a compra com a garantia ou a matéria-prima.</p>
+            <p className="muted small">Nenhum fertilizante com fósforo e composição cadastrado. Digite uma formulação acima (ex.: 05-30-15) ou registre a compra/cotação com os percentuais da garantia.</p>
           )}
-          <p className="muted small">A dose atende o P₂O₅ recomendado; o K₂O e o N que faltam vêm da fonte simples do estoque de menor custo (cloreto de potássio, ureia etc., reconhecidos pela composição ou matéria-prima). Sem fonte no estoque, considera KCl (60%) e ureia (45%) aos preços informados.</p>
-          {semComposicao.length > 0 && <p className="aviso-rascunho small">Fertilizantes sem composição (fora da comparação): {semComposicao.map((e) => e.produto).join(', ')}. Informe a garantia ou a matéria-prima na compra.</p>}
+          <p className="muted small">A dose atende o P₂O₅ recomendado; o K₂O e o N que faltam vêm do fertilizante cadastrado de menor custo que contenha só esse nutriente (identificado pelos percentuais da garantia). Sem nenhum cadastrado, considera KCl (60%) e ureia (45%) aos preços informados. É um planejamento anterior à compra: o estoque atual não é considerado.</p>
+          {semComposicao.length > 0 && <p className="aviso-rascunho small">Fertilizantes sem composição (fora da comparação): {semComposicao.map((e) => e.produto).join(', ')}. Informe os percentuais da garantia na compra.</p>}
           {escolhido && (
             <>
               <h4 className="sub-secao">Pontos fornecidos — {escolhido.formulacao.nome}</h4>
@@ -378,9 +374,9 @@ export function FichaAnalise() {
           )}
           <Metrics
             items={[
-              { label: 'Calagem por hectare', value: money(custoCalHa) },
-              { label: 'Adubação por hectare', value: escolhido ? money(escolhido.custoHa) : '—' },
-              { label: 'Custo por hectare', value: money(custoHa) },
+              { label: 'Calagem (R$/ha)', value: money(custoCalHa) },
+              { label: 'Adubação (R$/ha)', value: escolhido ? money(escolhido.custoHa) : '—' },
+              { label: 'Custo (R$/ha)', value: money(custoHa) },
               { label: `Custo no talhão (${fmt(area)} ha)`, value: money(custoHa * area) },
             ]}
           />
