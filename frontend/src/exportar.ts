@@ -113,6 +113,13 @@ const formatar = (v: Celula, c: Coluna) => {
 export function imprimirRelatorio(titulo: string, subtitulo: string, secoes: Secao[]) {
   const w = window.open('', '_blank');
   if (!w) return false;
+  // orientação pela tabela mais larga: retrato até 7 colunas, paisagem acima; fonte menor nas muito largas
+  const colunas = Math.max(0, ...secoes.map((s) => s.colunas.length));
+  // largura estimada em caracteres: o maior texto de cada coluna (limitado, porque o texto quebra linha)
+  const largura = (s: Secao) => s.colunas.reduce((soma, c, i) => soma + Math.min(40, Math.max(c.titulo.length, ...s.linhas.map((l) => String(formatar(l[i], c)).length))), 0);
+  const paisagem = colunas > 7 || secoes.some((s) => largura(s) > 120);
+  const fonte = colunas > 12 ? 8 : colunas > 9 ? 9 : 10;
+  const emissao = new Date().toLocaleDateString('pt-BR');
   const corpo = secoes
     .map(
       (s) => `<section><h2>${esc(s.titulo)}</h2>${
@@ -125,17 +132,19 @@ export function imprimirRelatorio(titulo: string, subtitulo: string, secoes: Sec
     )
     .join('');
   w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>
-    @page { size: A4 landscape; margin: 12mm; }
-    body { font: 11px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: #14261c; margin: 0; }
+    @page { size: A4 ${paisagem ? 'landscape' : 'portrait'}; margin: 12mm 10mm 14mm; @bottom-right { content: counter(page) ' / ' counter(pages); font-size: 8pt; color: #6f8077; } }
+    body { font: ${fonte + 1}px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; color: #14261c; margin: 0; }
     header { border-bottom: 2px solid #143e2d; margin-bottom: 12px; padding-bottom: 6px; }
     h1 { font-size: 18px; margin: 0; color: #143e2d; } header p { margin: 2px 0 0; color: #4a5a50; }
     h2 { font-size: 13px; margin: 16px 0 6px; color: #143e2d; }
-    section { break-inside: avoid-page; }
-    table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 3px 6px; border-bottom: 1px solid #d9e0da; text-align: left; vertical-align: top; }
-    th { background: #eef2ee; font-weight: 600; } .n { text-align: right; white-space: nowrap; } .c { text-align: center; vertical-align: middle; }
+    section { break-inside: auto; } h2 { break-after: avoid; }
+    table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: ${fonte}px; }
+    thead { display: table-header-group; } tr { break-inside: avoid; }
+    th, td { padding: 3px 5px; border-bottom: 1px solid #d9e0da; text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+    th { background: #eef2ee; font-weight: 600; -webkit-print-color-adjust: exact; print-color-adjust: exact; } .n { text-align: center; white-space: nowrap; } .c { text-align: center; }
+    footer { margin-top: 14px; padding-top: 4px; border-top: 1px solid #d9e0da; color: #6f8077; font-size: 9px; }
     .vazio { color: #6f8077; }
-  </style></head><body><header><h1>${esc(titulo)}</h1><p>${esc(subtitulo)}</p></header>${corpo}</body></html>`);
+  </style></head><body><header><h1>${esc(titulo)}</h1><p>${esc(subtitulo)}</p></header>${corpo}<footer>Integrare · emitido em ${esc(emissao)}</footer></body></html>`);
   w.document.close();
   w.focus();
   setTimeout(() => w.print(), 300);

@@ -1987,3 +1987,46 @@ export function geoStats(polys: GeoPoly[]) {
 
 /** Área do talhão medida no mapa, em ha com 2 casas (0 se não houver contorno). */
 export const areaDoMapa = (geo?: string) => round(geoStats(parseGeoField(geo)).ha, 2);
+
+// ---------------- Conferência de estoque da aplicação ----------------
+export interface ConferenciaItem {
+  produto: string;
+  /** Dose por hectare na unidade da aplicação (ex.: 0,5 L/ha, 300 mL/ha). */
+  dose: number;
+  unidadeDose: string;
+  area: number;
+  /** Quantidades na unidade do estoque (kg, L…). */
+  necessario: number;
+  disponivel: number;
+  saldoApos: number;
+  falta: number;
+  item?: SaldoInsumo;
+  situacao: 'suficiente' | 'insuficiente' | 'sem estoque';
+}
+/**
+ * Confere o estoque de todos os produtos da aplicação na área somada dos talhões escolhidos.
+ * O registro em edição não conta no saldo (a baixa só acontece ao salvar).
+ */
+export function conferenciaEstoqueAplicacao(rec: Rec, db: Db): ConferenciaItem[] {
+  const estoque = estoqueInsumos(db, rec.id);
+  const area = n(rec.area) || talhoesAplicacao(rec).reduce((a, t) => a + (t.area || n((db.areas ?? []).find((x) => x.id === t.talhao)?.area)), 0);
+  const grupos = new Map<string, ConferenciaItem>();
+  for (const p of produtosAplicacao(rec)) {
+    if (!has(p.produto) || !(n(p.dose) > 0)) continue;
+    const b = baseInsumo(p.unidade);
+    const chave = chaveInsumo(p.produto, b.unidade);
+    const necessario = n(p.dose) * area * b.fator;
+    const atual = grupos.get(chave);
+    if (atual) {
+      atual.necessario += necessario;
+      continue;
+    }
+    const item = estoque.find((e) => e.chave === chave);
+    grupos.set(chave, { produto: p.produto.trim(), dose: n(p.dose), unidadeDose: p.unidade, area, necessario, disponivel: Math.max(0, item?.saldo ?? 0), saldoApos: 0, falta: 0, item, situacao: 'suficiente' });
+  }
+  return [...grupos.values()].map((g) => {
+    const saldoApos = g.disponivel - g.necessario;
+    const falta = Math.max(0, -saldoApos);
+    return { ...g, saldoApos: Math.max(0, saldoApos), falta, situacao: !g.item ? 'sem estoque' : falta > 1e-6 ? 'insuficiente' : 'suficiente' };
+  });
+}

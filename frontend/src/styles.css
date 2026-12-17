@@ -1865,3 +1865,26 @@ table.tabela-arrendamentos td.acoes .btn { display: block; margin: 0 auto; line-
 table.tabela-arrendamentos td { font-size: 13px; }
 table.tabela-arrendamentos td:nth-child(3) { min-width: 120px; }
 table.tabela-arrendamentos td.acoes .btn { font-size: 12.5px; }
+
+/* impressão (PDF): tabelas inteiras, sem rolagem, sem botões nem campos de edição */
+@media print {
+  .tabela-wrap { overflow: visible !important; max-height: none !important; }
+  table { width: 100% !important; min-width: 0 !important; table-layout: auto; font-size: 9pt; }
+  th, td { white-space: normal !important; padding: 3px 5px !important; }
+  td.sel, th.sel, .btn, button, .acoes, .linha-detalhe, .abas, .cartao input[type='checkbox'] { display: none !important; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  .metricas-caixa { break-inside: avoid; }
+  * { scrollbar-width: none; }
+  ::-webkit-scrollbar { display: none; }
+  .etiqueta { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+@media print { .print-cabecalho { font-weight: 700; color: #143e2d; border-bottom: 2px solid #143e2d; padding-bottom: 4px; margin-bottom: 10px; } }
+
+/* conferência de estoque da aplicação */
+.conferencia-estoque { display: grid; gap: 6px; margin-top: 6px; }
+table.tabela-conferencia { font-size: 13px; }
+table.tabela-conferencia th, table.tabela-conferencia td { text-align: center; vertical-align: middle; padding: 5px 8px; }
+table.tabela-conferencia td:first-child, table.tabela-conferencia th:first-child { text-align: left; }
+table.tabela-conferencia tr.ok td:last-child { box-shadow: inset 3px 0 0 var(--ok); }
+table.tabela-conferencia tr.falta td { background: var(--alerta-claro); }

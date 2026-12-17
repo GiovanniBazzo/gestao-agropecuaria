@@ -9,8 +9,11 @@ import {
   pulverizacao,
   tipoPelaClassificacao,
   textoSaldo,
+  conferenciaEstoqueAplicacao,
+  baseInsumo,
   unidadeExtenso,
   qtdExtenso,
+  fmt,
   money,
   n,
   type Field,
@@ -185,7 +188,57 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
           </strong>
         )}
       </div>
+      <ConferenciaEstoque rec={rec} />
       {props.error && <small className="msg">{props.error}</small>}
+    </div>
+  );
+}
+
+/** Conferência de estoque: todos os produtos, na área somada dos talhões; a baixa só acontece ao salvar. */
+function ConferenciaEstoque({ rec }: { rec: Rec }) {
+  const { db } = useApp();
+  const itens = conferenciaEstoqueAplicacao(rec, db);
+  if (!itens.length) return null;
+  const q = (i: (typeof itens)[number], v: number) => textoSaldo(i.item ?? { unidade: baseInsumo(i.unidadeDose).unidade, emb: { quantidade: 0, unidade: '' } }, v);
+  const faltam = itens.filter((i) => i.situacao !== 'suficiente');
+  return (
+    <div className="conferencia-estoque">
+      <strong className="small">Conferência de estoque · {fmt(itens[0].area, 2)} ha nos talhões escolhidos</strong>
+      <div className="tabela-wrap">
+        <table className="tabela-detalhe tabela-conferencia">
+          <thead>
+            <tr>
+              <th>Produto</th>
+              <th>Dose/ha</th>
+              <th>Necessário</th>
+              <th>Disponível</th>
+              <th>Saldo após</th>
+              <th>Falta</th>
+              <th>Situação</th>
+            </tr>
+          </thead>
+          <tbody>
+            {itens.map((i) => (
+              <tr key={i.produto} className={i.situacao === 'suficiente' ? 'ok' : 'falta'}>
+                <td>{i.produto}</td>
+                <td>{qtdExtenso(i.dose, i.unidadeDose, 3)}</td>
+                <td>{q(i, i.necessario)}</td>
+                <td>{i.item ? q(i, i.disponivel) : '—'}</td>
+                <td>{i.item ? q(i, i.saldoApos) : '—'}</td>
+                <td>{i.falta > 1e-6 ? q(i, i.falta) : i.situacao === 'sem estoque' ? q(i, i.necessario) : '—'}</td>
+                <td>
+                  <span className={'etiqueta ' + (i.situacao === 'suficiente' ? 'ok' : 'alerta')}>{i.situacao === 'suficiente' ? 'Suficiente' : i.situacao === 'sem estoque' ? 'Sem estoque' : 'Insuficiente'}</span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={'estoque-situacao ' + (faltam.length ? 'insuficiente' : 'suficiente')} role="status">
+        {faltam.length
+          ? `Estoque insuficiente para ${faltam.map((i) => i.produto).join(', ')}. Registre a compra em Compra X Preço.`
+          : 'Estoque suficiente para todos os produtos. A baixa do estoque acontece ao salvar a aplicação.'}
+      </p>
     </div>
   );
 }

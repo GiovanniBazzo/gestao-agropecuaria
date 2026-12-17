@@ -62,7 +62,7 @@ export function Resultados() {
         desc="Custos de plantios, aplicações e custos detalhados cruzados com a colheita, por safra, talhão e cultura. Informe só o preço da saca: o resto é calculado."
         sector="financeiro"
         actions={
-          <button className="btn" onClick={() => printPage(`Resultados — ${farm.nome}`)}>
+          <button className="btn" onClick={() => printPage(`Resultados — ${farm.nome}`, safraFiltro === '*' ? 'todas as safras' : `safra ${safraFiltro}`)}>
             Exportar PDF
           </button>
         }
@@ -311,7 +311,7 @@ export function ResumoCustos() {
         desc="Custos de consumo (lançados e automáticos), separados do fluxo de caixa. Informe a área de referência para não somar áreas de aplicações repetidas."
         sector="agricultura"
         actions={
-          <button className="btn" onClick={() => printPage(`Resumo de custos — ${farm.nome}`)}>
+          <button className="btn" onClick={() => printPage(`Resumo de custos — ${farm.nome}`, safraFiltro === '*' ? 'todas as safras' : `safra ${safraFiltro}`)}>
             Exportar PDF
           </button>
         }

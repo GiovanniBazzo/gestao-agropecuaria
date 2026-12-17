@@ -11,7 +11,7 @@ type Guia = (typeof GUIAS)[number];
 export function Contratos() {
   const { guia } = useParams();
   const nav = useNavigate();
-  const { farm, rows } = useApp();
+  const { farm, rows, safraFiltro } = useApp();
   const atual: Guia = GUIAS.includes(guia as Guia) ? (guia as Guia) : 'contratos';
   const s = SECTIONS[atual];
   return (
@@ -21,7 +21,7 @@ export function Contratos() {
         desc={s.desc}
         sector="financeiro"
         actions={
-          <button className="btn" onClick={() => printPage(`${atual === 'arrendamentos' ? 'Arrendamentos' : 'Contratos'} — ${farm.nome}`)}>
+          <button className="btn" onClick={() => printPage(`${atual === 'arrendamentos' ? 'Arrendamentos' : 'Contratos'} — ${farm.nome}`, safraFiltro === '*' ? 'todas as safras' : `safra ${safraFiltro}`)}>
             Exportar PDF
           </button>
         }
