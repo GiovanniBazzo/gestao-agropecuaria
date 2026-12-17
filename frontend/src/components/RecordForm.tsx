@@ -50,6 +50,7 @@ import { TalhoesAplicacaoEditor } from './TalhoesAplicacao.tsx';
 import { ParcelasEditor, AntecipacoesEditor } from './Parcelas.tsx';
 import { ParcelasArrendamentoEditor, TalhoesArrendamentoEditor } from './Arrendamento.tsx';
 import { SoloTabelas } from './SoloTabelas.tsx';
+import { ComposicaoFertilizante } from './ComposicaoFertilizante.tsx';
 import { RecomendacaoSolo, formulacoesDoEstoque } from './RecomendacaoSolo.tsx';
 import { Combo, type OpcaoCombo } from './Combo.tsx';
 import { InoculantesEditor, CultivaresEditor, FertilizantesEditor, TratamentosEditor, ResumoPlantio } from './PlantioEditors.tsx';
@@ -630,7 +631,7 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
           if (c) {
             if (defensivo) Object.assign(y, { principioAtivo: c.principioAtivo ?? '', classificacao: c.classificacao ?? '' });
             if (inoculante) y.microrganismos = c.microrganismos ?? '';
-            if (adubo) Object.assign(y, { n: c.n ?? '', p: c.p ?? '', k: c.k ?? '', s: c.s ?? '', micros: c.micros ?? [] });
+            if (adubo) Object.assign(y, { n: c.n ?? '', p: c.p ?? '', k: c.k ?? '', s: c.s ?? '', micros: c.micros ?? [], materiaPrima: c.materiaPrima ?? '' });
             if (comEmbalagem && !y.unidade) Object.assign(y, { unidade: c.unidade, tamEmb: c.tamEmb ?? '' });
           }
         }
@@ -736,19 +737,7 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
                 Remover
               </button>
             </div>
-            {adubo && (
-              <div className="linha-campos composicao">
-                {num(i, 'n', 'N (%)', x)}
-                {num(i, 'p', 'P₂O₅ (%)', x)}
-                {num(i, 'k', 'K₂O (%)', x)}
-                {num(i, 's', 'S (%)', x)}
-                <MicrosEditor
-                  field={{ name: 'micros', label: 'Micronutrientes', type: 'micros' }}
-                  value={x.micros?.length ? JSON.stringify(x.micros) : ''}
-                  onChange={(v) => mudar(i, { micros: v ? JSON.parse(v) : [] })}
-                />
-              </div>
-            )}
+            {adubo && <ComposicaoFertilizante item={x} indice={i} onChange={(p) => mudar(i, p)} />}
             {semente && sem > 0 && (
               <p className="item-resumo">
                 {fmt(sem, 0)} sementes{n(x.pms) > 0 ? ` · ${qtdExtenso((sem * n(x.pms)) / 1e6, 'kg', 1)}` : ''}

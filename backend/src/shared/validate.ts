@@ -79,10 +79,6 @@ export type Errors = Record<string, string>;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const lower = (s?: string) => (s ?? '').trim().toLocaleLowerCase('pt-BR');
 const dec = (v: unknown) => String(v ?? '').replace(',', '.').trim();
-const pctMicros = (v: unknown) =>
-  (Array.isArray(v) ? v : [])
-    .filter((m) => m && MICRONUTRIENTES.includes(m.nome))
-    .map((m) => ({ nome: String(m.nome), pct: dec(m.pct) }));
 
 /** Limpa um produto da compra conforme a categoria (sementes: embalagem e PMS; fertilizantes: embalagem e composição). */
 function limparItem(i: ItemCompra, categoria: string, cultura?: string): ItemCompra {
@@ -111,8 +107,13 @@ function limparItem(i: ItemCompra, categoria: string, cultura?: string): ItemCom
   if (categoria === 'Fertilizantes') {
     if (out.unidade === 'sc' || out.unidade === 'big bag') out.kgEmb = dec(i.kgEmb) || String(kgPorEmbalagemPadrao(out.unidade));
     for (const k of ['n', 'p', 'k', 's'] as const) if (has(i[k])) out[k] = dec(i[k]);
-    const micros = pctMicros(i.micros);
+    // Ca, Mg, micronutrientes e outros nutrientes (nome livre) da garantia do produto
+    const vistos = new Set<string>();
+    const micros = (Array.isArray(i.micros) ? i.micros : [])
+      .filter((m) => m && String(m.nome ?? '').trim() && !vistos.has(String(m.nome).trim()) && vistos.add(String(m.nome).trim()))
+      .map((m) => ({ nome: String(m.nome).trim(), pct: dec(m.pct) }));
     if (micros.length) out.micros = micros;
+    if (has(i.materiaPrima)) out.materiaPrima = String(i.materiaPrima).trim();
   }
   return out;
 }

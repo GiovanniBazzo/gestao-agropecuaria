@@ -173,6 +173,7 @@ export interface ItemCompra {
   k?: string;
   s?: string;
   micros?: { nome: string; pct: string }[];
+  materiaPrima?: string;
   /** Defensivos e outros: classificação, princípio ativo, lote e validade. */
   classificacao?: string;
   principioAtivo?: string;
@@ -323,15 +324,19 @@ export interface Composicao {
   k: string;
   s: string;
   micros: { nome: string; pct: string }[];
+  /** Matéria-prima (ex.: cloreto de potássio, MAP): identifica o produto além do nome comercial. */
+  materiaPrima?: string;
 }
 const temComposicao = (c: Partial<Composicao>) => [c.n, c.p, c.k, c.s].some(has) || (c.micros?.length ?? 0) > 0;
 /** "NPK 02-20-20 · S 5% · Zn 0,5%" */
 export function textoComposicao(c: Partial<Composicao> | null | undefined) {
-  if (!c || !temComposicao(c)) return '';
+  if (!c) return '';
+  if (!temComposicao(c)) return has(c.materiaPrima) ? String(c.materiaPrima) : '';
   const p2 = (v?: string) => (has(v) ? fmt(n(v), 2).padStart(2, '0') : '00');
   const partes = [`NPK ${p2(c.n)}-${p2(c.p)}-${p2(c.k)}`];
   if (has(c.s)) partes.push(`S ${fmt(n(c.s), 2)}%`);
   for (const m of c.micros ?? []) partes.push(`${m.nome} ${fmt(n(m.pct), 2)}%`);
+  if (has(c.materiaPrima)) partes.unshift(String(c.materiaPrima));
   return partes.join(' · ');
 }
 
@@ -445,8 +450,8 @@ export function estoqueInsumos(db: Db, ignorar?: string): SaldoInsumo[] {
     if (has(l.microrganismos)) e.microrganismos = l.microrganismos!.trim();
     e.emb = { unidade: l.unidade, quantidade: porEmb };
     if (n(l.pms) > 0) e.pms = n(l.pms);
-    const comp = { n: l.n ?? '', p: l.p ?? '', k: l.k ?? '', s: l.s ?? '', micros: Array.isArray(l.micros) ? l.micros : [] };
-    if (temComposicao(comp)) e.composicao = comp;
+    const comp = { n: l.n ?? '', p: l.p ?? '', k: l.k ?? '', s: l.s ?? '', micros: Array.isArray(l.micros) ? l.micros : [], materiaPrima: l.materiaPrima ?? '' };
+    if (temComposicao(comp) || has(comp.materiaPrima)) e.composicao = comp;
     e.lotes.push({ lote: (l.lote ?? '').trim(), validade: l.validade ?? '', data: l.data, fornecedor: l.fornecedor, comprado: q, usado: 0, saldo: q });
     e.movimentos.push({
       data: l.data, safra: l.safra || safraDaData(l.data), tipo: 'Entrada', quantidade: q, cultura: l.cultura ?? '', talhao: '', lote: l.lote ?? '',

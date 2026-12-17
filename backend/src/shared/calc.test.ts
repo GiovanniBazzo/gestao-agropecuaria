@@ -304,10 +304,10 @@ describe('plantio e colheita usam a área do talhão', () => {
     expect(normalizeRecord('plantios', { talhao: 't', cultura: 'Soja' }, db).area).toBe('50');
     expect(normalizeRecord('plantios', { talhao: 't', cultura: 'Soja', area: '30' }, db).area).toBe('30');
   });
-  it('micronutrientes com % no fertilizante comprado', () => {
-    const itens = JSON.stringify([{ produto: '02-20-20', quantidade: '10', unidade: 'sc', preco: '150', p: '20', micros: [{ nome: 'B', pct: '0,5' }, { nome: 'X', pct: '1' }] }]);
+  it('micronutrientes e outros nutrientes com % no fertilizante comprado', () => {
+    const itens = JSON.stringify([{ produto: '02-20-20', quantidade: '10', unidade: 'sc', preco: '150', p: '20', micros: [{ nome: 'B', pct: '0,5' }, { nome: 'Si', pct: '1' }, { nome: '  ', pct: '2' }], materiaPrima: ' MAP ' }]);
     const r = normalizeRecord('precos', { data: '2025-08-01', tipo: 'Compra', categoria: 'Fertilizantes', itens }, db);
-    expect(JSON.parse(r.itens)[0]).toMatchObject({ kgEmb: '50', p: '20', micros: [{ nome: 'B', pct: '0.5' }] });
+    expect(JSON.parse(r.itens)[0]).toMatchObject({ kgEmb: '50', p: '20', micros: [{ nome: 'B', pct: '0.5' }, { nome: 'Si', pct: '1' }], materiaPrima: 'MAP' });
     const ruim = JSON.stringify([{ produto: 'X', quantidade: '1', unidade: 'kg', preco: '1', micros: [{ nome: 'Zn', pct: '' }] }]);
     expect(validateRecord('precos', { data: '2025-08-01', tipo: 'Compra', categoria: 'Fertilizantes', itens: ruim }, db).itens).toMatch(/micronutriente/);
   });

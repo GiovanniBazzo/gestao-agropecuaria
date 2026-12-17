@@ -72,7 +72,7 @@ export function SoloTabelas({ rec, compacto }: { rec: Rec; compacto?: boolean })
                     <td>
                       {nome} {un && <span className="muted small">({un})</span>}
                     </td>
-                    <td className={'c' + (nv ? ` nivel nivel-${nv}` : '')}>{x?.valor !== null && x?.valor !== undefined ? fmt(x.valor, casas ?? 2) : '—'}</td>
+                    <td className={'c' + (nv ? ` nivel nivel-${nv}` : '')} title={[x?.rotulo || x?.classe, x?.nota, x?.ref ? refTexto(x.ref) : ''].filter(Boolean).join(' · ') || undefined}>{x?.valor !== null && x?.valor !== undefined ? fmt(x.valor, casas ?? 2) : '—'}</td>
                     <td className={nv ? `nivel nivel-${nv}` : ''}>
                       {(x?.rotulo || x?.classe || '') || (x?.valor !== null && x?.valor !== undefined ? '' : '')}
                       {x?.nota && <small className="nota-solo">{x.nota}</small>}
@@ -158,7 +158,7 @@ export function SoloTabelasMulti({ camadas }: { camadas: Rec[] }) {
                       const x = it[campo];
                       const nv = x?.classe ? solo.NIVEL[x.classe] : 0;
                       return (
-                        <td key={i} className={'c' + (nv ? ` nivel nivel-${nv}` : '')} title={x?.nota}>
+                        <td key={i} className={'c' + (nv ? ` nivel nivel-${nv}` : '')} title={[x?.rotulo || x?.classe, x?.nota, x?.ref ? refTexto(x.ref) : ''].filter(Boolean).join(' · ') || undefined}>
                           {x?.valor !== null && x?.valor !== undefined ? fmt(x.valor, casas ?? 2) : '—'}
                           {(x?.rotulo || x?.classe) && <small className="nota-solo">{x.rotulo || x.classe}</small>}
                         </td>

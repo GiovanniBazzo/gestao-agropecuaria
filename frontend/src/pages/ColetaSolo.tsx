@@ -2,7 +2,7 @@
 // e os resultados químicos de cada camada lado a lado, com a cor da classe enquanto se digita.
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
-import { SECTIONS, solo, today, fmtDate, type Rec } from '@agro/shared';
+import { SECTIONS, solo, today, fmtDate, n, type Rec } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { PageHeader, Panel } from '../components/ui.tsx';
@@ -94,7 +94,7 @@ export function ColetaSolo() {
     ...secoesSoloMulti(registros),
     ...(() => {
       const ref = solo.amostraReferencia(registros);
-      return ref ? secoesRecomendacao(ref.rec, ref.camada1020, ref.descricao, 'Recomendação') : [];
+      return ref ? secoesRecomendacao({ ...ref.rec, formulacao: registros[0]?.formulacao ?? ref.rec.formulacao }, ref.camada1020, ref.descricao, 'Recomendação', { db, area: n((db.areas ?? []).find((a) => a.id === ref.rec.talhao)?.area) }) : [];
     })(),
   ];
 

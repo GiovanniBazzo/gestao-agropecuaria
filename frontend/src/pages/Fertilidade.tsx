@@ -2,14 +2,14 @@
 // aprovação técnica, histórico e comparação. Regras em backend/src/shared/solo (Manual RS/SC 2016).
 import { useState, type CSSProperties } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { solo, estoqueInsumos, textoSaldo, fmt, fmtDate, money, n, addDays, today, type Rec } from '@agro/shared';
+import { solo, estoqueInsumos, textoSaldo, fertilizantesDoEstoque, planejarAdubacao, composicaoDoProduto, has, fmt, fmtDate, money, n, addDays, today, type Rec, type FonteNutriente } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { ModulePage } from './ModulePage.tsx';
 import { Empty, Metrics, PageHeader, Panel, Tabs } from '../components/ui.tsx';
 import { LineChart } from '../components/charts.tsx';
 import { SoloTabelas, SoloTabelasMulti, TABELAS_SOLO, secoesSolo, secoesSoloMulti, refTexto, LegendaSolo } from '../components/SoloTabelas.tsx';
-import { RecomendacaoSolo, camada1020, secoesRecomendacao } from '../components/RecomendacaoSolo.tsx';
+import { RecomendacaoSolo, camada1020, secoesRecomendacao, PontosFornecidos, BarrasAtendimento } from '../components/RecomendacaoSolo.tsx';
 import { familiasDeTalhoes } from '../relatorioTalhao.ts';
 import { baixar, gerarXlsx, imprimirRelatorio, type Secao } from '../exportar.ts';
 
@@ -104,22 +104,13 @@ function relatorioSoloTalhao(db: Record<string, Rec[]>, nome: string, analises: 
       return [
         ...secoesSoloMulti(g).map((sec) => ({ ...sec, titulo: `${fmtDate(g[0].data)} ${g[0].amostra} — ${sec.titulo.replace(/^Tabela \d — /, '')}` })),
         { titulo: `${fmtDate(g[0].data)} ${g[0].amostra} — recomendação`, colunas: [{ titulo: 'Item' }, { titulo: 'Valor' }], linhas: [['Talhão', nome], ['Camada de referência', ref.descricao], ['Calagem', cal.indicada ? `${fmt(cal.doseT, 2)} t/ha (PRNT ${g[0].prnt || 100}%)` : 'Sem necessidade'], ['Critério', cal.motivo], ...(ad ? [['Adubação', `N ${ad.n ?? '—'} · P₂O₅ ${ad.p} (${ad.detalheP.tipo ?? '—'}) · K₂O ${ad.k} (${ad.detalheK.tipo ?? '—'}) kg/ha — ${ad.cultura}`] as [string, string]] : [])] } satisfies Secao,
-        ...secoesRecomendacao(ref.rec, ref.camada1020, ref.descricao, `${fmtDate(g[0].data)} ${g[0].amostra}`),
+        ...secoesRecomendacao(ref.rec, ref.camada1020, ref.descricao, `${fmtDate(g[0].data)} ${g[0].amostra}`, { db, area: n((db.areas ?? []).find((a) => a.id === ref.rec.talhao)?.area) }),
       ];
     }),
   ];
 }
 
 // ---------------- Ficha da análise ----------------
-interface Opcao {
-  chave: string;
-  nome: string;
-  n: number;
-  p: number;
-  k: number;
-  precoKg: number;
-  doEstoque: boolean;
-}
 export function FichaAnalise() {
   const { id } = useParams();
   const { db, farm, reload, toast, nameOf } = useApp();
@@ -139,20 +130,35 @@ export function FichaAnalise() {
   const adub = solo.adubacao(r);
   const estoque = estoqueInsumos(db);
   const precoEst = (re: RegExp) => estoque.find((e) => e.unidade === 'kg' && re.test(e.produto))?.preco;
-  const pKcl = n(precoKcl) || precoEst(/kcl|cloreto de pot/i) || 0;
+  const pKcl = n(precoKcl) || precoEst(/kcl|cloreto/i) || 0;
   const pUreia = n(precoUreia) || precoEst(/ureia|uréia/i) || 0;
   const pCalcT = n(precoCalc) || (precoEst(/calc[aá]rio/i) ?? 0) * 1000;
-  // formulações: fertilizantes comprados com composição + a digitada
-  const opcoes: Opcao[] = estoque
-    .filter((e) => e.categoria === 'Fertilizantes' && e.unidade === 'kg')
-    .map((e) => {
-      const comp = e.composicao ? { n: n(e.composicao.n), p: n(e.composicao.p), k: n(e.composicao.k) } : solo.lerFormula(e.produto);
-      return comp && comp.n + comp.p + comp.k > 0 ? { chave: e.chave, nome: e.produto, ...comp, precoKg: e.preco, doEstoque: true } : null;
-    })
-    .filter((x): x is Opcao => !!x);
-  const extraF = solo.lerFormula(extra.nome);
-  if (extraF) opcoes.push({ chave: 'extra', nome: extra.nome.trim(), ...extraF, precoKg: n(extra.preco), doEstoque: false });
-  const planos = adub ? opcoes.map((o) => solo.planejarFormulacao({ n: adub.n, p: adub.p, k: adub.k }, { nome: o.nome, n: o.n, p: o.p, k: o.k, precoKg: o.precoKg }, pKcl, pUreia)) : [];
+  // formulações: fertilizantes do estoque pela composição (cadastro, fórmula N-P-K ou matéria-prima) + a digitada
+  const { fontes, semComposicao } = fertilizantesDoEstoque(db);
+  const candidatas: FonteNutriente[] = fontes.filter((x) => (x.teores.p ?? 0) > 0);
+  const extraC = has(extra.nome) ? composicaoDoProduto(extra.nome, null) : null;
+  if (extraC) candidatas.push({ nome: extra.nome.trim(), ...extraC, precoKg: n(extra.preco), saldo: 0, doEstoque: false });
+  const planos = adub
+    ? candidatas.map((o) => {
+        const plano = planejarAdubacao({ n: adub.n, p: adub.p, k: adub.k, nDispensado: adub.n === null && /soja|feij/i.test(adub.cultura) }, o, fontes, area, { kcl: pKcl, ureia: pUreia });
+        const item = (papel: string) => plano.itens.find((i) => i.papel === papel);
+        const forn = (k: string) => plano.balanco.find((x) => x.nutriente.chave === k)?.fornecido ?? 0;
+        return {
+          plano,
+          formulacao: { nome: o.nome, precoKg: o.precoKg },
+          doseHa: plano.itens[0].kgHa,
+          complementoK: item('Complemento de K₂O')?.kgHa ?? 0,
+          complementoN: item('Complemento de N')?.kgHa ?? 0,
+          fonteK: item('Complemento de K₂O')?.fonte,
+          fonteN: item('Complemento de N')?.fonte,
+          forneceN: forn('n'),
+          forneceP: forn('p'),
+          forneceK: forn('k'),
+          custoHa: plano.custoHa,
+          deficit: plano.itens.some((i) => i.deficit > 0),
+        };
+      })
+    : [];
   const menor = planos.length ? Math.min(...planos.filter((p) => p.custoHa > 0).map((p) => p.custoHa)) : 0;
   const escolhido = planos.find((p) => p.formulacao.nome === escolha) ?? null;
   const custoCalHa = cal.doseT * pCalcT;
@@ -189,8 +195,8 @@ export function FichaAnalise() {
     const pl = planoSalvo();
     const itens: { produto: string; kg: number; preco: number }[] = [];
     if (escolhido) itens.push({ produto: escolhido.formulacao.nome, kg: escolhido.doseHa * area, preco: escolhido.formulacao.precoKg });
-    if (escolhido?.complementoK) itens.push({ produto: 'Cloreto de potássio (KCl)', kg: escolhido.complementoK * area, preco: pKcl });
-    if (escolhido?.complementoN) itens.push({ produto: 'Ureia', kg: escolhido.complementoN * area, preco: pUreia });
+    if (escolhido?.complementoK) itens.push({ produto: escolhido.fonteK?.nome ?? 'Cloreto de potássio (KCl)', kg: escolhido.complementoK * area, preco: escolhido.fonteK?.precoKg || pKcl });
+    if (escolhido?.complementoN) itens.push({ produto: escolhido.fonteN?.nome ?? 'Ureia', kg: escolhido.complementoN * area, preco: escolhido.fonteN?.precoKg || pUreia });
     if (cal.doseT) itens.push({ produto: 'Calcário', kg: cal.doseT * 1000 * area, preco: pCalcT / 1000 });
     return { pl, itens: itens.map((i) => ({ ...i, comprar: Math.max(0, i.kg - Math.max(0, saldo(i.produto)?.saldo ?? 0)) })) };
   };
@@ -245,10 +251,8 @@ export function FichaAnalise() {
     { titulo: 'Identificação', colunas: [{ titulo: 'Campo' }, { titulo: 'Valor' }], linhas: [['Propriedade', farm.nome], ['Talhão', nameOf('areas', r.talhao)], ['Safra', r.safra], ['Data da coleta', fmtDate(r.data)], ['Amostra', r.amostra], ['Profundidade', r.profundidade], ['Laboratório', r.laboratorio], ['Situação técnica', r.situacao], ['Responsável', [r.responsavel, r.registro].filter(Boolean).join(' · ')], ['Parecer', r.parecer]] },
     ...secoesSolo(r),
     { titulo: 'Diagnóstico', colunas: [{ titulo: 'Diagnóstico da fertilidade' }], linhas: solo.diagnostico(r).map((d) => [d]) },
-    { titulo: 'Calagem', colunas: [{ titulo: 'Item' }, { titulo: 'Valor' }], linhas: [['Sistema', r.sistema || 'Convencional'], ['Decisão', cal.motivo], ['Dose PRNT 100% (t/ha)', cal.doseT100 ? cal.doseT100.toFixed(2) : '0'], [`Dose com PRNT ${r.prnt || 100}% (t/ha)`, cal.doseT.toFixed(2)], ['Dose no talhão (t)', (cal.doseT * area).toFixed(2)], ['Aplicação', cal.modo], ['Amostragem', cal.amostragem], ['Manual', cal.refs.map(refTexto).join('; ')], ...cal.avisos.map((a) => ['Aviso', a] as [string, string])] },
-    ...(adub ? [{ titulo: 'Adubação', colunas: [{ titulo: 'Nutriente' }, { titulo: 'kg/ha', tipo: 'numero' as const }, { titulo: 'kg no talhão', tipo: 'numero' as const }, { titulo: 'Observação' }], linhas: [['N', adub.n, adub.n !== null ? adub.n * area : null, adub.nFaixa ? `faixa ${adub.nFaixa}` : ''], ['P₂O₅', adub.p, adub.p * area, `P ${adub.classeP ?? '—'}${adub.pAte ? ' (até)' : ''}`], ['K₂O', adub.k, adub.k * area, `K ${adub.classeK ?? '—'}${adub.kAte ? ' (até)' : ''}`], ...adub.notas.map((t) => ['Nota', null, null, t] as [string, null, null, string])] } satisfies Secao] : []),
-    ...secoesRecomendacao(r, c10, r.profundidade, 'Recomendação').slice(-1),
-    ...(planos.length ? [{ titulo: 'Formulações', colunas: [{ titulo: 'Formulação' }, { titulo: 'kg/ha', tipo: 'numero' as const }, { titulo: 'KCl kg/ha', tipo: 'numero' as const }, { titulo: 'Ureia kg/ha', tipo: 'numero' as const }, { titulo: 'Custo/ha', tipo: 'dinheiro' as const }, { titulo: 'Custo no talhão', tipo: 'dinheiro' as const }], linhas: planos.map((p) => [p.formulacao.nome, Math.round(p.doseHa), Math.round(p.complementoK), Math.round(p.complementoN), p.custoHa, p.custoHa * area]) } satisfies Secao] : []),
+    ...secoesRecomendacao({ ...r, formulacao: escolha || r.formulacao }, c10, r.profundidade, 'Recomendação', { db, area }),
+    ...(planos.length ? [{ titulo: 'Formulações', colunas: [{ titulo: 'Formulação' }, { titulo: 'kg/ha', tipo: 'numero' as const }, { titulo: 'Compl. K₂O kg/ha', tipo: 'numero' as const }, { titulo: 'Compl. N kg/ha', tipo: 'numero' as const }, { titulo: 'Custo/ha', tipo: 'dinheiro' as const }, { titulo: 'Custo no talhão', tipo: 'dinheiro' as const }], linhas: planos.map((p) => [p.formulacao.nome, Math.round(p.doseHa), Math.round(p.complementoK), Math.round(p.complementoN), p.custoHa, p.custoHa * area]) } satisfies Secao] : []),
   ];
   const tituloRel = `Análise de solo ${r.amostra} — ${nameOf('areas', r.talhao)} — ${farm.nome}`;
 
@@ -326,8 +330,8 @@ export function FichaAnalise() {
                     <th>Formulação</th>
                     <th className="n">Dose (kg/ha)</th>
                     <th className="n">Fornece N-P₂O₅-K₂O</th>
-                    <th className="n">KCl (kg/ha)</th>
-                    <th className="n">Ureia (kg/ha)</th>
+                    <th className="n">Compl. K₂O (kg/ha)</th>
+                    <th className="n">Compl. N (kg/ha)</th>
                     <th className="n">Custo por hectare</th>
                     <th className="n">Custo no talhão</th>
                     <th>Estoque</th>
@@ -349,8 +353,8 @@ export function FichaAnalise() {
                         <td className="n">
                           {fmt(p.forneceN, 0)}-{fmt(p.forneceP, 0)}-{fmt(p.forneceK, 0)}
                         </td>
-                        <td className="n">{p.complementoK ? fmt(p.complementoK, 0) : '—'}</td>
-                        <td className="n">{p.complementoN ? fmt(p.complementoN, 0) : '—'}</td>
+                        <td className="n" title={p.fonteK?.nome}>{p.complementoK ? `${fmt(p.complementoK, 0)} ${p.fonteK?.doEstoque ? `(${p.fonteK.nome})` : '(KCl)'}` : '—'}</td>
+                        <td className="n" title={p.fonteN?.nome}>{p.complementoN ? `${fmt(p.complementoN, 0)} ${p.fonteN?.doEstoque ? `(${p.fonteN.nome})` : '(ureia)'}` : '—'}</td>
                         <td className="n">{p.formulacao.precoKg ? money(p.custoHa) : 'informe o preço'}</td>
                         <td className="n">{p.formulacao.precoKg ? money(p.custoHa * area) : '—'}</td>
                         <td className="small">{est ? (est.saldo >= precisa ? `suficiente (${textoSaldo(est, est.saldo)})` : `faltam ${textoSaldo(est, precisa - Math.max(0, est.saldo))}`) : 'sem estoque'}</td>
@@ -361,9 +365,17 @@ export function FichaAnalise() {
               </table>
             </div>
           ) : (
-            <p className="muted small">Nenhum fertilizante com composição no estoque. Digite uma formulação acima (ex.: 05-30-15) ou cadastre a compra com N, P₂O₅ e K₂O.</p>
+            <p className="muted small">Nenhum fertilizante com fósforo e composição conhecida no estoque. Digite uma formulação acima (ex.: 05-30-15) ou cadastre a compra com a garantia ou a matéria-prima.</p>
           )}
-          <p className="muted small">A dose atende o P₂O₅ recomendado; falta de K₂O é completada com KCl (60%) e de N com ureia (45%) em cobertura.</p>
+          <p className="muted small">A dose atende o P₂O₅ recomendado; o K₂O e o N que faltam vêm da fonte simples do estoque de menor custo (cloreto de potássio, ureia etc., reconhecidos pela composição ou matéria-prima). Sem fonte no estoque, considera KCl (60%) e ureia (45%) aos preços informados.</p>
+          {semComposicao.length > 0 && <p className="aviso-rascunho small">Fertilizantes sem composição (fora da comparação): {semComposicao.map((e) => e.produto).join(', ')}. Informe a garantia ou a matéria-prima na compra.</p>}
+          {escolhido && (
+            <>
+              <h4 className="sub-secao">Pontos fornecidos — {escolhido.formulacao.nome}</h4>
+              <PontosFornecidos plano={escolhido.plano} />
+              <BarrasAtendimento balanco={escolhido.plano.balanco} />
+            </>
+          )}
           <Metrics
             items={[
               { label: 'Calagem por hectare', value: money(custoCalHa) },

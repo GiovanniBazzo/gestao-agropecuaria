@@ -9,6 +9,8 @@ import {
   unidadeExtenso,
   qtdExtenso,
   textoComposicao,
+  composicaoDoProduto,
+  NUTRIENTES,
   CATEGORIAS_COMPRA,
   money,
   fmt,
@@ -128,7 +130,7 @@ export function SaldoInsumos(props: { categoria?: string; titulo?: string }) {
                     <td>
                       <strong>{e.produto}</strong>
                       <div className="muted small">
-                        {[!categoria ? e.categoria : '', e.culturas.join(', '), e.categoria === 'Fertilizantes' ? textoComposicao(e.composicao) : ''].filter(Boolean).join(' · ')}
+                        {[!categoria ? e.categoria : '', e.culturas.join(', '), e.categoria === 'Fertilizantes' ? textoComposicao(e.composicao) || composicaoReconhecida(e.produto) : ''].filter(Boolean).join(' · ')}
                       </div>
                     </td>
                     {comClasse && <td>{e.classificacoes.join(', ') || '—'}</td>}
@@ -259,4 +261,12 @@ function DetalheInsumo({ e }: { e: SaldoInsumo }) {
       </div>
     </>
   );
+}
+
+/** Composição deduzida do nome (fórmula N-P-K ou matéria-prima), quando a compra não trouxe a garantia. */
+function composicaoReconhecida(produto: string) {
+  const c = composicaoDoProduto(produto, null);
+  if (!c) return 'sem composição';
+  const t = Object.entries(c.teores).map(([k, v]) => `${NUTRIENTES.find((x) => x.chave === k)?.simbolo ?? k} ${v}%`).join(' · ');
+  return `${c.materiaPrima ? c.materiaPrima + ' · ' : ''}${t} (pelo nome)`;
 }

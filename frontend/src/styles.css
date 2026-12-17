@@ -1896,3 +1896,71 @@ table.tabela-ocupacoes th, table.tabela-ocupacoes td { text-align: center; verti
 table.tabela-ocupacoes th:nth-child(2), table.tabela-ocupacoes td:nth-child(2) { text-align: left; }
 table.tabela-ocupacoes td.acoes { white-space: normal; width: 1%; }
 table.tabela-ocupacoes td.acoes .btn { display: block; margin: 0 auto; }
+
+/* fertilidade: a cor da classe vale também ao passar o cursor (o realce da linha não apaga o valor) */
+table tbody tr td.nivel, table tbody tr:hover td.nivel { background: var(--nv); color: var(--nv-txt); }
+table tbody tr:hover td.nivel { box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.12); }
+table.tabela-solo td.c, table.tabela-solo th.c { text-align: center; vertical-align: middle; }
+table.tabela-solo td[title] { cursor: help; }
+
+/* ---------- Fertilidade: memória em seções numeradas, pontos fornecidos e atendimento ---------- */
+.memoria-secoes { display: flex; flex-direction: column; gap: 10px; }
+.rec-topo { display: flex; justify-content: flex-end; }
+.interruptor { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-sm); color: var(--tinta-2); cursor: pointer; }
+.secao-rec { border: 1px solid var(--linha); border-radius: var(--r-painel); background: var(--papel); }
+.secao-rec > summary { cursor: pointer; padding: 10px 14px; font-weight: 600; font-size: var(--t-base); display: flex; align-items: center; gap: 10px; list-style: none; }
+.secao-rec > summary::-webkit-details-marker { display: none; }
+.secao-rec > summary::after { content: '▸'; margin-left: auto; color: var(--tinta-3); transition: transform 0.15s; }
+.secao-rec[open] > summary::after { transform: rotate(90deg); }
+.secao-rec[open] > summary { border-bottom: 1px solid var(--linha); }
+.secao-num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--mata); color: #fff; font-size: var(--t-xs); font-weight: 700; flex: none; }
+.secao-corpo { padding: 12px 14px; }
+.secao-corpo > :first-child { margin-top: 0; }
+.tabela-chave-valor th { text-align: left; font-weight: 500; color: var(--tinta-2); width: 40%; }
+.tabela-detalhe td.c, .tabela-detalhe th.c { text-align: center; }
+.resultado-destaque { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.resultado-destaque > div { background: var(--ok-claro); border-radius: var(--r-campo); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.resultado-destaque span { font-size: var(--t-xs); color: var(--tinta-2); text-transform: uppercase; letter-spacing: 0.03em; }
+.resultado-destaque strong { font-size: var(--t-md); color: var(--mata-escura); font-variant-numeric: tabular-nums; }
+.sub-secao { margin: 14px 0 6px; font-size: var(--t-sm); text-transform: uppercase; letter-spacing: 0.04em; color: var(--tinta-2); }
+.tabela-pontos tfoot td { font-weight: 600; background: var(--nevoa); }
+.tabela-pontos tfoot tr.total td { border-top: 2px solid var(--linha-forte); }
+.tabela-pontos td.dif.s-deficit { color: var(--alerta); }
+.tabela-pontos td.dif.s-excedente { color: var(--grao); }
+.tabela-pontos td.dif.s-atendido { color: var(--ok); }
+.barras-atendimento { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.barra-linha { display: grid; grid-template-columns: 52px minmax(120px, 1fr) 150px 110px; grid-template-areas: 'nome trilho valor sit' '. texto texto texto'; align-items: center; column-gap: 10px; row-gap: 2px; }
+.barra-nome { grid-area: nome; font-weight: 600; }
+.barra-trilho { grid-area: trilho; display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--nevoa); border: 1px solid var(--linha); }
+.barra-trilho > span { height: 100%; }
+.barra-ok { background: #1e8449; }
+.barra-def { background: #e74c3c; }
+.barra-exc { background: #f1c40f; }
+.barra-falta { background: repeating-linear-gradient(45deg, #f8e5e2, #f8e5e2 4px, #f2c9c3 4px, #f2c9c3 8px); }
+.barra-cinza { background: #b8bfba; }
+.barra-valor { grid-area: valor; text-align: right; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.barra-linha > .etiqueta { grid-area: sit; justify-self: center; }
+.barra-texto { grid-area: texto; }
+.legenda-barras { margin: 4px 0 0; }
+.legenda-barras .leg { display: inline-block; width: 12px; height: 10px; border-radius: 2px; vertical-align: middle; }
+.leg.ok { background: #1e8449; } .leg.exc { background: #f1c40f; } .leg.def { background: #e74c3c; } .leg.cinza { background: #b8bfba; }
+@media (max-width: 640px) {
+  .barra-linha { grid-template-columns: 44px 1fr; grid-template-areas: 'nome trilho' 'valor valor' 'sit sit' 'texto texto'; }
+  .barra-valor { text-align: left; }
+  .barra-linha > .etiqueta { justify-self: start; }
+}
+@media print {
+  .secao-rec { break-inside: auto; border: none; }
+  .secao-rec > summary::after { display: none; }
+  .barra-trilho > span { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+/* cadastro de fertilizantes: matérias-primas e composição */
+.composicao-fert { border: 1px dashed var(--linha-forte); border-radius: var(--r-campo); padding: 8px 12px 10px; margin-top: 8px; }
+.composicao-fert legend { font-weight: 600; font-size: var(--t-sm); padding: 0 4px; }
+.composicao-fert .linha-campos { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.composicao-fert .mini.nutr { width: 78px; }
+.composicao-fert .mini.nutr input { width: 100%; text-align: center; }
+.composicao-fert .mini.largo { min-width: 240px; flex: 1; }
+.nutr-grupo { margin-top: 8px; }
+.nutr-titulo { display: block; font-size: var(--t-xs); color: var(--tinta-2); text-transform: uppercase; letter-spacing: 0.03em; margin-bottom: 2px; }
+.dica.alerta-txt { color: var(--alerta); }
