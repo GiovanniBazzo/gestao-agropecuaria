@@ -161,3 +161,33 @@ describe('resultado financeiro do talhão', () => {
     expect(resultadoTalhao(tudo, new Set(['a']))[0]).toMatchObject({ situacao: 'Definitivo', receitaRealizada: 72000 });
   });
 });
+
+describe('receitas passivas com prazo', () => {
+  it('prazo determinado: término, recebimentos, recebido e a receber; prorrogação sem alterar o passado', async () => {
+    const { normalizeRecord, validateRecord } = await import('./validate.ts');
+    const { ocorrenciasReceita, resumoReceita } = await import('./calc.ts');
+    const base: Rec = { id: 'r1', fonte: 'Aluguel', descricao: 'Casa', valor: '1000', periodicidade: 'Trimestral', inicio: '2025-01-10', situacao: 'Ativa', prazo: 'Determinado', duracaoAnos: '2' };
+    const db: Record<string, Rec[]> = { financeiro: [{ id: 'f1', tipo: 'Receita', status: 'Realizado', valor: '1000', data: '2025-01-10', origem: 'receitas:r1:2025-01-10' }] };
+    const r = { ...normalizeRecord('receitas', base, db), id: 'r1' } as Rec;
+    expect(r.termino).toBe('2027-01-09');
+    expect(ocorrenciasReceita(r, '2099-01-01')).toHaveLength(8);
+    expect(r.previsto).toBe('8000');
+    expect(r.recebido).toBe('1000');
+    expect(r.pendente).toBe('7000');
+    // reajuste a partir de 2026-01-10 não muda os recebimentos anteriores
+    const rj = { ...normalizeRecord('receitas', { ...r, valor: '1200', reajusteDesde: '2026-01-10' }, { ...db, receitas: [r] }), id: 'r1' } as Rec;
+    const ocs = ocorrenciasReceita(rj, '2099-01-01');
+    expect(ocs.slice(0, 4).every((o) => o.valor === 1000)).toBe(true);
+    expect(ocs.slice(4).every((o) => o.valor === 1200)).toBe(true);
+    // prorrogação para 3 anos
+    const pr = { ...normalizeRecord('receitas', { ...rj, duracaoAnos: '3' }, { ...db, receitas: [rj] }), id: 'r1' } as Rec;
+    expect(pr.termino).toBe('2028-01-09');
+    expect(ocorrenciasReceita(pr, '2099-01-01')).toHaveLength(12);
+    expect(resumoReceita(pr, db, '2030-01-01').encerradoPeloPrazo).toBe(true);
+    expect(validateRecord('receitas', { ...base, duracaoAnos: '' }, db).duracaoAnos).toBeTruthy();
+    // indeterminado: segue gerando
+    const ind = { ...normalizeRecord('receitas', { ...base, prazo: 'Indeterminado' }, db), id: 'r1' } as Rec;
+    expect(ind.termino).toBeUndefined();
+    expect(ocorrenciasReceita(ind, '2035-01-01').length).toBeGreaterThan(30);
+  });
+});

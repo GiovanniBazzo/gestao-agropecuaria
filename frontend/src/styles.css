@@ -1987,3 +1987,8 @@ table.tabela-financeiro tfoot td { text-align: center; }
   table.tabela-financeiro { min-width: 0; }
   table.tabela-financeiro .sel, table.tabela-financeiro .acoes { display: none; }
 }
+table.tabela-receitas th, table.tabela-receitas td { vertical-align: middle; padding: 7px 8px; }
+table.tabela-receitas th.n, table.tabela-receitas td.n, table.tabela-receitas .col-vigencia, table.tabela-receitas .col-periodicidade, table.tabela-receitas .col-situacao { text-align: center; }
+table.tabela-receitas th { white-space: normal; }
+table.tabela-receitas td.acoes { white-space: normal; width: 1%; text-align: center; }
+table.tabela-receitas td.acoes .btn { display: block; margin: 0 auto; padding: 2px 4px; line-height: 1.5; font-size: 12.5px; }

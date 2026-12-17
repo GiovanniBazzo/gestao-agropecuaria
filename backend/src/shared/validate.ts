@@ -11,6 +11,9 @@ import {
   parseNPK,
   custoAplicacao,
   addDays,
+  terminoReceita,
+  fmtDate,
+  resumoReceita,
   areaDoMapa,
   parseGeoField,
   itensCompra,
@@ -264,9 +267,32 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
       if (anterior?.situacao !== 'Suspensa' && r.situacao === 'Suspensa') hist.push({ desde: hoje, valor: '0', evento: 'Suspensa' });
       if (anterior?.situacao === 'Suspensa' && r.situacao === 'Ativa') hist.push({ desde: hoje, valor: r.valor ?? '', evento: 'Reativada' });
     }
+    // prazo: determinado (duração em anos, término calculado) ou indeterminado; aumentar a duração prorroga o contrato
+    r.prazo = r.prazo === 'Determinado' ? 'Determinado' : 'Indeterminado';
+    if (r.prazo !== 'Determinado') delete r.duracaoAnos;
+    else r.duracaoAnos = dec(r.duracaoAnos);
+    if (anterior && anterior.prazo === 'Determinado' && r.prazo === 'Determinado' && n(r.duracaoAnos) > n(anterior.duracaoAnos) && n(anterior.duracaoAnos) > 0) {
+      const termAnt = terminoReceita(anterior);
+      hist.push({ desde: termAnt ? addDays(termAnt, 1) : today(), valor: r.valor ?? '', evento: 'Prorrogada' });
+    }
     r.historico = JSON.stringify(hist);
     delete r.reajusteDesde;
+    const res = resumoReceita(r, db);
+    if (res.encerradoPeloPrazo && r.situacao === 'Ativa' && res.termino) {
+      r.situacao = 'Encerrada';
+      r.fim = res.termino;
+    }
     if (r.situacao !== 'Encerrada') delete r.fim;
+    const fin = resumoReceita(r, db);
+    if (fin.termino) r.termino = fin.termino;
+    else delete r.termino;
+    r.vigencia = fin.termino ? `até ${fmtDate(fin.termino)}` : 'Indeterminado';
+    r.numRecebimentos = String(fin.num);
+    r.previsto = String(round(fin.previsto, 2));
+    r.recebido = String(round(fin.recebido, 2));
+    r.pendente = String(round(fin.pendente, 2));
+    if (fin.proximo && r.situacao === 'Ativa') r.proximo = fin.proximo.data;
+    else delete r.proximo;
   }
 
   if (section === 'financiamentos') {
@@ -681,6 +707,8 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
     case 'receitas':
       if (r.situacao === 'Encerrada' && !r.fim) e.fim = 'Informe quando a receita foi encerrada.';
       if (r.fim && r.inicio && r.fim < r.inicio) e.fim = 'Antes do primeiro recebimento.';
+      if (r.prazo === 'Determinado' && !(n(r.duracaoAnos) > 0)) e.duracaoAnos = 'Informe a duração do contrato em anos.';
+      else if (n(r.duracaoAnos) > 99) e.duracaoAnos = 'Duração acima de 99 anos.';
       break;
     case 'patrimonio': {
       const tam = (r.fotos ?? '').length + (r.documentos ?? '').length;

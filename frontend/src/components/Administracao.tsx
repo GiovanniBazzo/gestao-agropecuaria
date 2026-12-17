@@ -96,7 +96,11 @@ export function FinanceiroPainel({ rows }: { rows: Rec[] }) {
   const [baixando, setBaixando] = useState('');
   const hoje = today();
   const contas = rows.filter((r) => r.status === 'Pendente').sort((a, b) => (a.vencimento ?? '9999').localeCompare(b.vencimento ?? '9999'));
-  const fluxo = fluxoDeCaixa(rows);
+  // recebimentos futuros das receitas passivas entram como "a receber" no fluxo (12 meses)
+  const futurasPassivas = previstosPassivas(db, addDays(hoje, 365))
+    .filter((p) => p.data >= hoje)
+    .map((p) => ({ tipo: 'Receita', status: 'Pendente', vencimento: p.data, valor: String(p.valor) }) as Rec);
+  const fluxo = fluxoDeCaixa([...rows, ...futurasPassivas]);
   const recentes = fluxo.filter((m) => m.mes >= addDays(hoje, -365).slice(0, 7));
   const todos = db.financeiro ?? [];
 
@@ -411,8 +415,19 @@ export function ReceitasPainel({ rows }: { rows: Rec[] }) {
             { label: 'Receita anual prevista', value: money(mensal * 12) },
             { label: 'Recebido nos últimos 12 meses', value: money(ano) },
             { label: 'Fontes ativas', value: String(rows.filter((r) => r.situacao === 'Ativa').length) },
+            { label: 'Total previsto nos contratos', value: money(rows.reduce((a, r) => a + n(r.previsto), 0)), sub: 'indeterminados: próximos 12 meses' },
+            { label: 'Recebido', value: money(rows.reduce((a, r) => a + n(r.recebido), 0)) },
+            { label: 'A receber', value: money(rows.reduce((a, r) => a + n(r.pendente), 0)) },
           ]}
         />
+        {(() => {
+          const vencendo = rows.filter((r) => r.situacao === 'Ativa' && r.termino && r.termino <= addDays(hoje, 180));
+          return vencendo.length ? (
+            <p className="aviso-rascunho small">
+              Contrato(s) terminando em até 6 meses: {vencendo.map((r) => `${r.descricao} (${fmtDate(r.termino)})`).join(', ')}. Para renovar ou prorrogar, edite e aumente a duração.
+            </p>
+          ) : null;
+        })()}
         <p className="muted small">Entram no resultado financeiro da propriedade (natureza “Receita passiva”), separadas dos resultados da produção agrícola.</p>
       </Panel>
       <Panel title="Recebimentos previstos">

@@ -1796,7 +1796,9 @@ export function valorReceitaEm(r: Rec, data: string): number {
 export function ocorrenciasReceita(r: Rec, ate: string): { data: string; valor: number }[] {
   if (!r.inicio) return [];
   const passo = mesesDoPeriodo(r.periodicidade);
-  const fim = r.situacao === 'Encerrada' && r.fim ? r.fim : ate;
+  const term = terminoReceita(r);
+  let fim = r.situacao === 'Encerrada' && r.fim ? r.fim : ate;
+  if (term && term < fim) fim = term;
   const out: { data: string; valor: number }[] = [];
   for (let i = 0; i < 600; i++) {
     const d = somarMeses(r.inicio, i * passo);
@@ -1805,6 +1807,28 @@ export function ocorrenciasReceita(r: Rec, ate: string): { data: string; valor: 
     if (v > 0 && !(r.situacao === 'Suspensa' && d > (suspensaDesde(r) ?? '9999'))) out.push({ data: d, valor: v });
   }
   return out;
+}
+/** Último dia do contrato de prazo determinado (início + duração − 1 dia); null no prazo indeterminado. */
+export function terminoReceita(r: Rec): string | null {
+  if (r.prazo !== 'Determinado' || !r.inicio || !(n(r.duracaoAnos) > 0)) return null;
+  return addDays(somarMeses(r.inicio, Math.round(n(r.duracaoAnos) * 12)), -1);
+}
+/** Recebimentos confirmados no financeiro (origem receitas:id:data). */
+export const recebimentosReceita = (r: Rec, db: Db) => (db.financeiro ?? []).filter((f) => (f.origem ?? '').startsWith(`receitas:${r.id}:`) && f.status === 'Realizado');
+/**
+ * Resumo do contrato: no prazo determinado, o previsto vai até o término; no indeterminado, até hoje + 12 meses.
+ * Reajustes valem a partir da data informada, sem alterar o que já foi previsto ou recebido antes.
+ */
+export function resumoReceita(r: Rec, db: Db, hoje = today()) {
+  const termino = terminoReceita(r);
+  const ate = termino ?? somarMeses(hoje, 12);
+  const ocs = ocorrenciasReceita(r, ate);
+  const previsto = ocs.reduce((a, o) => a + o.valor, 0);
+  const recebido = recebimentosReceita(r, db).reduce((a, f) => a + n(f.valor), 0);
+  const conf = new Set(recebimentosReceita(r, db).map((f) => f.origem));
+  const atrasados = ocs.filter((o) => o.data < hoje && !conf.has(chaveRecebimento(r, o.data)));
+  const proximo = ocs.find((o) => o.data >= hoje && !conf.has(chaveRecebimento(r, o.data)));
+  return { termino, ate, previsto, recebido, pendente: Math.max(0, previsto - recebido), num: ocs.length, atrasados, proximo, encerradoPeloPrazo: !!termino && termino < hoje };
 }
 const suspensaDesde = (r: Rec) => (listaJSON(r.historico) as unknown as MarcoReceita[]).filter((h) => h.evento === 'Suspensa').map((h) => h.desde).sort().at(-1);
 export const chaveRecebimento = (r: Rec, data: string) => `receitas:${r.id}:${data}`;
@@ -1936,7 +1960,9 @@ export function indicadores(section: string, r: Rec, db: Db): string[] {
       return out;
     }
     case 'receitas': {
-      const out = [`${money(n(r.valor) / mesesDoPeriodo(r.periodicidade))}/mês`];
+      const res = resumoReceita(r, db);
+      const out = [`${money(n(r.valor) / mesesDoPeriodo(r.periodicidade))}/mês`, res.termino ? `prazo até ${fmtDate(res.termino)} · ${res.num} recebimentos` : 'prazo indeterminado (previsto: próximos 12 meses)'];
+      if (res.atrasados.length) out.push(`${res.atrasados.length} recebimento(s) a confirmar`);
       const prox = ocorrenciasReceita(r, addDays(today(), 400)).find((o) => o.data >= today());
       if (r.situacao === 'Ativa' && prox) out.push(`próximo ${fmtDate(prox.data)}`);
       if (listaJSON(r.historico).length > 1) out.push(`${listaJSON(r.historico).length - 1} alteração(ões)`);

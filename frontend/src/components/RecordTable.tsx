@@ -81,9 +81,9 @@ export function RecordTable(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, q, status, db]);
 
-  const showInd = ['plantios', 'aplicacoes', 'custos', 'colheitas', 'graos', 'precos', 'rebanho', 'forragens', 'alimentacao', 'diesel', 'estoque', 'patrimonio', 'receitas', 'financiamentos'].includes(section);
+  const showInd = ['plantios', 'aplicacoes', 'custos', 'colheitas', 'graos', 'precos', 'rebanho', 'forragens', 'alimentacao', 'diesel', 'estoque', 'patrimonio', 'financiamentos'].includes(section);
   // arrendamentos: indicadores atrás do botão, para a tabela caber sem rolagem lateral
-  const indDetalhe = section === 'arrendamentos';
+  const indDetalhe = section === 'arrendamentos' || section === 'receitas';
   // tabela larga: a unidade fica no cabeçalho e as células mostram só o número
   const unidadeNoCabecalho = section === 'arrendamentos';
 

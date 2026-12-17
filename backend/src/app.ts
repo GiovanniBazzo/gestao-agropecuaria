@@ -256,6 +256,8 @@ app.get(
     const out: Record<string, Rec[]> = Object.fromEntries(SECTION_KEYS.map((k) => [k, []]));
     for (const r of lista) if (SECTIONS[r.section]) out[r.section].push(toClient(r));
     // animais ainda na pastagem: dias de uso e situação até hoje (sem gravar)
+    // receitas passivas: recebido, a receber e próximo recebimento mudam com o financeiro e com a data
+    out.receitas = (out.receitas ?? []).map((r) => ({ ...normalizeRecord('receitas', r, out), id: r.id!, _v: r._v }) as Rec);
     out.ocupacoes = (out.ocupacoes ?? []).map((r) => (r.situacao === 'Encerrada' ? r : ({ ...normalizeRecord('ocupacoes', r, out), id: r.id!, _v: r._v } as Rec)));
     res.json(out);
   }),

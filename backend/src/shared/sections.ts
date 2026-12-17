@@ -197,7 +197,7 @@ export const FONTES_RECEITA_PASSIVA = [
 ];
 export const TIPOS_ANIMAL_PASTAGEM = ['Bovinos de corte', 'Bovinos de leite', 'Ovinos', 'Caprinos', 'Equinos', 'Bubalinos', 'Outros'];
 export const CATEGORIAS_ANIMAL_PASTAGEM = ['Vacas', 'Vacas em lactação', 'Vacas secas', 'Novilhas', 'Terneiros(as)', 'Garrotes', 'Bois', 'Touros', 'Ovelhas', 'Cordeiros', 'Carneiros', 'Cabras', 'Éguas', 'Cavalos', 'Potros', 'Outros'];
-export const PERIODICIDADES = ['Mensal', 'Trimestral', 'Semestral', 'Anual'];
+export const PERIODICIDADES = ['Mensal', 'Bimestral', 'Trimestral', 'Semestral', 'Anual'];
 
 export const CATEGORIAS_FINANCIAMENTO = ['Custeio agrícola', 'Custeio pecuário', 'Investimentos', 'Máquinas', 'Implementos', 'Imóveis', 'Outros'];
 export const SISTEMAS_AMORTIZACAO = ['Price (parcelas iguais)', 'SAC (amortização constante)'];
@@ -1286,12 +1286,21 @@ const list: Section[] = [
       f('reajusteDesde', 'Novo valor vale a partir de', 'date', false, undefined, { hint: 'Ao reajustar, informe desde quando vale o novo valor' }),
       f('periodicidade', 'Periodicidade', 'select', true, PERIODICIDADES),
       f('inicio', 'Primeiro recebimento', 'date', true),
+      f('prazo', 'Prazo do contrato', 'select', false, ['Determinado', 'Indeterminado'], { hint: 'Indeterminado: gera recebimentos até ser encerrado' }),
+      f('duracaoAnos', 'Duração (anos)', 'positive', false, undefined, { showIf: (r) => r.prazo === 'Determinado', hint: 'Para renovar ou prorrogar, aumente a duração; os recebimentos já feitos não mudam' }),
       f('situacao', 'Situação', 'select', true, ['Ativa', 'Suspensa', 'Encerrada']),
       f('fim', 'Encerrada em', 'date', false, undefined, { showIf: (r) => r.situacao === 'Encerrada' }),
       f('obs', 'Observações', 'textarea'),
       f('historico', 'Histórico de valores', 'text', false, undefined, { computed: true }),
+      f('termino', 'Término', 'date', false, undefined, { computed: true }),
+      f('vigencia', 'Vigência', 'text', false, undefined, { computed: true }),
+      f('numRecebimentos', 'Recebimentos previstos', 'number', false, undefined, { computed: true }),
+      f('previsto', 'Total previsto (R$)', 'positive', false, undefined, { computed: true }),
+      f('recebido', 'Recebido (R$)', 'positive', false, undefined, { computed: true }),
+      f('pendente', 'A receber (R$)', 'positive', false, undefined, { computed: true }),
+      f('proximo', 'Próximo recebimento', 'date', false, undefined, { computed: true }),
     ],
-    columns: ['fonte', 'descricao', 'valor', 'periodicidade', 'inicio', 'situacao'],
+    columns: ['descricao', 'fonte', 'valor', 'periodicidade', 'vigencia', 'previsto', 'recebido', 'pendente', 'situacao'],
   },
   {
     key: 'tarefas',
