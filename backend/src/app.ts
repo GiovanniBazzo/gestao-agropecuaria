@@ -366,8 +366,11 @@ async function baixaNaOrigem(farm: Farm, origem: string, status: string, data?: 
 async function syncAnimalWeight(farmId: string, animalId: string, db: Db, byId: Map<string, StoredRecord>) {
   const last = db.pesagens.filter((p) => p.animal === animalId).sort((a, b) => a.data.localeCompare(b.data)).at(-1);
   const animal = byId.get(animalId);
-  if (!animal || !last || animal.data.peso === last.peso) return;
-  await store.updateRecord(farmId, animalId, { ...animal.data, peso: last.peso }, animal.version);
+  if (!animal) return;
+  // sem pesagens (ex.: a única foi excluída), volta ao peso de entrada
+  const peso = last?.peso ?? animal.data.pesoInicial ?? '';
+  if (animal.data.peso === peso || (!last && !peso)) return;
+  await store.updateRecord(farmId, animalId, { ...animal.data, peso }, animal.version);
 }
 
 async function prepare(farm: Farm, section: string, body: Rec, id?: string) {

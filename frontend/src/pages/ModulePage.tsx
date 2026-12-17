@@ -7,11 +7,12 @@ import { RecordForm } from '../components/RecordForm.tsx';
 import { RecordTable } from '../components/RecordTable.tsx';
 import { SectionExtras } from '../components/SectionExtras.tsx';
 import { chaveEdicao, chaveRascunho, lerRascunho, ler, apagarRascunho } from '../rascunho.ts';
+import { PesagemColetiva } from '../components/PesagemColetiva.tsx';
 
 export function ModuleRoute() {
   const { section = '' } = useParams();
   if (!SECTIONS[section]) return <Navigate to="/" replace />;
-  return <ModulePage key={section} section={section} />;
+  return <ModulePage key={section} section={section} antesDaTabela={section === 'pesagens' ? <PesagemColetiva /> : undefined} />;
 }
 
 export function ModulePage(props: {
