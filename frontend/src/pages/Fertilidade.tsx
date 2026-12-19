@@ -14,10 +14,8 @@ import { familiasDeTalhoes } from '../relatorioTalhao.ts';
 import { baixar, gerarXlsx, imprimirRelatorio, type Secao } from '../exportar.ts';
 
 const AVISO_TECNICO = (
-  <p className="aviso-beta aviso-tecnico">
-    <strong>Base técnica.</strong> As interpretações e recomendações seguem o Manual de Calagem e Adubação para os Estados do RS e de SC (CQFS-RS/SC, 2016) e são calculadas no próprio
-    sistema, sem inteligência artificial. A aprovação do responsável técnico fica registrada em cada análise. As tabelas do manual pertencem ao NRS-SBCS; o uso comercial
-    depende de autorização (contato@sbcs-nrs.org.br).
+  <p className="nota-modulo">
+    Módulo destinado exclusivamente à interpretação de análises químicas de solos dos estados do Rio Grande do Sul (RS) e de Santa Catarina (SC) · Manual de Calagem e Adubação RS/SC (CQFS, 2016).
   </p>
 );
 const titulo = (

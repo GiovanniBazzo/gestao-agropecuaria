@@ -1929,30 +1929,30 @@ table.tabela-solo td[title] { cursor: help; }
 .tabela-pontos td.dif.s-excedente { color: var(--grao); }
 .tabela-pontos td.dif.s-atendido { color: var(--ok); }
 .barras-atendimento { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
-.barra-linha { display: grid; grid-template-columns: 52px minmax(120px, 1fr) 150px 110px; grid-template-areas: 'nome trilho valor sit' '. texto texto texto'; align-items: center; column-gap: 10px; row-gap: 2px; }
-.barra-nome { grid-area: nome; font-weight: 600; }
-.barra-trilho { grid-area: trilho; display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--nevoa); border: 1px solid var(--linha); }
-.barra-trilho > span { height: 100%; }
-.barra-ok { background: #1e8449; }
-.barra-def { background: #e74c3c; }
-.barra-exc { background: #f1c40f; }
-.barra-falta { background: repeating-linear-gradient(45deg, #f8e5e2, #f8e5e2 4px, #f2c9c3 4px, #f2c9c3 8px); }
-.barra-cinza { background: #b8bfba; }
-.barra-valor { grid-area: valor; text-align: right; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
-.barra-linha > .etiqueta { grid-area: sit; justify-self: center; }
-.barra-texto { grid-area: texto; }
+.barras-atendimento .barra-linha { display: grid; grid-template-columns: 52px minmax(120px, 1fr) 150px 110px; grid-template-areas: 'nome trilho valor sit' '. texto texto texto'; align-items: center; column-gap: 10px; row-gap: 2px; }
+.barras-atendimento .barra-nome { grid-area: nome; font-weight: 600; }
+.barras-atendimento .barra-trilho { grid-area: trilho; display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--nevoa); border: 1px solid var(--linha); }
+.barras-atendimento .barra-trilho > span { height: 100%; }
+.barras-atendimento .barra-ok { background: #1e8449; }
+.barras-atendimento .barra-def { background: #e74c3c; }
+.barras-atendimento .barra-exc { background: #f1c40f; }
+.barras-atendimento .barra-falta { background: repeating-linear-gradient(45deg, #f8e5e2, #f8e5e2 4px, #f2c9c3 4px, #f2c9c3 8px); }
+.barras-atendimento .barra-cinza { background: #b8bfba; }
+.barras-atendimento .barra-valor { grid-area: valor; text-align: right; font-size: var(--t-sm); font-variant-numeric: tabular-nums; }
+.barras-atendimento .barra-linha > .etiqueta { grid-area: sit; justify-self: center; }
+.barras-atendimento .barra-texto { grid-area: texto; }
 .legenda-barras { margin: 4px 0 0; }
 .legenda-barras .leg { display: inline-block; width: 12px; height: 10px; border-radius: 2px; vertical-align: middle; }
-.leg.ok { background: #1e8449; } .leg.exc { background: #f1c40f; } .leg.def { background: #e74c3c; } .leg.cinza { background: #b8bfba; }
+.legenda-barras .leg.ok { background: #1e8449; } .legenda-barras .leg.exc { background: #f1c40f; } .legenda-barras .leg.def { background: #e74c3c; } .legenda-barras .leg.cinza { background: #b8bfba; }
 @media (max-width: 640px) {
-  .barra-linha { grid-template-columns: 44px 1fr; grid-template-areas: 'nome trilho' 'valor valor' 'sit sit' 'texto texto'; }
-  .barra-valor { text-align: left; }
-  .barra-linha > .etiqueta { justify-self: start; }
+  .barras-atendimento .barra-linha { grid-template-columns: 44px 1fr; grid-template-areas: 'nome trilho' 'valor valor' 'sit sit' 'texto texto'; }
+  .barras-atendimento .barra-valor { text-align: left; }
+  .barras-atendimento .barra-linha > .etiqueta { justify-self: start; }
 }
 @media print {
   .secao-rec { break-inside: auto; border: none; }
   .secao-rec > summary::after { display: none; }
-  .barra-trilho > span { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .barras-atendimento .barra-trilho > span { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 /* cadastro de fertilizantes: matérias-primas e composição */
 .composicao-fert { border: 1px dashed var(--linha-forte); border-radius: var(--r-campo); padding: 8px 12px 10px; margin-top: 8px; }
@@ -2028,3 +2028,36 @@ table.tabela-resumo-plantio tfoot th { font-size: var(--t-base); }
 table.tabela-saldo-insumos th, table.tabela-saldo-insumos td { text-align: center; vertical-align: middle; padding: 7px 10px; }
 table.tabela-saldo-insumos th:first-child, table.tabela-saldo-insumos td:first-child { text-align: left; }
 table.tabela-saldo-insumos td.acoes, table.tabela-saldo-insumos th.acoes { text-align: center; width: 1%; }
+
+/* ---------- Gráficos de barras: nomes inteiros, valores dentro do espaço, celular em duas linhas ---------- */
+.barras { grid-template-columns: minmax(110px, 30%) minmax(80px, 1fr) max-content; font-size: var(--t-sm); row-gap: 8px; }
+.barras .barra-rotulo { white-space: normal; overflow: visible; text-overflow: clip; max-width: none; line-height: 1.25; overflow-wrap: anywhere; color: var(--tinta); }
+.barras .barra-trilho { display: block; height: 18px; background: var(--nevoa); border-radius: 3px; overflow: hidden; min-width: 0; }
+.barras .barra { max-width: 100%; }
+.barras .barra-valor { text-align: right; min-width: 92px; color: var(--tinta); }
+@media (max-width: 640px) {
+  .barras { grid-template-columns: minmax(0, 1fr) max-content; row-gap: 4px; }
+  .barras .barra-rotulo { grid-column: 1 / -1; text-align: left; margin-top: 6px; }
+  .barras .barra-valor { min-width: 0; }
+}
+.nota-modulo { margin: -6px 0 14px; font-size: var(--t-xs); color: var(--tinta-3); }
+/* indicadores: o texto abaixo do valor quebra linha em vez de ser cortado */
+.metrica dd.metrica-sub, .metrica.positivo dd.metrica-sub, .metrica.negativo dd.metrica-sub { white-space: normal; overflow-wrap: anywhere; text-wrap: balance; max-width: 100%; }
+.metrica { padding: 12px 12px; justify-content: flex-start; }
+.metrica dt { min-height: 1.25em; }
+.tabela-aplicacoes td.col-ind .ind { max-width: 200px; }
+/* resultados: cabeçalhos em uma linha, colunas do tamanho do conteúdo, números centralizados */
+.tabela-resultados th { white-space: nowrap; vertical-align: middle; }
+.tabela-resultados td { white-space: nowrap; vertical-align: middle; }
+.tabela-resultados th.n, .tabela-resultados td.n { text-align: center; }
+/* comparação de preços: produto largo sem quebra, categoria abaixo, números centralizados */
+.tabela-comparacao { font-size: var(--t-sm); }
+.tabela-comparacao th { white-space: nowrap; vertical-align: middle; }
+.tabela-comparacao td { vertical-align: middle; padding-top: 7px; padding-bottom: 7px; }
+.tabela-comparacao th.n, .tabela-comparacao td.n { text-align: center; white-space: nowrap; }
+.tabela-comparacao td.produto { min-width: 220px; white-space: nowrap; }
+.tabela-comparacao td.produto strong { display: block; font-weight: 600; line-height: 1.25; }
+.tabela-comparacao td small { display: block; font-size: var(--t-xs); color: var(--tinta-3); line-height: 1.2; }
+.tabela-comparacao td.produto small { color: var(--tinta-2); }
+.painel + .metricas-caixa, .metricas-caixa + .painel, .metricas-caixa + .grade { margin-top: 16px; }
+.tabela-comparacao + p { padding: 0 10px 8px; }

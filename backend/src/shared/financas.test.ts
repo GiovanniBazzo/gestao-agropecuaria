@@ -93,6 +93,8 @@ describe('arrendamentos', () => {
     const db2: Record<string, Rec[]> = {
       ...db,
       areas: [...db.areas, { id: 't2', nome: 'Coxilha', area: '30', posse: 'Própria', safra: '2025/26' }, { id: 't-26', nome: 'Várzea', area: '50', posse: 'Arrendada', safra: '2026/27', origem: 't' }],
+      // pago em sacas de soja, mas o custo vai para a cultura plantada (milho no t2 e no t-26)
+      plantios: [...(db.plantios ?? []), { id: 'p2', talhao: 't2', safra: '2025/26', cultura: 'Milho', area: '10', data: '2025-09-20' }, { id: 'p3', talhao: 't-26', safra: '2026/27', cultura: 'Milho', area: '50', data: '2026-09-20' }, { id: 'p4', talhao: 't-26', safra: '2026/27', cultura: 'Trigo', area: '20', data: '2027-05-20' }],
     };
     const multi = { ...arr, talhao: '', talhoes: JSON.stringify([{ talhao: 't', area: '' }, { talhao: 't2', area: '10' }]), numSafras: '2', numParcelas: '1', cultura: 'Soja' };
     const r: Rec = { ...normalizeRecord('arrendamentos', multi, db2), id: 'm' };
@@ -105,7 +107,9 @@ describe('arrendamentos', () => {
     expect(ps.map((p) => [p.safra, p.vencimento, p.valor, p.sacas])).toEqual([['2025/26', '2026-05-10', '86400', '720'], ['2026/27', '2027-05-10', '86400', '720']]);
     // custo na safra de uso, no talhão daquela safra
     const custos = automaticCosts({ ...db2, arrendamentos: [r] }).filter((c) => c.categoria === 'Arrendamento');
-    expect(custos.map((c) => [c.safra, c.talhao, c.area])).toEqual([['2025/26', 't', '50'], ['2025/26', 't2', '10'], ['2026/27', 't-26', '50'], ['2026/27', 't2', '10']]);
+    // sem plantio do t2 em 2026/27: não cria cultura nos resultados; com milho e trigo no t-26, fica com o milho (maior área)
+    expect(custos.map((c) => [c.safra, c.talhao, c.area, c.cultura])).toEqual([['2025/26', 't', '50', db.plantios[0].cultura], ['2025/26', 't2', '10', 'Milho'], ['2026/27', 't-26', '50', 'Milho']]);
+    expect(custos.some((c) => c.cultura === 'Soja' && c.talhao !== 't')).toBe(false);
   });
   it('pagamento antecipado: caixa na data do pagamento, custo na safra de uso', () => {
     const ant = JSON.stringify([

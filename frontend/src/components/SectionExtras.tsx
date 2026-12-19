@@ -317,7 +317,7 @@ function AplicacoesPorCultura({ rows }: { rows: Rec[] }) {
   for (const r of rows) for (const p of produtosAplicacao(r)) { const c = categoriaCustoAplicacao(p); cat.set(c, (cat.get(c) ?? 0) + (n(p.custo) || n(p.dose) * n(r.area) * n(p.preco))); }
   const porCategoria = [...cat].map(([label, value]) => ({ label, value })).sort((x, y) => y.value - x.value);
   return (
-    <div className="grade">
+    <>
       <Panel title="Custos por safra e cultura">
         <div className="tabela-wrap">
           <table>
@@ -349,12 +349,14 @@ function AplicacoesPorCultura({ rows }: { rows: Rec[] }) {
           </table>
         </div>
       </Panel>
-      <Panel title="Custo por entrada">
-        <BarChart title="Custo por entrada" data={groupSum(rows, 'tipo', (r) => n(r.custo))} format={money} />
-      </Panel>
-      <Panel title="Custo por categoria de produto">
-        <BarChart title="Custo por categoria de produto" data={porCategoria} format={money} color={PALETA[1]} />
-      </Panel>
-    </div>
+      <div className="grade" style={{ ['--min' as string]: '340px' }}>
+        <Panel title="Custo por entrada">
+          <BarChart title="Custo por entrada" data={groupSum(rows, 'tipo', (r) => n(r.custo))} format={money} />
+        </Panel>
+        <Panel title="Custo por categoria de produto">
+          <BarChart title="Custo por categoria de produto" data={porCategoria} format={money} color={PALETA[1]} />
+        </Panel>
+      </div>
+    </>
   );
 }

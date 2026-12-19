@@ -316,10 +316,22 @@ export function custoArrendamento(r: Rec, db: Db): CustoArrendamento {
   };
 }
 /** Cultura que recebe o custo do arrendamento nos resultados: a de referência ou a do plantio no talhão na safra. */
-export function culturaArrendamento(r: Rec, db: Db, talhao = r.talhao, safra = r.safra) {
-  if (has(r.cultura)) return r.cultura!.trim();
-  const pl = (db.plantios ?? []).filter((p) => p.talhao === talhao && p.safra === safra).sort((a, b) => (a.data ?? '').localeCompare(b.data ?? ''));
-  return pl[0]?.cultura ?? '';
+/**
+ * Cultura que recebe o custo do arrendamento: a efetivamente implantada no talhão e safra (pelos plantios), nunca a
+ * cultura de referência do pagamento (ex.: sacas de soja num talhão de milho). Com mais de uma cultura na safra, fica
+ * com a principal (maior área plantada; empate, a primeira semeada). Sem plantio, não há cultura (o custo não cria linha).
+ */
+export function culturaArrendamento(_r: Rec, db: Db, talhao = _r.talhao, safra = _r.safra) {
+  const pl = (db.plantios ?? []).filter((p) => p.talhao === talhao && p.safra === safra && has(p.cultura));
+  const porCultura = new Map<string, { cultura: string; area: number; data: string }>();
+  for (const p of pl) {
+    const k = p.cultura!.trim().toLowerCase();
+    const x = porCultura.get(k) ?? { cultura: p.cultura!.trim(), area: 0, data: p.data ?? '9999' };
+    x.area = Math.max(x.area, n(p.area));
+    if ((p.data ?? '9999') < x.data) x.data = p.data!;
+    porCultura.set(k, x);
+  }
+  return [...porCultura.values()].sort((a, b) => b.area - a.area || a.data.localeCompare(b.data))[0]?.cultura ?? '';
 }
 /** Parcela paga antes do começo da safra de uso. */
 export const pagaAntecipada = (p: Parcela) => p.situacao === 'Paga' && !!p.safra && !!p.dataPagamento && p.dataPagamento < inicioDaSafra(p.safra);

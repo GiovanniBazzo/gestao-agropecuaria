@@ -17,7 +17,6 @@ import {
   bemAtivo,
   precoBaseLinha,
   safraDaData,
-  unidadeExtenso,
   type LinhaCompra,
 } from '@agro/shared';
 import { useApp } from '../state.tsx';
@@ -113,10 +112,10 @@ export function Resultados() {
                   <th className="n">Custo/ha</th>
                   <th className="n">Custo/sc</th>
                   <th className="n">Produtividade</th>
-                  <th className="n">Receita bruta</th>
-                  <th className="n">Lucro / prejuízo</th>
+                  <th className="n" title="Receita bruta">Receita bruta</th>
+                  <th className="n">Lucro/prejuízo</th>
                   <th className="n">Margem</th>
-                  <th className="n">Produtividade p/ cobrir custos</th>
+                  <th className="n" title="Produtividade necessária para cobrir os custos">Equilíbrio</th>
                 </tr>
               </thead>
               <tbody>
@@ -156,7 +155,7 @@ export function Resultados() {
           </div>
         )}
         <p className="muted small" style={{ marginTop: 10 }}>
-          Entram os custos de produção: sementes e adubo dos plantios, aplicações e custos detalhados. Compras e lançamentos do financeiro ficam
+          Equilíbrio: produtividade (sc/ha) que paga os custos ao preço informado. Entram os custos de produção: sementes e adubo dos plantios, aplicações e custos detalhados. Compras e lançamentos do financeiro ficam
           de fora para o mesmo gasto não ser contado duas vezes.
         </p>
       </Panel>
@@ -270,7 +269,7 @@ export function Comparacao() {
     // produtos sem registro em nenhum dos dois períodos saem do comparativo
     .filter((c) => c.a !== null || c.b !== null)
     .sort((p, q) => p.x.l.produto.localeCompare(q.x.l.produto, 'pt-BR', { numeric: true }));
-  const unidadeTexto = (u: string) => (u === 'mil sementes' ? 'mil sementes' : unidadeExtenso(u, 1));
+  const unidadeCurta = (u: string) => (u === 'mil sementes' ? 'mil sem.' : u);
 
   return (
     <>
@@ -297,15 +296,15 @@ export function Comparacao() {
       <Panel title="Comparativo de preços">
         {comparativo.length ? (
           <div className="tabela-wrap">
-            <table>
+            <table className="tabela-comparacao">
               <thead>
                 <tr>
                   <th>Produto</th>
-                  <th>Unidade de comparação</th>
-                  <th className="n">Preço médio em {antes || 'safra anterior'}</th>
-                  <th className="n">Preço médio em {agora || 'safra atual'}</th>
+                  <th className="n">Unidade</th>
+                  <th className="n">Preço médio {antes || 'safra anterior'}</th>
+                  <th className="n">Preço médio {agora || 'safra atual'}</th>
                   <th className="n">Variação</th>
-                  <th className="n">Diferença por unidade</th>
+                  <th className="n">Diferença/unidade</th>
                   <th className="n">Impacto financeiro</th>
                 </tr>
               </thead>
@@ -314,19 +313,27 @@ export function Comparacao() {
                   const diff = a !== null && b !== null ? b - a : null;
                   const color = diff === null ? undefined : diff > 0 ? 'var(--alerta)' : diff < 0 ? 'var(--ok)' : undefined;
                   const qSim = n(qtd) || qAtu;
+                  const u = unidadeCurta(x.b.unidade);
                   return (
                     <tr key={k}>
-                      <td>
-                        {x.l.produto} <span className="muted small">· {x.l.categoria}</span>
+                      <td className="produto">
+                        <strong>{x.l.produto}</strong>
+                        <small>{x.l.categoria}</small>
                       </td>
-                      <td>{unidadeTexto(x.b.unidade)}</td>
-                      <td className="n">{a === null ? '—' : money(a)}{a !== null && <small className="muted"> ({fmt(qAnt, 0)})</small>}</td>
-                      <td className="n">{b === null ? '—' : money(b)}{b !== null && <small className="muted"> ({fmt(qAtu, 0)})</small>}</td>
+                      <td className="n">{u}</td>
+                      <td className="n">
+                        {a === null ? '—' : `${money(a)}/${u}`}
+                        {a !== null && <small>{fmt(qAnt, 0)} {u}</small>}
+                      </td>
+                      <td className="n">
+                        {b === null ? '—' : `${money(b)}/${u}`}
+                        {b !== null && <small>{fmt(qAtu, 0)} {u}</small>}
+                      </td>
                       <td className="n" style={{ color }}>
                         {diff === null || !a ? '—' : `${diff > 0 ? '+' : ''}${fmt((diff / a) * 100, 1)}%`}
                       </td>
                       <td className="n" style={{ color }}>
-                        {diff === null ? '—' : money(diff)}
+                        {diff === null ? '—' : `${money(diff)}/${u}`}
                       </td>
                       <td className="n" style={{ color }}>{diff === null || !qSim ? '—' : money(diff * qSim)}</td>
                     </tr>
@@ -334,7 +341,9 @@ export function Comparacao() {
                 })}
               </tbody>
             </table>
-            <p className="muted small">Entre parênteses: quantidade comprada na unidade de comparação. Sem quantidade para simular, o impacto usa a quantidade da safra atual.</p>
+            <p className="muted small" style={{ marginTop: 8 }}>
+              Preços convertidos para a mesma unidade: kg para fertilizantes e produtos sólidos, L para líquidos e mil sementes para sementes. Abaixo do preço, a quantidade comprada na safra. Sem quantidade para simular, o impacto usa a quantidade da safra atual.
+            </p>
           </div>
         ) : (
           <Empty title="Nada para comparar nessas safras.">Cadastre compras e cotações em Compra X Preço, ou escolha outras safras.</Empty>
@@ -349,57 +358,98 @@ export function ResumoCustos() {
   const { db, nameOf, farm, safraFiltro } = useApp();
   const todos = allCosts(db);
   const [f, setF] = useState({ safra: safraFiltro !== '*' && safraFiltro !== '-' ? safraFiltro : '', talhao: '', cultura: '', area: '', prod: '' });
-  const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
-  const rows = todos.filter((r) => (['safra', 'talhao', 'cultura'] as const).every((k) => !f[k] || r[k] === f[k]));
+  // trocar safra, talhão ou cultura volta a área e a produtividade para o cálculo automático
+  const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v, ...(k === 'safra' || k === 'talhao' || k === 'cultura' ? { area: '', prod: '' } : {}) }));
+  const igual = (a?: string, b?: string) => (a ?? '').trim().toLowerCase() === (b ?? '').trim().toLowerCase();
+  const casa = (x: object) => { const r = x as { safra?: string; talhao?: string; cultura?: string }; return (!f.safra || r.safra === f.safra) && (!f.talhao || r.talhao === f.talhao) && (!f.cultura || igual(r.cultura, f.cultura)); };
+  const rows = todos.filter(casa);
   const total = rows.reduce((a, r) => a + custoTotal(r), 0);
   const by = (k: string) => {
     const m = new Map<string, number>();
     for (const r of rows) m.set(r[k] || '—', (m.get(r[k] || '—') ?? 0) + custoTotal(r));
     return [...m].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
   };
-  const area = n(f.area);
-  const prod = n(f.prod);
+  // área cultivada: uma vez por talhão e cultura na safra (maior área plantada ou colhida), sem somar aplicações repetidas
+  const grupos = results(db).filter((g) => casa(g) && g.area > 0);
+  const areaAuto = grupos.reduce((a, g) => a + g.area, 0);
+  const colhidos = grupos.filter((g) => g.colhido);
+  const areaColhida = colhidos.reduce((a, g) => a + g.area, 0);
+  const prodReal = areaColhida ? colhidos.reduce((a, g) => a + g.sacas, 0) / areaColhida : 0;
+  const tudoColhido = grupos.length > 0 && colhidos.length === grupos.length;
+  const area = f.area !== '' ? n(f.area) : areaAuto;
+  const prod = f.prod !== '' ? n(f.prod) : tudoColhido ? prodReal : 0;
+  const fonteProd = f.prod !== '' ? (tudoColhido ? 'informada (há colheita: ' + fmt(prodReal, 1) + ' sc/ha)' : 'estimada') : tudoColhido ? 'real da colheita' : '';
+  const daSafra = todos.filter((r) => !f.safra || r.safra === f.safra);
+  const talhoes = uniq(daSafra.map((r) => r.talhao).filter(Boolean)).map((t) => [t, nameOf('areas', t)] as [string, string]).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'));
+  const culturas = uniq(daSafra.filter((r) => !f.talhao || r.talhao === f.talhao).map((r) => (r.cultura ?? '').trim()).filter(Boolean)).sort((a, b) => a.localeCompare(b, 'pt-BR'));
 
   return (
     <>
       <PageHeader
         title="Resumo de custos"
-        desc="Custos de consumo (lançados e automáticos), separados do fluxo de caixa. Informe a área de referência para não somar áreas de aplicações repetidas."
+        desc="Custos de consumo (lançados e automáticos), separados do fluxo de caixa. A área de referência vem dos plantios do talhão e da cultura na safra, contada uma vez só."
         sector="agricultura"
         actions={
-          <button className="btn" onClick={() => printPage(`Resumo de custos — ${farm.nome}`, safraFiltro === '*' ? 'todas as safras' : `safra ${safraFiltro}`)}>
+          <button
+            className="btn"
+            onClick={() =>
+              printPage(
+                `Resumo de custos — ${farm.nome}`,
+                [f.safra ? `safra ${f.safra}` : 'todas as safras', f.talhao ? `talhão ${nameOf('areas', f.talhao)}` : '', f.cultura, area ? `${fmt(area)} ha` : ''].filter(Boolean).join(' · '),
+              )
+            }
+          >
             Exportar PDF
           </button>
         }
       />
       <Panel title="Filtros e área de referência">
         <div className="campos">
-          <Select label="Safra" value={f.safra} onChange={set('safra')} options={uniq(todos.map((r) => r.safra)).sort()} empty="Todas" />
-          <Select label="Talhão" value={f.talhao} onChange={set('talhao')} options={uniq(todos.map((r) => r.talhao)).map((t) => [t, nameOf('areas', t)] as [string, string])} empty="Todos" />
-          <Select label="Cultura" value={f.cultura} onChange={set('cultura')} options={uniq(todos.map((r) => r.cultura)).sort()} empty="Todas" />
-          <NumberInput label="Área de referência (ha)" value={f.area} onChange={set('area')} />
-          <NumberInput label="Produtividade (sc/ha)" value={f.prod} onChange={set('prod')} />
+          <Select label="Safra" value={f.safra} onChange={set('safra')} options={uniq(todos.map((r) => r.safra)).filter(Boolean).sort()} empty="Todas" />
+          <Select label="Talhão" value={f.talhao} onChange={set('talhao')} options={talhoes} empty="Todos" />
+          <Select label="Cultura" value={f.cultura} onChange={set('cultura')} options={culturas} empty="Todas" />
+          <NumberInput
+            label="Área de referência (ha)"
+            value={f.area !== '' ? f.area : areaAuto ? String(Math.round(areaAuto * 100) / 100) : ''}
+            onChange={set('area')}
+            hint={f.area !== '' ? `Ajustada à mão · automática: ${fmt(areaAuto)} ha` : areaAuto ? 'Automática: área plantada (ou colhida) de cada talhão e cultura' : 'Sem plantio nesse filtro: informe a área'}
+          />
+          <NumberInput
+            label={tudoColhido && f.prod === '' ? 'Produtividade real (sc/ha)' : 'Produtividade estimada (sc/ha)'}
+            value={f.prod !== '' ? f.prod : tudoColhido ? String(Math.round(prodReal * 10) / 10) : ''}
+            onChange={set('prod')}
+            hint={tudoColhido ? (f.prod !== '' ? `Real da colheita: ${fmt(prodReal, 1)} sc/ha` : 'Da colheita registrada') : colhidos.length ? `Colhido em parte: ${fmt(prodReal, 1)} sc/ha em ${fmt(areaColhida)} ha` : 'Antes da colheita, informe a estimativa'}
+          />
         </div>
+        {(f.area !== '' || f.prod !== '') && (
+          <button className="btn texto" style={{ marginTop: 6 }} onClick={() => setF((x) => ({ ...x, area: '', prod: '' }))}>
+            Voltar ao cálculo automático
+          </button>
+        )}
       </Panel>
       <Panel title="Totais">
         <Metrics
           items={[
-            { label: 'Custo total', value: money(total) },
-            { label: 'Custo (R$/ha)', value: area ? money(total / area) : '—' },
-            { label: 'Custo por saca', value: area && prod ? money(total / area / prod) : '—' },
-            { label: 'Lançamentos', value: String(rows.length) },
+            { label: 'Custo total', value: money(total), sub: `${rows.length} lançamento(s)` },
+            { label: 'Área de referência', value: area ? fmt(area) : '—', unit: area ? 'ha' : undefined },
+            { label: 'Custo por hectare', value: area ? money(total / area) : '—' },
+            { label: 'Produtividade', value: prod ? fmt(prod, 1) : '—', unit: prod ? 'sc/ha' : undefined, sub: prod ? fonteProd : undefined },
+            { label: 'Custo por saca', value: area && prod ? money(total / area / prod) : '—', sub: area && prod ? (tudoColhido && f.prod === '' ? 'com a produtividade real' : 'com a produtividade estimada') : undefined },
           ]}
         />
-        {!area && <p className="muted small" style={{ marginTop: 8 }}>Informe a área de referência para calcular R$/ha e R$/saca.</p>}
+        {!area && <p className="muted small" style={{ marginTop: 8 }}>Sem área: cadastre o plantio do talhão na safra ou informe a área de referência.</p>}
+        {area > 0 && !prod && <p className="muted small" style={{ marginTop: 8 }}>Informe a produtividade estimada para calcular o custo por saca.</p>}
       </Panel>
-      <div className="grade">
-        <Panel title="Por categoria">
-          <BarChart title="Custo por categoria" data={by('categoria')} format={money} />
-        </Panel>
-        <Panel title="Por etapa">
-          <BarChart title="Custo por etapa" data={by('fase')} format={money} color={PALETA[1]} />
-        </Panel>
-      </div>
+      {rows.length > 0 && (
+        <div className="grade" style={{ ['--min' as string]: '340px' }}>
+          <Panel title="Custo por categoria">
+            <BarChart title="Custo por categoria" data={by('categoria')} format={money} />
+          </Panel>
+          <Panel title="Custo por etapa">
+            <BarChart title="Custo por etapa" data={by('fase')} format={money} color={PALETA[1]} />
+          </Panel>
+        </div>
+      )}
     </>
   );
 }

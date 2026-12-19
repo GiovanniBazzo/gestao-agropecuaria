@@ -575,7 +575,7 @@ const list: Section[] = [
       f('inicio', 'Início do contrato', 'date', true),
       f('fim', 'Término do contrato', 'date', false, undefined, { inicioDe: 'inicio', hint: 'Vazio: fim da última safra (30/06)' }),
       f('modalidade', 'Modalidade de pagamento', 'select', true, MODALIDADES_ARRENDAMENTO, { grupo: 'Valor' }),
-      f('cultura', 'Cultura de referência', 'cultura', false, undefined, { hint: 'Cultura do preço da saca e a que recebe o custo nos resultados' }),
+      f('cultura', 'Cultura de referência do pagamento', 'cultura', false, undefined, { hint: 'Só para o preço da saca (ex.: sacas de soja). O custo vai para a cultura plantada no talhão em cada safra' }),
       f('scHa', 'Sacas por hectare (por safra)', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'Sacas por hectare' }),
       f('scTotal', 'Sacas pela área total (por safra)', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'Sacas pela área total' }),
       f('reaisHa', 'Valor por safra (R$/ha)', 'positive', true, undefined, { showIf: (r) => r.modalidade === 'R$ por hectare' }),
