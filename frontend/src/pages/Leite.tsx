@@ -88,7 +88,7 @@ function PainelLeite() {
     return { m, receita: r.receita, custo: r.custo };
   });
   const exportar = (): Secao[] => [
-    { titulo: 'Indicadores', colunas: [{ titulo: 'Indicador' }, { titulo: 'Valor' }], linhas: [['Animais ativos', String(vacas.length)], ['Vacas em lactação', String(lact.length)], ['Produção no mês (L)', fmt(res.litros, 0)], ['Média por vaca/dia (L)', fmt(ultimoDia?.media ?? 0, 1)], ['Receita no mês', money(res.receita)], ['Custo no mês', money(res.custo)], ['Custo por litro', money(res.custoLitro)], ['Lucro no mês', money(res.lucro)], ['Margem', res.margem !== null ? `${fmt(res.margem, 1)}%` : '—']] },
+    { titulo: 'Indicadores', colunas: [{ titulo: 'Indicador' }, { titulo: 'Valor' }], linhas: [['Animais ativos', String(vacas.length)], ['Vacas em lactação', String(lact.length)], ['Produção no mês (L)', fmt(res.litros, 0)], ['Média por vaca/dia (L)', fmt(ultimoDia?.media ?? 0, 1)], ['Receita no mês', money(res.receita)], ['Custo no mês', money(res.custo)], ['Custo (R$/L)', money(res.custoLitro)], ['Lucro no mês', money(res.lucro)], ['Margem', res.margem !== null ? `${fmt(res.margem, 1)}%` : '—']] },
     { titulo: 'Produção mensal', colunas: [{ titulo: 'Mês' }, { titulo: 'Litros', tipo: 'numero', casas: 0 }], linhas: porMes.map((p) => [mesTxt(p.periodo), p.litros]) },
     { titulo: 'Resultado mensal', colunas: [{ titulo: 'Mês' }, { titulo: 'Receita', tipo: 'dinheiro' }, { titulo: 'Custo', tipo: 'dinheiro' }, { titulo: 'Resultado', tipo: 'dinheiro' }], linhas: financeiro.map((f) => [mesTxt(f.m), f.receita, f.custo, f.receita - f.custo]) },
     { titulo: 'Animais', colunas: [{ titulo: 'Brinco' }, { titulo: 'Nome' }, { titulo: 'Categoria' }, { titulo: 'DEL', tipo: 'numero', casas: 0 }, { titulo: 'Parto previsto', tipo: 'data' }, { titulo: 'Secagem prevista', tipo: 'data' }], linhas: sit.map(({ v, s }) => [v.brinco, v.nome, s.categoria, s.del, s.partoPrevisto, s.secagemPrevista]) },
@@ -136,8 +136,8 @@ function PainelLeite() {
           items={[
             { label: 'Receita', value: money(res.receita) },
             { label: 'Custo total', value: money(res.custo) },
-            { label: 'Custo por litro', value: money(res.custoLitro) },
-            { label: 'Custo alimentar por litro', value: money(res.custoAlimentarLitro) },
+            { label: 'Custo (R$/L)', value: money(res.custoLitro) },
+            { label: 'Custo alimentar (R$/L)', value: money(res.custoAlimentarLitro) },
             { label: 'Preço médio recebido', value: res.precoMedio ? money(res.precoMedio) : '—', unit: '/L' },
             { label: 'Lucro', value: money(res.lucro), tone: res.lucro >= 0 ? 'positivo' : 'negativo' },
             { label: 'Margem', value: res.margem !== null ? `${fmt(res.margem, 1)}%` : '—' },

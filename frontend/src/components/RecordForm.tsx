@@ -702,17 +702,17 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
                   <option value="">Selecione</option>
                   {unidadesDaCategoria(cat).map((u) => (
                     <option key={u} value={u}>
-                      {u === 'big bag' && semente ? 'Big Bag (1 tonelada)' : unidadeExtenso(u, 1).replace(/^./, (c) => c.toUpperCase())}
+                      {u === 'big bag' && semente ? 'Big Bag (1 t)' : unidadeExtenso(u, 1).replace(/^./, (c) => c.toUpperCase())}
                     </option>
                   ))}
                 </select>
               </label>
               {comEmbalagem && x.unidade && !['un', 'dose'].includes(x.unidade) &&
-                num(i, 'tamEmb', x.unidade === 'L' ? 'Litros por galão' : x.unidade === 'kg' ? 'Quilogramas por embalagem' : `${unidadeExtenso(x.unidade)} por ${nomeEmb}`, x, { placeholder: liquidoEmb ? 'ex.: 20' : 'ex.: 1' })}
+                num(i, 'tamEmb', x.unidade === 'L' ? 'L por galão' : x.unidade === 'kg' ? 'kg por embalagem' : `${unidadeExtenso(x.unidade)} por ${nomeEmb}`, x, { placeholder: liquidoEmb ? 'ex.: 20' : 'ex.: 1' })}
               {num(i, 'quantidade', comEmbalagem && x.unidade && !['un', 'dose'].includes(x.unidade) ? (liquidoEmb ? 'Galões comprados' : 'Embalagens compradas') : 'Quantidade', x)}
               {semente && num(i, 'pms', 'PMS (g)', x)}
               {semente && num(i, 'sementesEmb', `Sementes por ${un}`, x, { placeholder: String(sementesPorEmbalagemPadrao(x.unidade, x.pms, props.cultura) || '') })}
-              {adubo && (x.unidade === 'sc' || x.unidade === 'big bag') && num(i, 'kgEmb', `Quilogramas por ${un}`, x, { placeholder: String(kgPorEmbalagemPadrao(x.unidade)) })}
+              {adubo && (x.unidade === 'sc' || x.unidade === 'big bag') && num(i, 'kgEmb', `kg por ${un}`, x, { placeholder: String(kgPorEmbalagemPadrao(x.unidade)) })}
               {num(i, 'preco', comEmbalagem && x.unidade && !['un', 'dose'].includes(x.unidade) ? `Preço por ${nomeEmb} (R$)` : `Preço por ${un} (R$)`, x)}
               {comDesconto && num(i, 'desconto', 'Desconto (R$)', x, { placeholder: 'opcional' })}
               {texto(i, 'nota', 'Nota fiscal', x)}
@@ -741,7 +741,7 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
             {semente && sem > 0 && (
               <p className="item-resumo">
                 {fmt(sem, 0)} sementes{n(x.pms) > 0 ? ` · ${qtdExtenso((sem * n(x.pms)) / 1e6, 'kg', 1)}` : ''}
-                {liquido(x) > 0 && <> · <strong>{money(custoMilSementes({ ...x, total: String(liquido(x)) }, props.cultura))} por mil sementes</strong>{n(x.desconto) > 0 ? ' (com desconto)' : ''}</>}
+                {liquido(x) > 0 && <> · <strong>{money(custoMilSementes({ ...x, total: String(liquido(x)) }, props.cultura))}/mil sementes</strong>{n(x.desconto) > 0 ? ' (com desconto)' : ''}</>}
               </p>
             )}
             {b && qtdBase > 0 && (

@@ -139,7 +139,7 @@ export const CULTURAS_MANUAL: Record<CulturaManual, TabelaCultura> = {
       incremento: { todas: 15 },
       obs: 'Após leguminosa (> 3 t/ha de massa seca) ou nabo (> 4 t/ha): reduzir 20 a 30 kg N/ha. Muito alto: até o valor indicado (a tabela não zera o 1º cultivo).',
     },
-    obs: ['Expectativa em toneladas de matéria seca por hectare.'],
+    obs: ['Expectativa em t de matéria seca/ha.'],
   },
   Trigo: {
     ref: { tabela: '6.1.21', pagina: 132 },

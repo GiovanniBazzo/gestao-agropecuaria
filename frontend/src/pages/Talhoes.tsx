@@ -354,7 +354,7 @@ export function FichaTalhao() {
           { label: 'Perímetro', value: polys.length ? fmt(geo.perimetro / 1000, 2) : '—', unit: polys.length ? 'km' : '' },
           { label: safraAtual ? `Custo por hectare · ${safraAtual}` : 'Custo (R$/ha)', value: safraAtual ? money(areaSafra ? custoSafra / areaSafra : 0) : '—', sub: daSafra.map((r) => r.cultura).join(' + ') || undefined },
           { label: 'Custo total na safra', value: safraAtual ? money(custoSafra) : '—', sub: daSafra.some((r) => r.custoArrendamento) ? `${money(daSafra.reduce((a, r) => a + r.custoArrendamento, 0))} de arrendamento` : undefined },
-          ...daSafra.filter((r) => r.colhido).slice(0, 1).map((r) => ({ label: `Resultado ${r.situacao.toLowerCase()}`, value: money(r.lucro), tone: (r.lucro >= 0 ? 'positivo' : 'negativo') as 'positivo' | 'negativo', sub: `${money(r.lucroHa)} por ha` })),
+          ...daSafra.filter((r) => r.colhido).slice(0, 1).map((r) => ({ label: `Resultado ${r.situacao.toLowerCase()}`, value: money(r.lucro), tone: (r.lucro >= 0 ? 'positivo' : 'negativo') as 'positivo' | 'negativo', sub: `${money(r.lucroHa)}/ha` })),
           { label: 'Plantios', value: String(plantios.length) },
           { label: 'Aplicações', value: String(aplic.length) },
         ]}

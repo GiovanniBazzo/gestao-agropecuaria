@@ -240,7 +240,7 @@ function PatrimonioPainel() {
 export function Comparacao() {
   const { db } = useApp();
   // só registros válidos (existentes) com preço; o preço é convertido para a unidade de controle
-  // (quilograma, litro, mil sementes…) pelo peso ou quantidade real de cada embalagem
+  // (kg, L, mil sementes…) pelo peso ou quantidade real de cada embalagem
   const linhas = linhasCompra(db)
     .map((l) => ({ l, b: precoBaseLinha(l) }))
     .filter((x): x is { l: LinhaCompra; b: NonNullable<ReturnType<typeof precoBaseLinha>> } => !!x.b && !!x.l.produto.trim());
@@ -275,7 +275,7 @@ export function Comparacao() {
     <>
       <PageHeader
         title="Comparação de preços"
-        desc="Compara o preço médio do mesmo produto entre duas safras, ponderado pela quantidade. Embalagens diferentes são convertidas para a mesma unidade pelo peso real (quilograma, litro ou mil sementes). Valores nominais, sem inflação, frete ou prazo."
+        desc="Compara o preço médio do mesmo produto entre duas safras, ponderado pela quantidade. Embalagens diferentes são convertidas para a mesma unidade pelo peso real (kg, L ou mil sementes). Valores nominais, sem inflação, frete ou prazo."
         sector="estoque"
         actions={
           <Link className="btn" to="/compras">
@@ -289,7 +289,7 @@ export function Comparacao() {
           <Select label="Safra atual" value={agora} onChange={setAgora} options={periods} empty="Selecione" />
           <Select label="Categoria" value={cat} onChange={setCat} options={CATEGORIAS_COMPRA} empty="Todas" />
           <Select label="Comparar a safra atual com" value={tipo} onChange={setTipo} options={[['Compra', 'Compras'], ['Cotação', 'Cotações']]} />
-          <NumberInput label="Quantidade para simular o impacto" value={qtd} onChange={setQtd} hint="Na unidade de cada produto (quilograma, litro ou mil sementes)" />
+          <NumberInput label="Quantidade para simular o impacto" value={qtd} onChange={setQtd} hint="Na unidade de cada produto (kg, L ou mil sementes)" />
         </div>
         <p className="muted small" style={{ margin: '8px 0 0' }}>A safra anterior usa só compras. Os números são atualizados sempre que uma compra ou cotação é cadastrada, alterada ou excluída.</p>
       </Panel>

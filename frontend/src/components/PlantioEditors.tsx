@@ -178,15 +178,15 @@ export function CultivaresEditor(props: EditorProps) {
               <>
                 <Dados
                   itens={[
-                    ['Metros lineares/ha', `${fmt(c.metrosHa, 0)} metros`],
-                    ['Metros lineares no talhão', `${fmt(c.metros, 0)} metros`],
+                    ['Metros lineares/ha', `${fmt(c.metrosHa, 0)} m`],
+                    ['Metros lineares no talhão', `${fmt(c.metros, 0)} m`],
                     ['Sementes/ha sem incremento', fmt(c.sementesHa, 0)],
                     [`Sementes adicionais (${fmt(inc, 2)}%)`, inc ? fmt(c.adicionais, 0) : null],
                     ['Total de sementes necessárias', fmt(c.sementes, 0), true],
                     ['Consumo (kg/ha)', c.pms ? `${qtdExtenso(c.kgHa, 'kg', 1)}/ha` : 'informe o PMS'],
                     ['Consumo total', c.pms ? qtdExtenso(c.kg, 'kg', 1) : null],
                     [c.sementesSaca === 60000 ? 'Sacas necessárias (60 mil)' : `Sacas necessárias (${fmt(c.sementesSaca, 0)} sementes)`, fmt(c.sacas, 2)],
-                    ['Big Bags de 1 tonelada', fmt(c.bigBags, 3)],
+                    ['Big Bags de 1 t', fmt(c.bigBags, 3)],
                     ['Custo por mil sementes', c.custoMil ? money(c.custoMil) : null],
                     ['Custo de sementes (R$/ha)', c.custo ? money(c.custoHa) : null],
                     ['Custo de sementes no talhão', c.custo ? money(c.custo) : null, true],

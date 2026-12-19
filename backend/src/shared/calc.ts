@@ -65,7 +65,7 @@ export function unidadeExtenso(u?: string, q?: number): string {
   if (!t) return '';
   if (t.includes('/')) {
     const [a, b] = t.split('/').map((x) => x.trim());
-    if (ABREVIADAS.has(a) && (ABREVIADAS.has(b) || /^\d+ kg$/.test(b))) return `${a}/${b}`;
+    if ((ABREVIADAS.has(a) || a === 'sc') && (ABREVIADAS.has(b) || /^\d+ kg$/.test(b))) return `${a}/${b}`;
     return `${unidadeExtenso(a, q)} por ${/^\d+ kg$/.test(b) ? b : unidadeExtenso(b, 1)}`;
   }
   if (ABREVIADAS.has(t)) return t;
@@ -1985,7 +1985,7 @@ export function indicadores(section: string, r: Rec, db: Db): string[] {
       return out.filter(Boolean);
     }
     case 'estoque':
-      return has(r.minimo) && n(r.quantidade) <= n(r.minimo) ? ['abaixo do mínimo'] : [];
+      return !['Sementes', 'Fertilizantes', 'Inoculantes'].includes(r.categoria ?? '') && has(r.minimo) && n(r.quantidade) <= n(r.minimo) ? ['abaixo do mínimo'] : [];
     default:
       return [];
   }

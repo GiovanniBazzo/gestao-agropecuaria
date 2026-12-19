@@ -179,7 +179,7 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
                     <dt>Preço (R$/{p.unidade})</dt>
                     <dd>
                       {money(n(c.preco))}
-                      {c.precoFonte === 'compra' ? <span className="muted small"> · Compra X Preço</span> : null}
+                      {c.precoFonte === 'compra' ? <small className="fonte-preco">média de Compra X Preço</small> : null}
                     </dd>
                   </div>
                 )}

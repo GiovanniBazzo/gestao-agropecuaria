@@ -280,6 +280,8 @@ export function RecordTable(props: {
                         <button className="btn texto" style={{ padding: 0 }} onClick={() => props.onOpen!(r)}>
                           {format(c, r) || '—'}
                         </button>
+                      ) : c.showIf && !c.showIf(r) ? (
+                        '—'
                       ) : c.name === 'status' || c.name === 'situacao' ? (
                         <span className={'etiqueta ' + tone(r[c.name])}>{r[c.name]}</span>
                       ) : section === 'aplicacoes' && c.name === 'talhao' && talhoesAplicacao(r).length > 1 ? (

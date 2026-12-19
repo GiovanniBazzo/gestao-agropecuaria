@@ -61,7 +61,7 @@ export function ResultadoFinanceiroTalhao({ resultados, safraInicial }: { result
               { label: 'Custo total na safra', value: money(r.custo) },
               { label: 'Custo (R$/ha)', value: money(r.custoHa) },
               { label: 'Custos operacionais', value: money(r.custoOperacional) },
-              { label: 'Arrendamento', value: r.custoArrendamento ? money(r.custoArrendamento) : '—', sub: r.custoArrendamento && r.area ? `${money(r.custoArrendamento / r.area)} por ha` : undefined },
+              { label: 'Arrendamento', value: r.custoArrendamento ? money(r.custoArrendamento) : '—', sub: r.custoArrendamento && r.area ? `${money(r.custoArrendamento / r.area)}/ha` : undefined },
               { label: 'Custo por saca', value: r.custoSaca ? money(r.custoSaca) : '—' },
               { label: 'Produtividade para cobrir os custos', value: r.scHaNecessaria ? fmt(r.scHaNecessaria, 1) : '—', unit: r.scHaNecessaria ? 'sc/ha' : '' },
             ]}

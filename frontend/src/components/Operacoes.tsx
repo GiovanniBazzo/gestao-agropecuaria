@@ -86,7 +86,7 @@ export function MaquinasEditor(props: { field: Field; value: string; error?: str
             </div>
             {n(l.litros) > 0 && (
               <p className="item-resumo">
-                {preco ? `${money(preco)} por litro (média das compras de diesel) · ${money(n(l.litros) * preco)}` : 'Sem compra de diesel registrada: cadastre em Diesel para calcular o custo.'}
+                {preco ? `${money(preco)}/L (média das compras de diesel) · ${money(n(l.litros) * preco)}` : 'Sem compra de diesel registrada: cadastre em Diesel para calcular o custo.'}
               </p>
             )}
           </div>

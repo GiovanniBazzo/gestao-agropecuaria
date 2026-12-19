@@ -428,7 +428,7 @@ export function adubacao(r: Rec): RecomendacaoAdubacao | null {
   refs.push(ESTRATEGIA.ref);
   if (!cp) notas.push('Fósforo sem interpretação: informe P e argila.');
   if (!ck) notas.push('Potássio sem interpretação: informe K, Ca, Mg e H+Al (ou SMP).');
-  if (extra > 0) notas.push(`Expectativa ${exp} ${t.unidadeRendimento}: manutenção somada de ${t.incremento.p} kg de P₂O₅ e ${t.incremento.k} kg de K₂O por tonelada acima de ${t.referencia}.`);
+  if (extra > 0) notas.push(`Expectativa ${exp} ${t.unidadeRendimento}: manutenção somada de ${t.incremento.p} kg de P₂O₅ e ${t.incremento.k} kg de K₂O por t acima de ${t.referencia}.`);
   let n: number | null = null;
   let nFaixa = '';
   const memoriaN: string[] = [];
@@ -453,7 +453,7 @@ export function adubacao(r: Rec): RecomendacaoAdubacao | null {
       memoriaN.push(`MO ${br(mo, 1)}% (faixa ${faixaMo}) · cultura anterior: ${r.anterior || 'Gramínea'} (coluna ${t.n.doses.todas ? 'única' : ant.toLowerCase()}) → ${Array.isArray(d) ? `faixa ${nFaixa}, usado ${n}` : n} kg N/ha (${refTxt(t.ref)}).`);
       if (extra > 0 && inc) memoriaN.push(`Expectativa: ${br(n, 1)} + (${br(exp, 2)} − ${br(t.referencia, 2)}) × ${br(inc, 1)} = ${br(n + extra * inc, 2)} kg N/ha.`);
       n += extra * inc;
-      if (extra > 0 && inc) notas.push(`N: somados ${inc} kg por tonelada acima de ${t.referencia}.`);
+      if (extra > 0 && inc) notas.push(`N: somados ${inc} kg/t acima de ${t.referencia}.`);
       // matéria seca da cultura anterior (milho e silagem, p. 126–127 e 149–150)
       const ms = num(r.msAnterior);
       const a = r.anterior || 'Gramínea';
