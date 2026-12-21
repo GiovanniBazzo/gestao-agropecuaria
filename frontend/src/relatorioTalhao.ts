@@ -20,6 +20,7 @@ import {
   unidadeExtenso,
   n,
   type Rec,
+  precoSacaSalvo,
 } from '@agro/shared';
 import type { Secao } from './exportar.ts';
 
@@ -82,7 +83,7 @@ export function relatorioTalhao(db: Record<string, Rec[]>, talhao: Rec, precoSac
   }
   const grupos = harvestGroups(colh);
   const custos = allCosts(db).filter(doTalhao).sort(porData);
-  const res = resultadoTalhao(db, ids, (c) => n(precoSaca[culturaPadrao(c)] ?? precoSaca[c]));
+  const res = resultadoTalhao(db, ids, (c, s) => precoSacaSalvo(precoSaca, c, s));
   const arrend = (db.arrendamentos ?? []).filter((r) => arrendamentoNoTalhao(r, db, ids)).sort((a, b) => (a.safra ?? '').localeCompare(b.safra ?? ''));
 
   return [

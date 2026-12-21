@@ -1477,7 +1477,7 @@ export interface ResultRow {
  * O financeiro não entra aqui: as mesmas despesas seriam contadas duas vezes.
  */
 type GrupoRef = Rec | HarvestGroup;
-export function results(db: Db, precoSaca: (cultura: string) => number = () => 0): ResultRow[] {
+export function results(db: Db, precoSaca: (cultura: string, safra: string) => number = () => 0): ResultRow[] {
   const chave = (r: GrupoRef) => [r.safra, r.talhao, norm(r.cultura)].join('|');
   const grupos = new Map<string, { safra: string; talhao: string; cultura: string; custo: number; implantacao: number; area: number; kg: number; colhido: boolean }>();
   const grupo = (r: GrupoRef) => {
@@ -1506,7 +1506,7 @@ export function results(db: Db, precoSaca: (cultura: string) => number = () => 0
       const area = g.area || areaTalhao.get(g.talhao) || 0;
       const pastagem = isPastagem(g.cultura) || usoPastagem.has(g.talhao);
       const sc = pastagem ? 0 : sacas(g.kg);
-      const preco = pastagem ? 0 : precoSaca(g.cultura);
+      const preco = pastagem ? 0 : precoSaca(g.cultura, g.safra);
       const receita = sc * preco;
       const lucro = receita - g.custo;
       const custoHa = area ? g.custo / area : 0;
@@ -2075,4 +2075,20 @@ export function conferenciaEstoqueAplicacao(rec: Rec, db: Db): ConferenciaItem[]
     const falta = Math.max(0, -saldoApos);
     return { ...g, saldoApos: Math.max(0, saldoApos), falta, situacao: !g.item ? 'sem estoque' : falta > 1e-6 ? 'insuficiente' : 'suficiente' };
   });
+}
+
+// ---------------- Preço da saca (Resultados) ----------------
+/** Chave do preço da saca salvo na propriedade: por safra e cultura ("2025/26|soja"). */
+export const chavePrecoSaca = (cultura: string, safra?: string) => `${safra ?? ''}|${semAcento(culturaPadrao(cultura)).toLowerCase()}`;
+/**
+ * Preço da saca informado pelo produtor para a cultura na safra. Valores antigos, salvos só por cultura,
+ * continuam valendo para as safras que ainda não têm preço próprio.
+ */
+export function precoSacaSalvo(salvos: Record<string, string> | undefined, cultura: string, safra?: string): number {
+  const s = salvos ?? {};
+  const proprio = n(s[chavePrecoSaca(cultura, safra)]);
+  if (proprio > 0) return proprio;
+  const k = semAcento(culturaPadrao(cultura)).toLowerCase();
+  for (const [chave, v] of Object.entries(s)) if (!chave.includes('|') && semAcento(culturaPadrao(chave)).toLowerCase() === k && n(v) > 0) return n(v);
+  return 0;
 }

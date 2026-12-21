@@ -20,37 +20,24 @@ import {
   type LinhaCompra,
 } from '@agro/shared';
 import { useApp } from '../state.tsx';
-import { api } from '../api.ts';
+import { usePrecosSaca } from '../precoSaca.ts';
 import { PageHeader, Panel, Metrics, Select, NumberInput, Empty, printPage, uniq } from '../components/ui.tsx';
 import { BarChart, PALETA } from '../components/charts.tsx';
 
 // ---------------- Resultados ----------------
-const chaveCultura = (c: string) => c.trim().toLowerCase();
-
 export function Resultados() {
-  const { db, nameOf, farm, farms, setFarms, safraFiltro, toast } = useApp();
-  // preço da saca por cultura: o único valor digitado; fica salvo na propriedade
-  const salvos = (farm.propriedade?.precoSaca ?? {}) as Record<string, string>;
-  const [precos, setPrecos] = useState<Record<string, string>>(salvos);
-  const precoDe = (cultura: string) => n(precos[chaveCultura(cultura)]);
-  const todas = results(db, precoDe);
+  const { db, nameOf, farm, safraFiltro } = useApp();
+  // preço da saca por safra e cultura: o único valor digitado; salvo sozinho na propriedade
+  const precos = usePrecosSaca();
+  const todas = results(db, precos.preco);
   const daSafra = todas.filter((r) => safraFiltro === '*' || (safraFiltro === '-' ? !r.safra : r.safra === safraFiltro));
   // pastagens são da atividade pecuária: sem preço da saca, produtividade em sacas nem custo por saca
   const res = daSafra.filter((r) => !r.pastagem);
   const pastagens = daSafra.filter((r) => r.pastagem);
-  const culturas = [...new Map(res.map((r) => [chaveCultura(r.cultura), r.cultura])).values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-
-  async function guardar() {
-    const atual = JSON.stringify(salvos);
-    const limpo = Object.fromEntries(Object.entries(precos).filter(([, v]) => n(v) > 0));
-    if (JSON.stringify(limpo) === atual) return;
-    try {
-      const f = await api.updateFarm(farm.id, { propriedade: { ...farm.propriedade, precoSaca: limpo } });
-      setFarms(farms.map((x) => (x.id === f.id ? f : x)));
-    } catch {
-      toast('Não foi possível salvar o preço da saca.', 'erro');
-    }
-  }
+  const combos = [...new Map(res.map((r) => [`${r.safra}|${r.cultura.trim().toLowerCase()}`, { safra: r.safra, cultura: r.cultura }])).values()].sort(
+    (a, b) => b.safra.localeCompare(a.safra) || a.cultura.localeCompare(b.cultura, 'pt-BR'),
+  );
+  const variasSafras = new Set(combos.map((c) => c.safra)).size > 1;
 
   const soma = (k: 'custo' | 'receita' | 'lucro' | 'area' | 'sacas') => res.reduce((a, r) => a + r[k], 0);
   const custoPastagens = pastagens.reduce((a, r) => a + r.custo, 0);
@@ -70,18 +57,22 @@ export function Resultados() {
           </button>
         }
       />
-      <Panel title="Preço da saca (R$/sc)">
-        {culturas.length ? (
+      <Panel title="Preço da saca (R$/sc)" aside={combos.length ? <span className="muted small">Salvo automaticamente</span> : undefined}>
+        {combos.length ? (
           <div className="campos">
-            {culturas.map((c) => (
-              <NumberInput
-                key={c}
-                label={`Preço da saca de ${c} (R$/sc)`}
-                value={precos[chaveCultura(c)] ?? ''}
-                onChange={(v) => setPrecos((p) => ({ ...p, [chaveCultura(c)]: v }))}
-                onBlur={guardar}
-              />
-            ))}
+            {combos.map(({ safra, cultura }) => {
+              const herdado = precos.herdado(cultura, safra);
+              return (
+                <NumberInput
+                  key={safra + cultura}
+                  label={`Saca de ${cultura}${variasSafras ? ` · ${safra}` : ''} (R$/sc)`}
+                  value={precos.valor(cultura, safra) || (herdado ? String(herdado) : '')}
+                  onChange={(v) => precos.alterar(cultura, safra, v)}
+                  onBlur={() => void precos.salvar()}
+                  hint={herdado && !precos.valor(cultura, safra) ? 'Preço salvo antes por cultura; altere para fixar o desta safra' : `Safra ${safra || 'sem safra'}`}
+                />
+              );
+            })}
           </div>
         ) : (
           <p className="muted small" style={{ margin: 0 }}>Os campos aparecem quando houver plantios, aplicações, custos ou colheitas na safra.</p>

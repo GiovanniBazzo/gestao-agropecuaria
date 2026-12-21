@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { Link, useNavigate, useParams } from 'react-router';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { fmt, fmtDate, listaJSON, produtosAplicacao, unidadeExtenso, aplicacaoNoTalhao, talhoesAplicacao, fracaoTalhao, harvestGroups, money, n, sacas, scHa, sum, resultadoTalhao, culturaPadrao, isValidSafra, arrendamentoNoTalhao, resultadoPastagem, safraDaData, today, type Rec } from '@agro/shared';
+import { fmt, fmtDate, listaJSON, produtosAplicacao, unidadeExtenso, aplicacaoNoTalhao, talhoesAplicacao, fracaoTalhao, harvestGroups, money, n, sacas, scHa, sum, resultadoTalhao, culturaPadrao, isValidSafra, arrendamentoNoTalhao, resultadoPastagem, safraDaData, today, precoSacaSalvo, type Rec } from '@agro/shared';
 import { ResultadoFinanceiroTalhao } from '../components/ResultadoTalhao.tsx';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
@@ -294,7 +294,7 @@ export function FichaTalhao() {
   const colh = harvestGroups((db.colheitas ?? []).filter((r) => r.talhao === id));
   const familia = familiaDoTalhao(db.areas ?? [], t.id!);
   const precoSaca = (farm.propriedade?.precoSaca ?? {}) as Record<string, string>;
-  const resultados = resultadoTalhao(db, familia, (c) => n(precoSaca[culturaPadrao(c)] ?? precoSaca[c]));
+  const resultados = resultadoTalhao(db, familia, (c, s) => precoSacaSalvo(precoSaca, c, s));
   const safraAtual = [safraFiltro, t.safra, resultados[0]?.safra].find((x) => x && isValidSafra(x) && resultados.some((r) => r.safra === x)) ?? resultados[0]?.safra;
   const daSafra = resultados.filter((r) => r.safra === safraAtual);
   const custoSafra = daSafra.reduce((a, r) => a + r.custo, 0);

@@ -476,7 +476,7 @@ const chaveCult = (c?: string) => (c ?? '').trim().toLowerCase();
  * As vendas de grãos são da safra e cultura, não do talhão: cada talhão fica com a parte proporcional
  * à sua produção. Só as entregas contam como receita realizada; contratos e grãos armazenados aparecem à parte.
  */
-export function resultadoTalhao(db: Db, ids: Set<string>, precoRef: (cultura: string) => number = () => 0): ResultadoTalhao[] {
+export function resultadoTalhao(db: Db, ids: Set<string>, precoRef: (cultura: string, safra: string) => number = () => 0): ResultadoTalhao[] {
   const grupos = new Map<string, { safra: string; cultura: string; custos: Rec[] }>();
   const grupo = (safra: string, cultura: string) => {
     const k = safra + '|' + chaveCult(cultura);
@@ -517,7 +517,7 @@ export function resultadoTalhao(db: Db, ids: Set<string>, precoRef: (cultura: st
       const sacasContratadas = Math.min(comerciais - sacasEntregues, sacas(kgDe('Contratado')) * parte);
       const sacasArmazenadas = Math.max(0, comerciais - sacasEntregues - sacasContratadas);
       const precoMedio = precoDe(['Entregue', 'Contratado']);
-      const ref = precoRef(g.cultura);
+      const ref = precoRef(g.cultura, g.safra);
       const precoEstimado = ref || precoMedio;
       const receitaRealizada = sacasEntregues * (precoDe(['Entregue']) || precoMedio);
       const receitaContratada = sacasContratadas * (precoDe(['Contratado']) || precoMedio);
