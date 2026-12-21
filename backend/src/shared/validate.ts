@@ -247,6 +247,25 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
       r.unidade = e.unidade;
     }
   }
+  if (section === 'planejamentos') {
+    if (!r.area) {
+      const a = areaTalhao();
+      if (a) r.area = a;
+    }
+    const xs = listaJSON(r.insumos).filter((i) => has(i.produto)).map((i) => ({ produto: String(i.produto).trim(), dose: String(i.dose ?? '').replace(',', '.'), unidade: String(i.unidade ?? 'kg') }));
+    if (xs.length) r.insumos = JSON.stringify(xs);
+    else delete r.insumos;
+  }
+  if (section === 'monitoramentos') {
+    // cultura e cultivar do plantio do talhão na safra
+    const pls = (db.plantios ?? []).filter((p) => p.talhao === r.talhao && p.safra === r.safra && (!r.data || (p.data ?? '') <= r.data)).sort((a, b) => (a.data ?? '').localeCompare(b.data ?? ''));
+    const pl = pls.at(-1);
+    if (!r.cultura && pl?.cultura) r.cultura = culturaPadrao(pl.cultura);
+    if (!r.cultivar && pl) {
+      const cvs = [...new Set([pl.cultivar, ...listaJSON(pl.cultivares).map((c) => String(c.cultivar ?? ''))].filter(Boolean))];
+      if (cvs.length === 1) r.cultivar = cvs[0];
+    }
+  }
   if (section === 'plantios' && !r.tipoSafra && has(r.cultura)) r.tipoSafra = inferirTipoSafra(r.cultura, r.data);
   if (section === 'inventarios') {
     // saldo do sistema na data da contagem (sem o próprio inventário), total real e diferença de cada item

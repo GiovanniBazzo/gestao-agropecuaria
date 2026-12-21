@@ -44,10 +44,15 @@ import {
   type PlanoPlantio,
   type Rec,
   SECOES_TIPO_SAFRA,
+  OCORRENCIAS_COMUNS,
+  talhoesAplicacao,
+  fmtDate,
+  ESTADIOS,
   tipoDoRegistro,
   cicloFinalizado,
 } from '@agro/shared';
 import { ProdutosAplicacaoEditor } from './ProdutosAplicacao.tsx';
+import { InsumosPlanoEditor } from './Planejamento.tsx';
 import { MaquinasEditor, PlanoTanquesPainel } from './Operacoes.tsx';
 import { TalhoesAplicacaoEditor } from './TalhoesAplicacao.tsx';
 import { ParcelasEditor, AntecipacoesEditor } from './Parcelas.tsx';
@@ -374,6 +379,19 @@ export type Ctx = { rec: Rec; plano: PlanoPlantio | null; section?: string };
 function opcoesSugestao(tipo: NonNullable<Field['sugestoes']>, db: Record<string, Rec[]>, propriedade: Record<string, unknown>, rec?: Rec): (string | OpcaoCombo)[] {
   const uniq = (xs: (string | undefined)[]) => [...new Set(xs.map((x) => x?.trim() ?? '').filter(Boolean))];
   switch (tipo) {
+    case 'ocorrencias': {
+      const cat = rec?.categoria ?? '';
+      const anteriores = (db.monitoramentos ?? []).filter((m) => !cat || m.categoria === cat).map((m) => m.ocorrencia);
+      return uniq([...anteriores, ...(cat ? (OCORRENCIAS_COMUNS[cat] ?? []) : Object.values(OCORRENCIAS_COMUNS).flat())]);
+    }
+    case 'estadios':
+      return ESTADIOS;
+    case 'aplicacoesTalhao':
+      return (db.aplicacoes ?? [])
+        .filter((a) => !rec?.talhao || a.talhao === rec.talhao || talhoesAplicacao(a).some((t) => t.talhao === rec.talhao))
+        .sort((a, b) => (b.data ?? '').localeCompare(a.data ?? ''))
+        .slice(0, 30)
+        .map((a) => ({ valor: `${fmtDate(a.data)} · ${a.tipo ?? 'Aplicação'}`, detalhe: produtosAplicacao(a).map((p) => p.produto).join(', ') }));
     case 'lotesLeite':
       return uniq((db.vacas ?? []).map((v) => v.lote));
     case 'lotes':
@@ -465,6 +483,8 @@ export function FieldInput(props: { field: Field; value: string; error?: string;
       return <TratamentosEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} plano={ctx.plano} />;
     case 'fertilizantes':
       return <FertilizantesEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} plano={ctx.plano} />;
+    case 'insumosPlano':
+      return <InsumosPlanoEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} />;
     case 'micros':
       return <MicrosEditor field={f} value={value} error={error} onChange={onChange} />;
     case 'select':

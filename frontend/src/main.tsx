@@ -13,6 +13,7 @@ import { Contratos } from './pages/Contratos.tsx';
 import { Propriedade } from './pages/Propriedade.tsx';
 import { Safras } from './pages/Safras.tsx';
 import { Inventario } from './pages/Inventario.tsx';
+import { Rotacao } from './components/Planejamento.tsx';
 import { ComparativoSafras, Cultivares, HistoricoPrecos, RankingTalhoes, Simulacao } from './pages/Comparativos.tsx';
 import { Resultados, Comparacao, ResumoCustos } from './pages/Analises.tsx';
 import { Talhoes, FichaTalhao } from './pages/Talhoes.tsx';
@@ -71,6 +72,7 @@ function App() {
               <Route path="cultivares" element={<Cultivares />} />
               <Route path="historico-precos" element={<HistoricoPrecos />} />
               <Route path="simulacao" element={<Simulacao />} />
+              <Route path="rotacao" element={<Rotacao />} />
               <Route path="resultados" element={<Resultados />} />
               <Route path="comparacao" element={<Comparacao />} />
               <Route path="resumo-custos" element={<ResumoCustos />} />

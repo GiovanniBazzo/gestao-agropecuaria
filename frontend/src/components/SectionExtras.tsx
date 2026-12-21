@@ -27,6 +27,8 @@ import { BarChart, Donut, LineChart, PALETA } from './charts.tsx';
 import { Metrics, Panel, Select } from './ui.tsx';
 import { SaldoInsumos } from './SaldoInsumos.tsx';
 import { ChuvasPainel } from './Chuvas.tsx';
+import { MonitoramentoPainel } from './Monitoramento.tsx';
+import { PlanejamentoPainel } from './Planejamento.tsx';
 import { UsoMaquinas } from './Operacoes.tsx';
 import { EstoqueAlimentos, ProducaoSilagem } from './Alimentos.tsx';
 import { FinanceiroPainel, PatrimonioResumo, ReceitasPainel, FinanciamentosPainel } from './Administracao.tsx';
@@ -161,6 +163,10 @@ export function SectionExtras({ section, rows }: { section: string; rows: Rec[] 
     }
     case 'clima':
       return <ChuvasPainel />;
+    case 'monitoramentos':
+      return <MonitoramentoPainel rows={rows} />;
+    case 'planejamentos':
+      return <PlanejamentoPainel rows={rows} />;
     case 'alimentacao':
     case 'perdasAlimento':
       return <EstoqueAlimentos />;

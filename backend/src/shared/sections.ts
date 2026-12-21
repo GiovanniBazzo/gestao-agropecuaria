@@ -31,7 +31,8 @@ export type FieldType =
   | 'talhoesAplicacao' // talhões de uma aplicação, cada um com área total ou parcial (JSON)
   | 'talhoesArrendamento' // talhões de um arrendamento, com a área arrendada de cada um (JSON)
   | 'parcelas' // parcelas com vencimento, valor e pagamento (JSON)
-  | 'antecipacoes'; // amortizações antecipadas de um financiamento (JSON)
+  | 'antecipacoes' // amortizações antecipadas de um financiamento (JSON)
+  | 'insumosPlano'; // insumos previstos num planejamento, com dose por hectare (JSON)
 
 export interface Field {
   name: string;
@@ -47,7 +48,7 @@ export interface Field {
   /** Foto padronizada: recortada e redimensionada para este tamanho (px). */
   foto?: { largura: number; altura: number };
   /** Sugestões de preenchimento (ex.: produtos já comprados). */
-  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente' | 'pluviometros' | 'entradas' | 'tiposAplicacao' | 'lotes' | 'alimentos' | 'lotesLeite' | 'formulacoes' | 'cultivaresPlantio';
+  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente' | 'pluviometros' | 'entradas' | 'tiposAplicacao' | 'lotes' | 'alimentos' | 'lotesLeite' | 'formulacoes' | 'cultivaresPlantio' | 'ocorrencias' | 'estadios' | 'aplicacoesTalhao';
   /** Etapa do formulário em que o campo aparece (ex.: Identificação, Sementes). */
   grupo?: string;
   /** Data de término: o calendário abre no mês da data deste campo, que também é o mínimo. */
@@ -160,6 +161,15 @@ export const CLASSIFICACOES_PRODUTO = [
   'Produtos biológicos',
   'Outros',
 ];
+export const CATEGORIAS_MONITORAMENTO = ['Pragas', 'Doenças', 'Plantas daninhas', 'Outros'];
+/** Ocorrências mais comuns no Sul do Brasil (lista fixa; o produtor pode digitar outras). */
+export const OCORRENCIAS_COMUNS: Record<string, string[]> = {
+  Pragas: ['Lagarta-da-soja (Anticarsia gemmatalis)', 'Falsa-medideira (Chrysodeixis includens)', 'Helicoverpa (Helicoverpa armigera)', 'Lagarta-do-cartucho (Spodoptera frugiperda)', 'Percevejo-marrom (Euschistus heros)', 'Percevejo-barriga-verde (Dichelops spp.)', 'Percevejo-verde-pequeno (Piezodorus guildinii)', 'Cigarrinha-do-milho (Dalbulus maidis)', 'Mosca-branca (Bemisia tabaci)', 'Pulgões', 'Tripes', 'Ácaros', 'Vaquinha (Diabrotica speciosa)', 'Corós', 'Lesmas', 'Lagarta-elasmo'],
+  Doenças: ['Ferrugem-asiática', 'Mancha-alvo', 'Oídio', 'Antracnose', 'Mofo-branco', 'Crestamento foliar de cercospora', 'Mancha-parda (septoriose)', 'Cercosporiose (milho)', 'Mancha-branca (milho)', 'Ferrugem-comum (milho)', 'Helmintosporiose', 'Enfezamentos (milho)', 'Giberela (trigo)', 'Brusone (trigo)', 'Mancha-amarela (trigo)', 'Ferrugem-da-folha (trigo)'],
+  'Plantas daninhas': ['Buva', 'Capim-amargoso', 'Caruru', 'Picão-preto', 'Corda-de-viola', 'Azevém', 'Leiteiro', 'Trapoeraba', 'Capim-pé-de-galinha', 'Milho tiguera', 'Soja tiguera', 'Nabo'],
+  Outros: ['Deficiência nutricional', 'Fitotoxidez', 'Estresse hídrico', 'Granizo', 'Geada', 'Falha de estande'],
+};
+export const ESTADIOS = ['VE', 'VC', 'V1', 'V2', 'V3', 'V4', 'V5', 'V6', 'V8', 'V10', 'Vn', 'VT', 'R1', 'R2', 'R3', 'R4', 'R5', 'R5.1', 'R5.3', 'R5.5', 'R6', 'R7', 'R8', 'R9', 'Perfilhamento', 'Elongação', 'Emborrachamento', 'Espigamento', 'Floração', 'Enchimento de grãos', 'Maturação'];
 export const TIPOS_SAFRA_OPCOES = ['Verão', 'Safrinha', 'Inverno'];
 export const SITUACOES_INVENTARIO = ['Rascunho', 'Confirmado'];
 export const TIPOS_AJUSTE_ESTOQUE = ['Perda', 'Avaria', 'Vencimento', 'Devolução'];
@@ -503,6 +513,65 @@ const list: Section[] = [
       f('obs', 'Observações', 'textarea'),
     ],
     columns: ['data', 'talhao', 'cultura', 'fase', 'produto', 'area'],
+  },
+  {
+    key: 'planejamentos',
+    title: 'Planejamento de safras',
+    desc: 'Plano de cada talhão por safra e ciclo: cultura, cultivar, datas, produtividade esperada e insumos previstos. O planejamento não mexe no estoque nem no financeiro.',
+    group: 'agricultura',
+    sector: 'agricultura',
+    labelField: 'cultura',
+    fields: [
+      f('safra', 'Safra', 'safra', true, undefined, { grupo: 'Identificação' }),
+      f('tipoSafra', 'Tipo de safra', 'select', true, TIPOS_SAFRA_OPCOES),
+      f('talhao', 'Talhão', 'area', true),
+      f('area', 'Área (ha)', 'positive', false, undefined, { hint: 'Vazio = área do talhão' }),
+      f('cultura', 'Cultura', 'cultura', true),
+      f('finalidade', 'Finalidade', 'select', false, ['Comercial (grão)', 'Silagem', 'Cobertura / adubação verde', 'Pastagem']),
+      f('consorcio', 'Consórcio / mix com', 'text', false, undefined, { hint: 'Ex.: aveia + nabo + ervilhaca' }),
+      f('cultivar', 'Cultivar', 'text', false, undefined, { sugestoes: 'insumos' }),
+      f('dataPlantio', 'Plantio previsto', 'date'),
+      f('dataColheita', 'Colheita prevista', 'date'),
+      f('scHa', 'Produtividade esperada (sc/ha)', 'number', false, undefined, { showIf: (r) => !r.finalidade || r.finalidade === 'Comercial (grão)' }),
+      f('insumos', 'Insumos previstos (dose por hectare)', 'insumosPlano', false, undefined, { grupo: 'Insumos e custos' }),
+      f('outrosCustosHa', 'Outros custos previstos (R$/ha)', 'number', false, undefined, { hint: 'Operações, arrendamento, frete, secagem…' }),
+      f('obs', 'Observações', 'textarea'),
+    ],
+    columns: ['safra', 'tipoSafra', 'talhao', 'cultura', 'cultivar', 'area', 'dataPlantio', 'scHa'],
+  },
+  {
+    key: 'monitoramentos',
+    title: 'Monitoramento de pragas e doenças',
+    desc: 'Registro manual do que foi encontrado na lavoura: pragas, doenças, plantas daninhas e outras ocorrências, com fotos, recomendação e próxima vistoria. A cultura e a cultivar vêm do plantio do talhão.',
+    group: 'agricultura',
+    sector: 'agricultura',
+    labelField: 'ocorrencia',
+    fields: [
+      f('data', 'Data', 'date', true, undefined, { grupo: 'Identificação' }),
+      f('safra', 'Safra', 'safra', true),
+      f('talhao', 'Talhão', 'area', true),
+      f('cultura', 'Cultura', 'cultura', false, undefined, { hint: 'Vazio = cultura plantada no talhão' }),
+      f('cultivar', 'Cultivar', 'text', false, undefined, { sugestoes: 'cultivaresPlantio', hint: 'Vazio = cultivar do plantio, quando houver uma só' }),
+      f('estadio', 'Estádio da cultura', 'text', false, undefined, { sugestoes: 'estadios' }),
+      f('categoria', 'Categoria', 'select', true, CATEGORIAS_MONITORAMENTO, { grupo: 'Ocorrência' }),
+      f('ocorrencia', 'Ocorrência', 'text', true, undefined, { sugestoes: 'ocorrencias', hint: 'Escolha da lista ou digite' }),
+      f('incidencia', 'Incidência (% de plantas ou pontos)', 'number', false, undefined, { showIf: (r) => r.categoria !== 'Plantas daninhas' }),
+      f('severidade', 'Severidade (% da área foliar)', 'number', false, undefined, { showIf: (r) => r.categoria === 'Doenças' || r.categoria === 'Outros' }),
+      f('metodo', 'Método de amostragem', 'select', false, ['Pano de batida', 'Contagem por planta', 'Contagem por metro', 'Armadilha', 'Rede de varredura', 'Inspeção visual'], { showIf: (r: Rec) => r.categoria === 'Pragas' }),
+      f('contagem', 'Insetos contados (média)', 'number', false, undefined, { showIf: (r: Rec) => r.categoria === 'Pragas' }),
+      f('unidadeContagem', 'Contagem por', 'select', false, ['pano de batida', 'metro', 'planta', 'armadilha', 'm²'], { showIf: (r: Rec) => r.categoria === 'Pragas' }),
+      f('pontos', 'Pontos amostrados', 'integer'),
+      f('intensidade', 'Intensidade da infestação', 'select', false, ['Baixa', 'Média', 'Alta'], { showIf: (r) => r.categoria === 'Plantas daninhas' || r.categoria === 'Outros' }),
+      f('nivel', 'Situação', 'select', false, ['Abaixo do nível de controle', 'No nível de ação', 'Acima do nível de dano']),
+      f('local', 'Local / ponto (coordenadas ou referência)', 'text', false, undefined, { grupo: 'Registro' }),
+      f('fotos', 'Fotos', 'fotos', false, undefined, { foto: { largura: 1000, altura: 750 } }),
+      f('recomendacao', 'Recomendação', 'textarea'),
+      f('aplicacao', 'Aplicação vinculada', 'text', false, undefined, { sugestoes: 'aplicacoesTalhao', hint: 'Aplicação feita (ou programada) por causa desta ocorrência' }),
+      f('proximo', 'Próximo monitoramento', 'date'),
+      f('responsavel', 'Responsável'),
+      f('obs', 'Observações', 'textarea'),
+    ],
+    columns: ['data', 'talhao', 'cultura', 'estadio', 'categoria', 'ocorrencia', 'nivel', 'proximo'],
   },
   {
     key: 'colheitas',

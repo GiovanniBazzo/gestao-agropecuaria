@@ -33,8 +33,11 @@ export const MENU: { title: string; items: Item[] }[] = [
     items: [
       m('areas', 'Talhões', '/talhoes'),
       m('analisesSolo', 'Fertilidade do Solo', '/fertilidade'),
+      m('planejamentos', 'Planejamento de safras'),
+      { to: '/rotacao', label: 'Rotação de culturas', sector: 'agricultura' },
       m('plantios'),
       m('aplicacoes'),
+      m('monitoramentos', 'Pragas e doenças'),
       m('precos', 'Compra X Preço', '/compras'),
       { to: '/comparacao', label: 'Comparação de preços', sector: 'agricultura' },
       { to: '/historico-precos', label: 'Histórico de preços', sector: 'agricultura' },

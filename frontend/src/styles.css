@@ -2122,3 +2122,12 @@ table.tabela-resumo-plantio tfoot th { color: var(--tinta); font-weight: 700; }
 .tabela-centro td { white-space: nowrap; }
 .tabela-centro td.small { white-space: normal; }
 .unidade-th { display: block; font-weight: 400; color: var(--tinta-2); font-size: var(--t-xs); }
+.linha-plano { display: grid; grid-template-columns: minmax(160px, 2fr) 100px 140px 1fr auto; gap: 8px; align-items: center; }
+@media (max-width: 640px) { .linha-plano { grid-template-columns: 1fr 1fr; } }
+.botoes-linha { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.tabela-rotacao td { white-space: normal; min-width: 110px; }
+.cultura-rot { display: inline-block; margin: 2px; padding: 3px 8px; border: 1.5px solid; border-radius: 8px; font-size: var(--t-sm); font-weight: 600; }
+.cultura-rot.planejado { border-style: dashed; font-weight: 500; }
+.cultura-rot.cobertura { font-style: italic; }
+.lista-alertas { margin: 0; padding-left: 18px; }
+.lista-alertas li { margin: 4px 0; }
