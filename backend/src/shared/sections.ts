@@ -516,6 +516,7 @@ const list: Section[] = [
       f('safra', 'Safra', 'safra', true),
       f('talhao', 'Talhão', 'area', true),
       f('cultura', 'Cultura', 'cultura', true),
+      f('cultivar', 'Cultivar colhida', 'text', false, undefined, { sugestoes: 'cultivaresPlantio', hint: 'Informe quando o talhão tem mais de uma cultivar e a carga é de uma só (para o comparativo de cultivares)' }),
       f('area', 'Área do talhão (ha)', 'positive', false, undefined, { computed: true }),
       f('nota', 'Nota fiscal / romaneio'),
       f('bruto', 'Peso bruto (kg)', 'number'),

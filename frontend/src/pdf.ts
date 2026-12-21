@@ -51,6 +51,7 @@ export function textoPdf(s: string): string {
     .replace(/→/g, '->')
     .replace(/←/g, '<-')
     .replace(/[✓✔]/g, 'ok')
+    .replace(/\u2212/g, '-')
     .replace(/[  ]/g, ' ')
     .replace(/[^\u0000-ÿ–—‘’“”•…€]/g, '');
 }
@@ -356,18 +357,22 @@ function colunas(doc: JsPDF, b: Extract<BlocoPdf, { tipo: 'colunas' }>, x0: numb
   const cor = rgb(b.cor ?? '#2F6FA7');
   const n = b.itens.length;
   const rot = n > 14;
-  const pad = { l: 12, r: 2, t: 8, b: rot ? 15 : 7 };
   const max = Math.max(0, ...b.itens.map((i) => i.valor ?? 0));
-  const bruto = (max || 10) / 4;
+  const min = Math.min(0, ...b.itens.map((i) => i.valor ?? 0));
+  const bruto = (Math.max(max, -min) || 10) / 4;
   const pot = 10 ** Math.floor(Math.log10(bruto));
   const passo = [1, 2, 2.5, 5, 10].map((m) => m * pot).find((p) => p >= bruto) ?? 10 * pot;
-  const topo = passo * Math.ceil((max || 10) / passo);
+  const topo = max > 0 || min === 0 ? passo * Math.ceil((max || (min < 0 ? 0 : 10)) / passo) : 0;
+  const fundo = min < 0 ? -passo * Math.ceil(-min / passo) : 0;
+  const rotEixo = Math.max(String(Math.round(topo)).length, String(Math.round(fundo)).length);
+  const pad = { l: Math.max(12, 5 + rotEixo * 1.6), r: 2, t: 8, b: rot ? 15 : 7 };
   const larg = largura - pad.l - pad.r;
   const banda = larg / Math.max(1, n);
   const bw = Math.max(0.8, Math.min(12, banda * 0.62));
   const cx = (i: number) => x0 + pad.l + banda * i + banda / 2;
-  const y = (v: number) => y0 + pad.t + (1 - v / topo) * (altura - pad.t - pad.b);
+  const y = (v: number) => y0 + pad.t + ((topo - v) / (topo - fundo || 1)) * (altura - pad.t - pad.b);
   const base = y(0);
+  const chao = y(fundo);
   const fv = (v: number) => v.toLocaleString('pt-BR', { maximumFractionDigits: v >= 100 || Number.isInteger(v) ? 0 : 1 });
   // legenda
   doc.setFontSize(7);
@@ -385,7 +390,7 @@ function colunas(doc: JsPDF, b: Extract<BlocoPdf, { tipo: 'colunas' }>, x0: numb
     doc.text('Sem registro', lx + 5.5, y0 + 3.3);
   }
   // eixo
-  for (let v = 0; v <= topo + 1e-9; v += passo) {
+  for (let v = fundo; v <= topo + 1e-9; v += passo) {
     doc.setDrawColor(...rgb(v ? '#E3E9E4' : '#9AAA9F'));
     doc.setLineWidth(0.2);
     doc.line(x0 + pad.l, y(v), x0 + largura - pad.r, y(v));
@@ -409,15 +414,15 @@ function colunas(doc: JsPDF, b: Extract<BlocoPdf, { tipo: 'colunas' }>, x0: numb
         doc.setFontSize(6.3);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(...rgb(TINTA));
-        doc.text(fv(it.valor), cx(i), base - hb - (b.linha ? 2.4 : 1.2), { align: 'center' });
+        doc.text(fv(it.valor), cx(i), it.valor < 0 ? base + hb + 2.6 : base - hb - (b.linha ? 2.4 : 1.2), { align: 'center' });
         doc.setFont('helvetica', 'normal');
       }
     }
     if (i % passoRot === 0) {
       doc.setFontSize(6.5);
       doc.setTextColor(...rgb(TINTA_2));
-      if (rot) doc.text(textoPdf(it.rotulo), cx(i) + 1, base + 2.5, { angle: 40, align: 'right' });
-      else doc.text(textoPdf(it.rotulo), cx(i), base + 4, { align: 'center' });
+      if (rot) doc.text(textoPdf(it.rotulo), cx(i) + 1, chao + 2.5, { angle: 40, align: 'right' });
+      else doc.text(textoPdf(it.rotulo), cx(i), chao + 4, { align: 'center' });
     }
   });
   if (b.linha) {
@@ -498,7 +503,7 @@ function tabelaDoDom(t: HTMLTableElement): Extract<BlocoPdf, { tipo: 'tabela' }>
   const centro = (c: Element) => c.matches('.n, .c, .centro') || getComputedStyle(c).textAlign === 'center';
   const valorCelula = (c: HTMLTableCellElement): string => {
     const campos = [...c.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input:not([type="checkbox"]):not([type="hidden"]), select')];
-    if (campos.length) return campos.map((x) => (x instanceof HTMLSelectElement ? (x.selectedOptions[0]?.text ?? '') : x.value)).filter(Boolean).join(' ');
+    if (campos.length) return campos.map((x) => (x instanceof HTMLSelectElement ? (x.selectedOptions[0]?.text ?? '') : x.value || x.placeholder)).filter(Boolean).join(' ');
     if (c.querySelector('button, .btn')) {
       const copia = c.cloneNode(true) as HTMLElement;
       copia.querySelectorAll('button, .btn, .no-print').forEach((b) => b.remove());

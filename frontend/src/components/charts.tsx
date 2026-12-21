@@ -173,18 +173,24 @@ export function ColunasChart(props: { data: PontoColuna[]; title: string; unidad
   const estreito = w < 520;
   const h = props.altura ?? (estreito ? 220 : 260);
   const rot = data.length > (estreito ? 6 : 14);
-  const pad = { l: estreito ? 38 : 46, r: 10, t: 16, b: rot ? (estreito ? 54 : 58) : 30 };
   const max = Math.max(0, ...data.map((d) => d.value ?? 0));
-  const { topo, passo } = escalaEixo(max);
+  const min = Math.min(0, ...data.map((d) => d.value ?? 0));
+  // valores negativos (ex.: prejuízo) descem abaixo do zero, na mesma escala
+  const esc = escalaEixo(Math.max(max, -min));
+  const passo = esc.passo;
+  const topo = max > 0 ? Math.ceil(max / passo - 1e-9) * passo || passo : min < 0 ? 0 : esc.topo;
+  const fundo = min < 0 ? -Math.ceil(-min / passo - 1e-9) * passo : 0;
+  const maiorRotulo = Math.max(fmt(topo, 0).length, fmt(fundo, 0).length);
+  const pad = { l: Math.max(estreito ? 38 : 46, 22 + maiorRotulo * 6.4), r: 10, t: 16, b: rot ? (estreito ? 54 : 58) : 30 };
   const larg = w - pad.l - pad.r;
   const banda = larg / data.length;
   const bw = Math.max(2, Math.min(46, banda * 0.62));
   const cx = (i: number) => pad.l + banda * i + banda / 2;
-  const y = (v: number) => pad.t + (1 - v / topo) * (h - pad.t - pad.b);
+  const y = (v: number) => pad.t + ((topo - v) / (topo - fundo || 1)) * (h - pad.t - pad.b);
   const base = y(0);
   const passoRotulo = Math.max(1, Math.ceil(data.length / Math.max(2, Math.floor(larg / (rot ? 22 : 64)))));
   const mostrarValores = data.length <= (estreito ? 8 : 18);
-  const ticks = [...Array(Math.round(topo / passo) + 1).keys()].map((k) => k * passo);
+  const ticks = [...Array(Math.round((topo - fundo) / passo) + 1).keys()].map((k) => fundo + k * passo);
   const fv = (v: number) => fmt(v, v >= 100 || Number.isInteger(v) ? 0 : 1);
   // segmentos da linha: liga só períodos vizinhos com registro
   const segmentos: string[] = [];
@@ -225,20 +231,20 @@ export function ColunasChart(props: { data: PontoColuna[]; title: string; unidad
                 {d.value === null ? (
                   <rect x={x} y={base - 10} width={bw} height={10} fill="none" stroke="#9AAA9F" strokeDasharray="3 2" />
                 ) : (
-                  <rect x={x} y={Math.min(y(d.value), base - 1.5)} width={bw} height={Math.max(1.5, base - y(d.value))} rx={Math.min(3, bw / 4)} fill={cor} opacity={props.linha ? 0.55 : realce ? 1 : 0.9} />
+                  <rect x={x} y={d.value < 0 ? base : Math.min(y(d.value), base - 1.5)} width={bw} height={Math.max(1.5, Math.abs(base - y(d.value)))} rx={Math.min(3, bw / 4)} fill={cor} opacity={props.linha ? 0.55 : realce ? 1 : 0.9} />
                 )}
                 {mostrarValores && d.value !== null && (
-                  <text x={cx(i)} y={Math.min(y(d.value), base - 1.5) - (props.linha ? 9 : 5)} textAnchor="middle" fontSize={10.5} fontWeight={600} fill="#14261C">
+                  <text x={cx(i)} y={d.value < 0 ? y(d.value) + 13 : Math.min(y(d.value), base - 1.5) - (props.linha ? 9 : 5)} textAnchor="middle" fontSize={10.5} fontWeight={600} fill="#14261C">
                     {fv(d.value)}
                   </text>
                 )}
                 {i % passoRotulo === 0 &&
                   (rot ? (
-                    <text x={cx(i)} y={base + 12} transform={`rotate(-40 ${cx(i)} ${base + 12})`} textAnchor="end" fontSize={10.5} fill="#4A5A50">
+                    <text x={cx(i)} y={y(fundo) + 12} transform={`rotate(-40 ${cx(i)} ${y(fundo) + 12})`} textAnchor="end" fontSize={10.5} fill="#4A5A50">
                       {d.label}
                     </text>
                   ) : (
-                    <text x={cx(i)} y={base + 17} textAnchor="middle" fontSize={11} fill="#4A5A50">
+                    <text x={cx(i)} y={y(fundo) + 17} textAnchor="middle" fontSize={11} fill="#4A5A50">
                       {d.label}
                     </text>
                   ))}

@@ -2111,3 +2111,14 @@ table.tabela-resumo-plantio tfoot th { color: var(--tinta); font-weight: 700; }
 .tabela-inventario .dif-pos { color: #1d6b39; font-weight: 700; }
 .tabela-inventario .dif-neg { color: #b3261e; font-weight: 700; }
 .tabela-inventario tr.divergente { background: #fff8e8; }
+/* análises: tabelas centralizadas, primeira coluna à esquerda */
+.tabela-centro th, .tabela-centro td { text-align: center; vertical-align: middle; }
+.tabela-centro th:first-child, .tabela-centro td:first-child { text-align: left; }
+.tabela-centro .positivo, .tabela-centro strong.positivo { color: var(--ok); }
+.tabela-centro .negativo, .tabela-centro strong.negativo { color: var(--alerta); }
+.tabela-cenarios input { width: 110px; text-align: center; }
+.tabela-cenarios tbody th { text-align: left; font-weight: 600; }
+.grade-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.tabela-centro td { white-space: nowrap; }
+.tabela-centro td.small { white-space: normal; }
+.unidade-th { display: block; font-weight: 400; color: var(--tinta-2); font-size: var(--t-xs); }

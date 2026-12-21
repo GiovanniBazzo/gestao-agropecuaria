@@ -7,3 +7,4 @@ export * from './leite.ts';
 export * from './pastagens.ts';
 export * from './adubos.ts';
 export * from './safras.ts';
+export * from './analises.ts';
