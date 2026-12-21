@@ -11,7 +11,7 @@ import { LineChart } from '../components/charts.tsx';
 import { SoloTabelas, SoloTabelasMulti, TABELAS_SOLO, secoesSolo, secoesSoloMulti, refTexto, LegendaSolo } from '../components/SoloTabelas.tsx';
 import { RecomendacaoSolo, camada1020, secoesRecomendacao, PontosFornecidos, BarrasAtendimento } from '../components/RecomendacaoSolo.tsx';
 import { familiasDeTalhoes } from '../relatorioTalhao.ts';
-import { baixar, gerarXlsx, imprimirRelatorio, type Secao } from '../exportar.ts';
+import { baixarXlsx, imprimirRelatorio, type Secao } from '../exportar.ts';
 
 const AVISO_TECNICO = (
   <p className="nota-modulo">
@@ -66,7 +66,7 @@ function GuiaTalhaoSolo({ ids, talhao }: { ids: Set<string>; talhao: Rec }) {
         <button className="btn" disabled={!analises.length} onClick={() => imprimirRelatorio(`Fertilidade do solo — ${talhao.nome} — ${farm.nome}`, `Manual RS/SC 2016 · CQFS-RS/SC · emitido em ${new Date().toLocaleDateString('pt-BR')}`, exportar()) || toast('Libere as janelas pop-up para gerar o PDF.', 'erro')}>
           Exportar PDF do talhão
         </button>
-        <button className="btn" disabled={!analises.length} onClick={() => baixar(gerarXlsx(exportar()), `fertilidade-${talhao.nome.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}.xlsx`)}>
+        <button className="btn" disabled={!analises.length} onClick={() => baixarXlsx(`Fertilidade do solo — ${talhao.nome}`, exportar())}>
           Exportar Excel do talhão
         </button>
       </div>
@@ -265,7 +265,7 @@ export function FichaAnalise() {
             <button className="btn" onClick={() => imprimirRelatorio(tituloRel, `Manual RS/SC 2016 · CQFS-RS/SC · ${r.situacao}${r.responsavel ? ' por ' + r.responsavel : ''} · emitido em ${new Date().toLocaleDateString('pt-BR')}`, exportar()) || toast('Libere as janelas pop-up para gerar o PDF.', 'erro')}>
               Exportar PDF
             </button>
-            <button className="btn" onClick={() => baixar(gerarXlsx(exportar()), `analise-solo-${r.amostra}.xlsx`)}>
+            <button className="btn" onClick={() => baixarXlsx(`Análise de solo ${r.amostra}`, exportar())}>
               Exportar Excel
             </button>
             <Link className="btn" to="/fertilidade">

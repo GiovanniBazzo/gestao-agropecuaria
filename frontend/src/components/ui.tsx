@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { SECTORS, type SectorKey } from '@agro/shared';
+import { exportarPaginaPdf } from '../pdf.ts';
 
 export function PageHeader(props: { title: ReactNode; desc?: string; sector?: SectorKey; actions?: ReactNode }) {
   const style = props.sector ? ({ '--setor': SECTORS[props.sector].color } as CSSProperties) : undefined;
@@ -125,33 +126,9 @@ export function NumberInput(props: { label: string; value: string; onChange: (v:
  * Imprime a página (salvar como PDF). A orientação vem da tabela mais larga: paisagem quando ela não cabe
  * em retrato; as tabelas saem inteiras (sem rolagem), sem botões nem campos de edição.
  */
+/** Exporta a página aberta em PDF no modelo padrão do Integrare (download direto, sem janela de impressão). */
 export function printPage(title: string, info?: string) {
-  const old = document.title;
-  document.title = title;
-  // identificação no topo (propriedade, safra e data de emissão) quando a página não tem a sua
-  const conteudo = document.querySelector('.conteudo') ?? document.body;
-  let cab: HTMLDivElement | null = null;
-  if (!conteudo.querySelector('.print-only')) {
-    cab = document.createElement('div');
-    cab.className = 'print-only print-cabecalho';
-    cab.textContent = [title, info, 'emitido em ' + new Date().toLocaleDateString('pt-BR')].filter(Boolean).join(' · ');
-    conteudo.prepend(cab);
-  }
-  const tabelas = [...document.querySelectorAll<HTMLTableElement>('main table, .conteudo table')].filter((t) => t.offsetParent !== null && !t.closest('.no-print'));
-  const colunas = Math.max(0, ...tabelas.map((t) => t.querySelector('tr')?.children.length ?? 0));
-  const largura = Math.max(0, ...tabelas.map((t) => t.scrollWidth));
-  const paisagem = colunas > 8 || largura > 1000;
-  const estilo = document.createElement('style');
-  estilo.id = 'orientacao-impressao';
-  estilo.textContent = `@page { size: A4 ${paisagem ? 'landscape' : 'portrait'}; margin: 10mm; }${colunas > 11 ? ' @media print { table { font-size: 7.5pt !important; } }' : colunas > 8 ? ' @media print { table { font-size: 8.5pt !important; } }' : ''}`;
-  document.getElementById('orientacao-impressao')?.remove();
-  document.head.appendChild(estilo);
-  window.print();
-  document.title = old;
-  setTimeout(() => {
-    estilo.remove();
-    cab?.remove();
-  }, 1000);
+  void exportarPaginaPdf(title, info);
 }
 
 export const uniq = <T,>(xs: T[]) => [...new Set(xs)];

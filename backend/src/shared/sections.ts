@@ -664,7 +664,7 @@ const list: Section[] = [
     fields: [
       f('data', 'Data', 'date', true),
       f('local', 'Ponto pluviométrico', 'text', true, undefined, { sugestoes: 'pluviometros', hint: 'Escolha um ponto ou digite um novo' }),
-      f('mm', 'Precipitação (mm)', 'number', true),
+      f('mm', 'Precipitação (mm)', 'number', true, undefined, { rotuloColuna: 'Precipitação (mm)' }),
       f('safra', 'Safra', 'safra', false, undefined, { computed: true }),
       f('obs', 'Observações', 'textarea'),
     ],

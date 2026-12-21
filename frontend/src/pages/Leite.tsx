@@ -25,7 +25,7 @@ import { ProducaoRapida } from '../components/ProducaoRapida.tsx';
 import { ModulePage } from './ModulePage.tsx';
 import { Empty, Metrics, PageHeader, Panel, Tabs } from '../components/ui.tsx';
 import { BarChart, Donut, LineChart, PALETA } from '../components/charts.tsx';
-import { baixar, gerarXlsx, imprimirRelatorio, type Secao } from '../exportar.ts';
+import { baixarXlsx, imprimirRelatorio, type Secao } from '../exportar.ts';
 
 const GUIAS: [string, string][] = [
   ['painel', 'Painel'],
@@ -111,7 +111,7 @@ function PainelLeite() {
             <button className="btn" onClick={() => imprimirRelatorio(`Gado de leite — ${farm.nome}`, `Mês ${mesTxt(mes)} · emitido em ${new Date().toLocaleDateString('pt-BR')}`, exportar()) || toast('Libere as janelas pop-up para gerar o PDF.', 'erro')}>
               Exportar PDF
             </button>
-            <button className="btn" onClick={() => baixar(gerarXlsx(exportar()), `leite-${mes}.xlsx`)}>
+            <button className="btn" onClick={() => baixarXlsx(`Gado de leite ${mesTxt(mes)}`, exportar())}>
               Exportar Excel
             </button>
           </div>

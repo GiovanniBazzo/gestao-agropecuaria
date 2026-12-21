@@ -12,7 +12,7 @@ import { geoStats, lerMapa, parseGeo, type Poly } from '../geo.ts';
 import { Empty, Metrics, PageHeader, Panel } from '../components/ui.tsx';
 import { relatorioTalhao, familiaDoTalhao } from '../relatorioTalhao.ts';
 import { FertilidadeDoTalhao } from './Fertilidade.tsx';
-import { baixar, gerarXlsx, imprimirRelatorio } from '../exportar.ts';
+import { baixarXlsx, imprimirRelatorio } from '../exportar.ts';
 
 const rad = (d: number) => (d * Math.PI) / 180;
 
@@ -324,7 +324,7 @@ export function FichaTalhao() {
             </button>
             <button
               className="btn"
-              onClick={() => baixar(gerarXlsx(relatorioTalhao(db, t, farm.propriedade?.precoSaca ?? {})), `talhao-${t.nome.replace(/[^\p{L}\p{N}]+/gu, '-').toLowerCase()}.xlsx`)}
+              onClick={() => baixarXlsx(`Talhão ${t.nome}`, relatorioTalhao(db, t, farm.propriedade?.precoSaca ?? {}))}
             >
               Exportar Excel
             </button>

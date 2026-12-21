@@ -1,3 +1,4 @@
+import { definirContextoPdf } from './pdf.ts';
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SECTIONS, talhaoNaSafra, safrasArrendamento, type Rec } from '@agro/shared';
@@ -87,6 +88,8 @@ export function AppProvider(props: {
     [db, safraFiltro],
   );
 
+  // nome, logo e safra da propriedade para o cabeçalho dos relatórios em PDF e Excel
+  definirContextoPdf({ propriedade: farm.nome, logo: farm.logo ?? undefined, safra: safraFiltro !== '*' && safraFiltro !== '-' ? safraFiltro : undefined });
   const value: Ctx = {
     user,
     farms,

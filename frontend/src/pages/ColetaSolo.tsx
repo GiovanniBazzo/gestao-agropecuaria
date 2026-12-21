@@ -9,7 +9,7 @@ import { PageHeader, Panel } from '../components/ui.tsx';
 import { FieldInput } from '../components/RecordForm.tsx';
 import { SoloTabelasMulti, TABELAS_SOLO, secoesSoloMulti } from '../components/SoloTabelas.tsx';
 import { RecomendacaoSolo, secoesRecomendacao } from '../components/RecomendacaoSolo.tsx';
-import { baixar, gerarXlsx, imprimirRelatorio } from '../exportar.ts';
+import { baixarXlsx, imprimirRelatorio } from '../exportar.ts';
 
 const CAMPOS_COMUNS = ['data', 'safra', 'talhao', 'amostra', 'laboratorio', 'sistema', 'culturaRec', 'expectativa', 'cultivo', 'anterior', 'msAnterior', 'estrategia', 'muitoAlto', 'prnt', 'formulacao', 'situacao', 'responsavel', 'registro', 'parecer'];
 interface Camada {
@@ -111,7 +111,7 @@ export function ColetaSolo() {
                 <button className="btn" onClick={() => imprimirRelatorio(`Coleta de solo ${comum.amostra} — ${nameOf('areas', comum.talhao)} — ${farm.nome}`, `Manual RS/SC 2016 · CQFS-RS/SC · ${fmtDate(comum.data)}`, exportar()) || toast('Libere as janelas pop-up para gerar o PDF.', 'erro')}>
                   Exportar PDF
                 </button>
-                <button className="btn" onClick={() => baixar(gerarXlsx(exportar()), `coleta-solo-${comum.amostra || 'amostra'}.xlsx`)}>
+                <button className="btn" onClick={() => baixarXlsx(`Coleta de solo ${comum.amostra ?? ""}`.trim(), exportar())}>
                   Exportar Excel
                 </button>
               </>

@@ -1,6 +1,7 @@
-// Exportação de relatórios: Excel (.xlsx montado à mão, com fflate) e PDF (janela de impressão).
+// Exportação de relatórios: Excel (.xlsx montado à mão, com fflate) e PDF (modelo padrão em pdf.ts).
 import { strToU8, zipSync } from 'fflate';
 import { fmt, fmtDate, money } from '@agro/shared';
+import { contextoPdf, gerarPdf, nomeArquivo, type BlocoPdf } from './pdf.ts';
 
 export type TipoColuna = 'texto' | 'numero' | 'dinheiro' | 'data';
 export interface Coluna {
@@ -25,7 +26,8 @@ const letra = (i: number): string => (i < 26 ? String.fromCharCode(65 + i) : let
 /** Data ISO → número de série do Excel. */
 const serial = (iso: string) => (Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 86400000;
 
-function planilha(sec: Secao) {
+function planilha(sec: Secao, meta?: string[]) {
+  const topo = meta?.length ? meta.length + 1 : 0; // linhas de identificação + uma em branco
   const estilo: Record<TipoColuna, number> = { texto: 0, numero: 2, dinheiro: 3, data: 4 };
   // células coloridas: estilos 5–9 (texto) e 10–14 (número) com o preenchimento do nível
   const comCor = (s0: number, k: number, i: number) => {
@@ -35,10 +37,12 @@ function planilha(sec: Secao) {
     if (sec.colunas[i]?.centro) return s0 === 2 ? 16 : s0 === 0 ? 15 : s0;
     return s0;
   };
+  const cab = topo + 1;
   const linhas = [
-    `<row r="1">${sec.colunas.map((c, i) => `<c r="${letra(i)}1" t="inlineStr" s="1"><is><t>${esc(c.titulo)}</t></is></c>`).join('')}</row>`,
+    ...(meta ?? []).map((m, i) => `<row r="${i + 1}"><c r="A${i + 1}" t="inlineStr" s="${i ? 18 : 17}"><is><t xml:space="preserve">${esc(m)}</t></is></c></row>`),
+    `<row r="${cab}">${sec.colunas.map((c, i) => `<c r="${letra(i)}${cab}" t="inlineStr" s="1"><is><t>${esc(c.titulo)}</t></is></c>`).join('')}</row>`,
     ...sec.linhas.map((l, k) => {
-      const r = k + 2;
+      const r = k + cab + 1;
       return `<row r="${r}">${l
         .map((v, i) => {
           const ref = `${letra(i)}${r}`;
@@ -56,11 +60,11 @@ function planilha(sec: Secao) {
     return `<col min="${i + 1}" max="${i + 1}" width="${Math.min(60, Math.max(10, max + 2))}" customWidth="1"/>`;
   });
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${larguras.length ? `<cols>${larguras.join('')}</cols>` : ''}<sheetData>${linhas.join('')}</sheetData></worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="${cab}" topLeftCell="A${cab + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${larguras.length ? `<cols>${larguras.join('')}</cols>` : ''}<sheetData>${linhas.join('')}</sheetData></worksheet>`;
 }
 
 /** Gera um .xlsx com uma aba por seção. */
-export function gerarXlsx(secoes: Secao[]): Blob {
+export function gerarXlsx(secoes: Secao[], meta?: string[]): Blob {
   const nomes = new Set<string>();
   const abas = secoes.map((s) => {
     let nome = s.titulo.replace(/[\\/?*[\]:]/g, ' ').slice(0, 31).trim() || 'Planilha';
@@ -83,10 +87,10 @@ export function gerarXlsx(secoes: Secao[]): Blob {
     ),
     // estilos: 0 padrão, 1 cabeçalho em negrito, 2 número, 3 moeda, 4 data
     'xl/styles.xml': strToU8(
-      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${[1, 2, 3, 4, 5].map((nv) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${CORES_NIVEL[nv][0].slice(1)}"/></patternFill></fill>`).join('')}</fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="17"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="4" applyNumberFormat="1"/><xf numFmtId="164" applyNumberFormat="1"/><xf numFmtId="165" applyNumberFormat="1"/>${[1, 2, 3, 4, 5].map((nv) => `<xf fillId="${nv + 1}" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>`).join('')}${[1, 2, 3, 4, 5].map((nv) => `<xf numFmtId="4" fillId="${nv + 1}" applyFill="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>`).join('')}<xf applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="4" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs></styleSheet>`,
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00"/><numFmt numFmtId="165" formatCode="dd/mm/yyyy"/></numFmts><fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="14"/><color rgb="FF143E2D"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF4A5A50"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="8"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${[1, 2, 3, 4, 5].map((nv) => `<fill><patternFill patternType="solid"><fgColor rgb="FF${CORES_NIVEL[nv][0].slice(1)}"/></patternFill></fill>`).join('')}<fill><patternFill patternType="solid"><fgColor rgb="FF205740"/></patternFill></fill></fills><borders count="2"><border/><border><bottom style="thin"><color rgb="FFD9E0DA"/></bottom></border></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="19"><xf/><xf fontId="1" fillId="7" applyFont="1" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="4" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="164" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="165" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>${[1, 2, 3, 4, 5].map((nv) => `<xf fillId="${nv + 1}" applyFill="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>`).join('')}${[1, 2, 3, 4, 5].map((nv) => `<xf numFmtId="4" fillId="${nv + 1}" applyFill="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>`).join('')}<xf applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="4" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf fontId="2" applyFont="1"/><xf fontId="3" applyFont="1"/></cellXfs></styleSheet>`,
     ),
   };
-  secoes.forEach((s, i) => (arquivos[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(planilha(s))));
+  secoes.forEach((s, i) => (arquivos[`xl/worksheets/sheet${i + 1}.xml`] = strToU8(planilha(s, meta?.length ? [meta[0] + ' — ' + s.titulo, ...meta.slice(1)] : undefined))));
   const zip = zipSync(arquivos, { level: 6 });
   return new Blob([zip as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
 }
@@ -109,44 +113,35 @@ const formatar = (v: Celula, c: Coluna) => {
   return v;
 };
 
-/** Abre o relatório numa janela própria e chama a impressão (salvar como PDF). */
+/** Converte as seções de um relatório em blocos do PDF padrão. */
+export function blocosDeSecoes(secoes: Secao[]): BlocoPdf[] {
+  return secoes.map((s) => ({
+    tipo: 'tabela' as const,
+    titulo: s.titulo,
+    vazio: s.vazio,
+    colunas: s.colunas.map((c) => ({ titulo: c.titulo, centro: c.centro || (!!c.tipo && c.tipo !== 'texto') })),
+    linhas: s.linhas.map((l, k) =>
+      s.colunas.map((c, i) => {
+        const nv = s.cores?.[k]?.[i];
+        const texto = String(formatar(l[i], c));
+        return nv ? { texto, fundo: CORES_NIVEL[nv][0], cor: CORES_NIVEL[nv][1], centro: true } : texto;
+      }),
+    ),
+  }));
+}
+
+/** Gera o PDF do relatório no modelo padrão Integrare e baixa o arquivo. */
 export function imprimirRelatorio(titulo: string, subtitulo: string, secoes: Secao[]) {
-  const w = window.open('', '_blank');
-  if (!w) return false;
-  // orientação pela tabela mais larga: retrato até 7 colunas, paisagem acima; fonte menor nas muito largas
-  const colunas = Math.max(0, ...secoes.map((s) => s.colunas.length));
-  // largura estimada em caracteres: o maior texto de cada coluna (limitado, porque o texto quebra linha)
-  const largura = (s: Secao) => s.colunas.reduce((soma, c, i) => soma + Math.min(40, Math.max(c.titulo.length, ...s.linhas.map((l) => String(formatar(l[i], c)).length))), 0);
-  const paisagem = colunas > 7 || secoes.some((s) => largura(s) > 120);
-  const fonte = colunas > 12 ? 8 : colunas > 9 ? 9 : 10;
-  const emissao = new Date().toLocaleDateString('pt-BR');
-  const corpo = secoes
-    .map(
-      (s) => `<section><h2>${esc(s.titulo)}</h2>${
-        s.linhas.length
-          ? `<table><thead><tr>${s.colunas.map((c) => `<th class="${c.centro ? 'c' : c.tipo && c.tipo !== 'texto' && c.tipo !== 'data' ? 'n' : ''}">${esc(c.titulo)}</th>`).join('')}</tr></thead><tbody>${s.linhas
-              .map((l, k) => `<tr>${s.colunas.map((c, i) => { const nv = s.cores?.[k]?.[i]; const cor = nv ? ` style="background:${CORES_NIVEL[nv][0]};color:${CORES_NIVEL[nv][1]};-webkit-print-color-adjust:exact;print-color-adjust:exact"` : ''; return `<td class="${c.centro ? 'c' : c.tipo && c.tipo !== 'texto' && c.tipo !== 'data' ? 'n' : ''}"${cor}>${esc(String(formatar(l[i], c)))}</td>`; }).join('')}</tr>`)
-              .join('')}</tbody></table>`
-          : `<p class="vazio">${esc(s.vazio ?? 'Sem registros.')}</p>`
-      }</section>`,
-    )
-    .join('');
-  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(titulo)}</title><style>
-    @page { size: A4 ${paisagem ? 'landscape' : 'portrait'}; margin: 12mm 10mm 14mm; @bottom-right { content: counter(page) ' / ' counter(pages); font-size: 8pt; color: #6f8077; } }
-    body { font: ${fonte + 1}px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif; color: #14261c; margin: 0; }
-    header { border-bottom: 2px solid #143e2d; margin-bottom: 12px; padding-bottom: 6px; }
-    h1 { font-size: 18px; margin: 0; color: #143e2d; } header p { margin: 2px 0 0; color: #4a5a50; }
-    h2 { font-size: 13px; margin: 16px 0 6px; color: #143e2d; }
-    section { break-inside: auto; } h2 { break-after: avoid; }
-    table { width: 100%; border-collapse: collapse; table-layout: auto; font-size: ${fonte}px; }
-    thead { display: table-header-group; } tr { break-inside: avoid; }
-    th, td { padding: 3px 5px; border-bottom: 1px solid #d9e0da; text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
-    th { background: #eef2ee; font-weight: 600; -webkit-print-color-adjust: exact; print-color-adjust: exact; } .n { text-align: center; white-space: nowrap; } .c { text-align: center; }
-    footer { margin-top: 14px; padding-top: 4px; border-top: 1px solid #d9e0da; color: #6f8077; font-size: 9px; }
-    .vazio { color: #6f8077; }
-  </style></head><body><header><h1>${esc(titulo)}</h1><p>${esc(subtitulo)}</p></header>${corpo}<footer>Integrare · emitido em ${esc(emissao)}</footer></body></html>`);
-  w.document.close();
-  w.focus();
-  setTimeout(() => w.print(), 300);
+  const ctx = contextoPdf();
+  const info = subtitulo.replace(/\s*·?\s*emitido em [\d/]+/i, '').replace(/^Emitido em [\d/]+$/i, '').trim();
+  void gerarPdf({ titulo: titulo.split(' — ').filter((p) => p !== ctx.propriedade).join(' — '), propriedade: ctx.propriedade, logo: ctx.logo, safra: ctx.safra, info: info ? [info] : undefined, blocos: blocosDeSecoes(secoes) });
   return true;
+}
+
+/** Baixa o Excel com a identificação da propriedade no topo de cada aba e o nome de arquivo padronizado. */
+export function baixarXlsx(titulo: string, secoes: Secao[]) {
+  const ctx = contextoPdf();
+  const nome = titulo.split(' — ').filter((p) => p !== ctx.propriedade).join(' — ');
+  const meta = [nome, [ctx.propriedade, ctx.safra ? 'Safra ' + ctx.safra : '', 'Emitido em ' + new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })].filter(Boolean).join(' · ')];
+  baixar(gerarXlsx(secoes, meta), nomeArquivo(nome, 'xlsx', ctx.propriedade, ctx.safra));
 }
