@@ -2080,3 +2080,34 @@ table.tabela-resumo-plantio tfoot th { color: var(--tinta); font-weight: 700; }
 .tooltip-grafico small { opacity: .8; font-size: 11px; }
 .tabela-chuva th.n, .tabela-chuva td.n { text-align: center; }
 .campos + .metricas-caixa { margin-top: 12px; }
+
+/* tipo de safra em consulta, abaixo da safra */
+.faixa-safra #tipo-consulta {
+  display: block;
+  margin-left: auto;
+  margin-top: 4px;
+  font-size: var(--t-sm);
+  font-weight: 600;
+  border-bottom-width: 1px;
+}
+@media (max-width: 800px) {
+  .faixa-safra #tipo-consulta { display: inline-block; margin: 0; }
+}
+/* ciclos de safra */
+.ciclos { display: flex; flex-wrap: wrap; gap: 10px; }
+.ciclo { border: 1px solid var(--linha, #d9ded6); border-radius: 10px; padding: 10px 12px; min-width: 220px; flex: 1 1 220px; background: var(--papel, #fff); }
+.ciclo.finalizada { background: #f3f4f1; }
+.ciclo h4 { margin: 0 0 6px; display: flex; align-items: center; gap: 8px; justify-content: space-between; }
+.ciclo .acoes-ciclo { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.aviso-inventario { border-left: 4px solid #d9a21b; background: #fdf6e6; padding: 10px 14px; border-radius: 6px; display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 14px; }
+/* inventário */
+.tabela-inventario td, .tabela-inventario th { text-align: center; vertical-align: middle; }
+.tabela-inventario td:first-child, .tabela-inventario th:first-child { text-align: left; }
+.tabela-inventario input { width: 82px; min-width: 0; text-align: center; }
+.tabela-inventario select { max-width: 150px; }
+.tabela-inventario td:first-child { min-width: 150px; }
+.tabela-inventario th { font-size: var(--t-xs); }
+.tabela-inventario td.justificativa input { width: 150px; text-align: left; }
+.tabela-inventario .dif-pos { color: #1d6b39; font-weight: 700; }
+.tabela-inventario .dif-neg { color: #b3261e; font-weight: 700; }
+.tabela-inventario tr.divergente { background: #fff8e8; }

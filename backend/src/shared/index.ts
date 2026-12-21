@@ -6,3 +6,4 @@ export * as solo from './solo/fertilidade.ts';
 export * from './leite.ts';
 export * from './pastagens.ts';
 export * from './adubos.ts';
+export * from './safras.ts';

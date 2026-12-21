@@ -43,6 +43,9 @@ import {
   type ItemCompra,
   type PlanoPlantio,
   type Rec,
+  SECOES_TIPO_SAFRA,
+  tipoDoRegistro,
+  cicloFinalizado,
 } from '@agro/shared';
 import { ProdutosAplicacaoEditor } from './ProdutosAplicacao.tsx';
 import { MaquinasEditor, PlanoTanquesPainel } from './Operacoes.tsx';
@@ -126,7 +129,7 @@ async function toWebp(file: File, max = 640): Promise<string> {
 export function RecordForm(props: { section: string; editing?: Rec | null; onDone: () => void; defaults?: Rec }) {
   const { section, editing } = props;
   const s = SECTIONS[section];
-  const { farm, db, safraFiltro, reload, toast } = useApp();
+  const { farm, db, safraFiltro, reload, toast, ciclos } = useApp();
   const safraPadrao = safraFiltro !== '*' && safraFiltro !== '-' ? safraFiltro : farm.safra_ativa;
   // rascunho automático: o que foi digitado volta ao trocar de aba, atualizar ou fechar a página
   const chave = chaveRascunho(farm.id, section, editing?.id, editing ? undefined : props.defaults);
@@ -204,8 +207,20 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
   const plano = useMemo(() => (section === 'plantios' ? planejarPlantio(preview, db) : null), [section, preview, db]);
   const calc = section === 'plantios' ? [] : indicadores(section, preview, db);
 
+  // ciclo de safra finalizado: os lançamentos ficam preservados até o ciclo ser reaberto
+  const cicloFechado = (r?: Rec | null) => {
+    if (!r || !SECOES_TIPO_SAFRA.includes(section) || !r.safra) return '';
+    const t = tipoDoRegistro(section, r, db);
+    return t && cicloFinalizado(ciclos, r.safra, t) ? `${t} ${r.safra}` : '';
+  };
+  const fechado = cicloFechado(editing) || cicloFechado({ ...rec, ...preview });
+
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (fechado) {
+      setGeral(`O ciclo ${fechado} está finalizado. Reabra-o em Safras e histórico para lançar ou alterar registros.`);
+      return;
+    }
     const local = validateRecord(section, rec.id ? { ...preview, id: rec.id } : preview, db, farm.safras);
     if (Object.keys(local).length) {
       setErrors(local);
@@ -324,8 +339,13 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
           ))}
         </div>
       )}
+      {fechado && (
+        <p className="aviso-rascunho" role="status">
+          Ciclo <strong>{fechado}</strong> finalizado: os registros estão preservados. Para alterar, reabra o ciclo em Safras e histórico.
+        </p>
+      )}
       <div className="form-acoes">
-        <button className="btn primario" disabled={busy}>
+        <button className="btn primario" disabled={busy || !!fechado}>
           {busy ? 'Salvando…' : rec.id ? 'Salvar alterações' : 'Salvar registro'}
         </button>
         {rec.id && (

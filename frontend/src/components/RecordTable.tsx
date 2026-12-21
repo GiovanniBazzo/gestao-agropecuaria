@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
-import { SECTIONS, REF_TARGET, produtosAplicacao, talhoesAplicacao, unidadeExtenso, indicadores, categoriaCompra, baseInsumo, qtdExtenso, itensCompra, microsDe, listaJSON, fmtDate, money, fmt, n, type Field, type Rec } from '@agro/shared';
+import { SECTIONS, REF_TARGET, produtosAplicacao, talhoesAplicacao, unidadeExtenso, indicadores, categoriaCompra, baseInsumo, qtdExtenso, itensCompra, microsDe, listaJSON, fmtDate, money, fmt, n, type Field, type Rec, tipoDoPlantio } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { Empty } from './ui.tsx';
@@ -28,6 +28,8 @@ export function useFormat() {
   const { nameOf } = useApp();
   return (f: Field, r: Rec): string => {
     const v = r[f.name];
+    // plantios antigos sem tipo: mostra o sugerido pela cultura e data
+    if (f.name === 'tipoSafra' && !v && r.cultura) return tipoDoPlantio(r);
     if (v === undefined || v === '') return '';
     if (f.type === 'date') return fmtDate(v);
     if (REF_TARGET[f.type]) return nameOf(REF_TARGET[f.type]!, v);

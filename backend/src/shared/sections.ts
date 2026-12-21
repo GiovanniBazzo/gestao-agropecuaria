@@ -160,6 +160,8 @@ export const CLASSIFICACOES_PRODUTO = [
   'Produtos biológicos',
   'Outros',
 ];
+export const TIPOS_SAFRA_OPCOES = ['Verão', 'Safrinha', 'Inverno'];
+export const SITUACOES_INVENTARIO = ['Rascunho', 'Confirmado'];
 export const TIPOS_AJUSTE_ESTOQUE = ['Perda', 'Avaria', 'Vencimento', 'Devolução'];
 
 export const CATEGORIAS_PATRIMONIO = [
@@ -390,6 +392,7 @@ const list: Section[] = [
       f('data', 'Data de início do plantio', 'date', true, undefined, { grupo: 'Identificação' }),
       f('dataFim', 'Data de término do plantio', 'date', false, undefined, { hint: 'Deixe em branco enquanto o plantio estiver em andamento', inicioDe: 'data' }),
       f('safra', 'Safra', 'safra', true),
+      f('tipoSafra', 'Tipo de safra', 'select', false, TIPOS_SAFRA_OPCOES, { hint: 'Vazio = sugerido pela cultura e pela data (culturas de inverno → Inverno; milho, sorgo e feijão de janeiro a abril → Safrinha)' }),
       f('talhao', 'Talhão', 'area', true),
       f('cultura', 'Cultura', 'cultura', true),
       f('area', 'Área semeada (ha)', 'positive', true, undefined, { hint: 'Preenchida com a área do talhão; pode alterar' }),
@@ -411,7 +414,7 @@ const list: Section[] = [
       // registros anteriores à versão 2 (sementes e adubo digitados no próprio plantio)
       ...LEGADO_PLANTIO.map(([nome, rotulo]) => f(nome, rotulo, 'text', false, undefined, { computed: true })),
     ],
-    columns: ['data', 'dataFim', 'safra', 'talhao', 'cultura', 'cultivares', 'area', 'custo'],
+    columns: ['data', 'dataFim', 'safra', 'tipoSafra', 'talhao', 'cultura', 'cultivares', 'area', 'custo'],
   },
   {
     key: 'aplicacoes',
@@ -1271,6 +1274,25 @@ const list: Section[] = [
       f('unidade', 'Unidade', 'text', false, undefined, { computed: true }),
     ],
     columns: ['data', 'produto', 'tipo', 'quantidade', 'unidade', 'justificativa'],
+  },
+  {
+    key: 'inventarios',
+    title: 'Inventário de estoque',
+    desc: 'Contagem física dos insumos no fim do ciclo. Ao confirmar, a diferença entre o real e o sistema vira ajuste de estoque (sobra pelo custo médio, falta como saída).',
+    group: 'administracao',
+    sector: 'estoque',
+    labelField: 'data',
+    fields: [
+      f('data', 'Data da contagem', 'date', true),
+      f('safra', 'Safra', 'safra', true),
+      f('ciclo', 'Ciclo', 'select', false, TIPOS_SAFRA_OPCOES),
+      f('responsavel', 'Responsável', 'text', true),
+      f('situacao', 'Situação', 'select', true, SITUACOES_INVENTARIO),
+      f('itens', 'Itens contados', 'text', false, undefined, { computed: true }),
+      f('confirmadoEm', 'Confirmado em', 'text', false, undefined, { computed: true }),
+      f('obs', 'Observações', 'textarea'),
+    ],
+    columns: ['data', 'safra', 'ciclo', 'responsavel', 'situacao'],
   },
   {
     key: 'receitas',

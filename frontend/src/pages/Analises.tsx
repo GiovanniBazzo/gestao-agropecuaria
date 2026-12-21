@@ -18,6 +18,8 @@ import {
   precoBaseLinha,
   safraDaData,
   type LinhaCompra,
+  tipoDoRegistro,
+  has,
 } from '@agro/shared';
 import { useApp } from '../state.tsx';
 import { usePrecosSaca } from '../precoSaca.ts';
@@ -26,11 +28,11 @@ import { BarChart, PALETA } from '../components/charts.tsx';
 
 // ---------------- Resultados ----------------
 export function Resultados() {
-  const { db, nameOf, farm, safraFiltro } = useApp();
+  const { db, nameOf, farm, safraFiltro, tipoFiltro } = useApp();
   // preço da saca por safra e cultura: o único valor digitado; salvo sozinho na propriedade
   const precos = usePrecosSaca();
   const todas = results(db, precos.preco);
-  const daSafra = todas.filter((r) => safraFiltro === '*' || (safraFiltro === '-' ? !r.safra : r.safra === safraFiltro));
+  const daSafra = todas.filter((r) => (safraFiltro === '*' || (safraFiltro === '-' ? !r.safra : r.safra === safraFiltro)) && (!tipoFiltro || tipoDoRegistro('colheitas', r as never, db) === tipoFiltro));
   // pastagens são da atividade pecuária: sem preço da saca, produtividade em sacas nem custo por saca
   const res = daSafra.filter((r) => !r.pastagem);
   const pastagens = daSafra.filter((r) => r.pastagem);
@@ -346,8 +348,8 @@ export function Comparacao() {
 
 // ---------------- Resumo de custos ----------------
 export function ResumoCustos() {
-  const { db, nameOf, farm, safraFiltro } = useApp();
-  const todos = allCosts(db);
+  const { db, nameOf, farm, safraFiltro, tipoFiltro } = useApp();
+  const todos = allCosts(db).filter((c) => !tipoFiltro || !has(c.cultura) || tipoDoRegistro('custos', c as never, db) === tipoFiltro);
   const [f, setF] = useState({ safra: safraFiltro !== '*' && safraFiltro !== '-' ? safraFiltro : '', talhao: '', cultura: '', area: '', prod: '' });
   // trocar safra, talhão ou cultura volta a área e a produtividade para o cálculo automático
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v, ...(k === 'safra' || k === 'talhao' || k === 'cultura' ? { area: '', prod: '' } : {}) }));
@@ -361,7 +363,7 @@ export function ResumoCustos() {
     return [...m].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
   };
   // área cultivada: uma vez por talhão e cultura na safra (maior área plantada ou colhida), sem somar aplicações repetidas
-  const grupos = results(db).filter((g) => casa(g) && g.area > 0);
+  const grupos = results(db).filter((g) => casa(g) && g.area > 0 && (!tipoFiltro || tipoDoRegistro('colheitas', g as never, db) === tipoFiltro));
   const areaAuto = grupos.reduce((a, g) => a + g.area, 0);
   const colhidos = grupos.filter((g) => g.colhido);
   const areaColhida = colhidos.reduce((a, g) => a + g.area, 0);

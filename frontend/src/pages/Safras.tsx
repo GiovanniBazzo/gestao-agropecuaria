@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { SECTIONS, isValidSafra, nextSafra, talhaoNaSafra, fmt, n, type Rec } from '@agro/shared';
+import { SECTIONS, TIPOS_SAFRA, isValidSafra, nextSafra, talhaoNaSafra, tipoDoPlantio, fmt, fmtDate, n, type Rec, type TipoSafra } from '@agro/shared';
+import { useCiclos } from '../ciclos.ts';
 import { api, ApiError } from '../api.ts';
 import { useApp, hasSafra } from '../state.tsx';
 import { PageHeader, Panel } from '../components/ui.tsx';
@@ -20,6 +21,10 @@ export function Safras() {
   const [confirmacao, setConfirmacao] = useState('');
   const [busy, setBusy] = useState(false);
   const [importarPara, setImportarPara] = useState('');
+  const [tiposNova, setTiposNova] = useState<TipoSafra[]>(['Verão']);
+  const [finalizar, setFinalizar] = useState<{ safra: string; tipo: TipoSafra } | null>(null);
+  const ciclos = useCiclos();
+  const safraCiclos = safraFiltro !== '*' && safraFiltro !== '-' ? safraFiltro : farm.safra_ativa;
   const areas = db.areas ?? [];
   const secoes = Object.keys(SECTIONS).filter(hasSafra);
   const porSecao = (s: string) => secoes.map((k) => [k, (db[k] ?? []).filter((r) => r.safra === s).length] as const).filter(([, q]) => q > 0);
@@ -59,6 +64,7 @@ export function Safras() {
     setBusy(true);
     try {
       await update({ safras: [...farm.safras, nova], safra_ativa: nova });
+      await ciclos.definirTipos(nova, tiposNova.length ? tiposNova : ['Verão']);
       const copiados = selecionados.size ? await copiarTalhoes(nova, selecionados) : 0;
       setSafraFiltro(nova);
       setNova(nextSafra(nova));
@@ -93,6 +99,21 @@ export function Safras() {
       setConfirmacao('');
     } catch (e) {
       toast(e instanceof ApiError ? e.message : 'Não foi possível excluir.', 'erro');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function concluir(conferir: boolean) {
+    if (!finalizar) return;
+    setBusy(true);
+    try {
+      await ciclos.finalizar(finalizar.safra, finalizar.tipo);
+      toast(`Ciclo ${finalizar.tipo} ${finalizar.safra} finalizado.`);
+      if (conferir) nav(`/inventario?safra=${encodeURIComponent(finalizar.safra)}&ciclo=${encodeURIComponent(finalizar.tipo)}`);
+      setFinalizar(null);
+    } catch {
+      toast('Não foi possível finalizar o ciclo.', 'erro');
     } finally {
       setBusy(false);
     }
@@ -164,11 +185,21 @@ export function Safras() {
           </button>
           {erro && <span className="form-erro">{erro}</span>}
         </div>
+        <fieldset className="lista-talhoes" style={{ marginTop: 10 }}>
+          <legend>Tipos de safra (ciclos) desta safra</legend>
+          {TIPOS_SAFRA.map((t) => (
+            <label key={t}>
+              <input type="checkbox" checked={tiposNova.includes(t)} onChange={(e) => setTiposNova(e.target.checked ? TIPOS_SAFRA.filter((x) => x === t || tiposNova.includes(x)) : tiposNova.filter((x) => x !== t))} />
+              {t}
+            </label>
+          ))}
+        </fieldset>
         {!importarPara && seletor}
         <p className="muted small" style={{ marginTop: 8 }}>
           A safra nova passa a ser a ativa. Os talhões marcados são copiados para ela: você pode alterá-los sem mudar o histórico da safra anterior.
         </p>
       </Panel>
+      {safraCiclos && <CiclosPainel safra={safraCiclos} onFinalizar={(tipo) => setFinalizar({ safra: safraCiclos, tipo })} />}
       <Panel title="Safras cadastradas">
         <div className="tabela-wrap">
           <table>
@@ -177,6 +208,7 @@ export function Safras() {
                 <th>Safra</th>
                 <th className="n">Talhões</th>
                 <th className="n">Registros</th>
+                <th>Ciclos</th>
                 <th>Situação</th>
                 <th className="acoes" />
               </tr>
@@ -189,6 +221,17 @@ export function Safras() {
                   </td>
                   <td className="n">{talhoesDa(areas, s).length}</td>
                   <td className="n">{count(s)}</td>
+                  <td>
+                    {ciclos.da(s).tipos.map((t) => {
+                      const e = ciclos.da(s).estado[t];
+                      return (
+                        <span key={t} className={'etiqueta ' + (e?.status === 'finalizada' ? (e.estoque === 'conferido' ? '' : 'alerta') : 'ok')} style={{ marginRight: 4 }} title={e?.status === 'finalizada' ? `Finalizado em ${fmtDate(e.finalizadaEm)} · estoque ${e.estoque === 'conferido' ? 'conferido' : 'não conferido'}` : 'Em andamento'}>
+                          {t}
+                          {e?.status === 'finalizada' ? ' · finalizado' : ''}
+                        </span>
+                      );
+                    })}
+                  </td>
                   <td>{farm.safra_ativa === s ? <span className="etiqueta ok">Ativa</span> : <span className="etiqueta">Histórico</span>}</td>
                   <td className="acoes">
                     <button
@@ -246,6 +289,33 @@ export function Safras() {
         </Panel>
       )}
 
+      {finalizar && (
+        <div className="dialogo-fundo" role="presentation" onClick={() => !busy && setFinalizar(null)}>
+          <div className="dialogo" role="alertdialog" aria-modal="true" aria-labelledby="finalizar-titulo" onClick={(e) => e.stopPropagation()}>
+            <h2 id="finalizar-titulo">
+              Finalizar o ciclo {finalizar.tipo} da safra {finalizar.safra}?
+            </h2>
+            <p>
+              <strong>Confira o estoque antes de encerrar.</strong> Conte os produtos que sobraram na propriedade e os comprados que ainda estão na cooperativa ou revenda. A diferença em relação ao sistema vira ajuste, e o saldo conferido passa para a próxima safra.
+            </p>
+            <p className="muted small">
+              Os registros do ciclo continuam guardados e o ciclo pode ser reaberto. Se finalizar sem conferir, o saldo do sistema continua valendo e fica um aviso de inventário pendente na visão geral.
+            </p>
+            <div className="form-acoes">
+              <button className="btn primario" disabled={busy} onClick={() => concluir(true)}>
+                Conferir estoque agora
+              </button>
+              <button className="btn" disabled={busy} onClick={() => concluir(false)}>
+                Finalizar sem conferir
+              </button>
+              <button className="btn texto" disabled={busy} onClick={() => setFinalizar(null)}>
+                Cancelar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {excluir && (
         <div className="dialogo-fundo" role="presentation" onClick={() => !busy && setExcluir('')}>
           <div className="dialogo" role="alertdialog" aria-modal="true" aria-labelledby="excluir-safra-titulo" onClick={(e) => e.stopPropagation()}>
@@ -288,5 +358,92 @@ export function Safras() {
         </div>
       )}
     </>
+  );
+}
+
+/** Ciclos (Verão, Safrinha, Inverno) de uma safra: plantios, área, situação e estoque. */
+function CiclosPainel({ safra, onFinalizar }: { safra: string; onFinalizar: (t: TipoSafra) => void }) {
+  const { db, toast, setTipoFiltro } = useApp();
+  const nav = useNavigate();
+  const ciclos = useCiclos();
+  const c = ciclos.da(safra);
+  const plantios = (db.plantios ?? []).filter((p) => p.safra === safra);
+  const faltando = TIPOS_SAFRA.filter((t) => !c.tipos.includes(t));
+  const acao = (f: () => Promise<unknown>, msg: string) => f().then(() => toast(msg), () => toast('Não foi possível salvar.', 'erro'));
+  return (
+    <Panel
+      title={`Ciclos da safra ${safra}`}
+      aside={
+        faltando.length > 0 && (
+          <select aria-label="Adicionar ciclo" value="" onChange={(e) => e.target.value && acao(() => ciclos.adicionar(safra, e.target.value as TipoSafra), `Ciclo ${e.target.value} adicionado.`)}>
+            <option value="">+ Adicionar ciclo</option>
+            {faltando.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        )
+      }
+    >
+      <div className="ciclos">
+        {c.tipos.map((t) => {
+          const e = c.estado[t];
+          const fin = e?.status === 'finalizada';
+          const pl = plantios.filter((p) => tipoDoPlantio(p) === t);
+          const area = pl.reduce((a, p) => a + n(p.area), 0);
+          const culturas = [...new Set(pl.map((p) => p.cultura))].join(', ');
+          return (
+            <div key={t} className={'ciclo' + (fin ? ' finalizada' : '')}>
+              <h4>
+                {t}
+                <span className={'etiqueta ' + (fin ? '' : 'ok')}>{fin ? 'Finalizado' : 'Em andamento'}</span>
+              </h4>
+              <div className="small">
+                {pl.length ? `${pl.length} plantio(s) · ${fmt(area)} ha` : 'Sem plantios'}
+                {culturas && <div className="muted">{culturas}</div>}
+                {fin && <div className="muted">Finalizado em {fmtDate(e.finalizadaEm)}</div>}
+                {e?.reabertaEm && !fin && <div className="muted">Reaberto em {fmtDate(e.reabertaEm)}</div>}
+                {fin && (
+                  <div style={{ marginTop: 4 }}>
+                    Estoque:{' '}
+                    {e.estoque === 'conferido' ? <span className="etiqueta ok">Conferido em {fmtDate(e.conferidoEm)}</span> : <span className="etiqueta alerta">Não conferido</span>}
+                  </div>
+                )}
+              </div>
+              <div className="acoes-ciclo">
+                <button className="btn texto" onClick={() => { setTipoFiltro(t); nav('/m/plantios'); }}>
+                  Ver registros
+                </button>
+                {fin ? (
+                  <>
+                    {e.estoque !== 'conferido' && (
+                      <button className="btn texto" onClick={() => nav(`/inventario?safra=${encodeURIComponent(safra)}&ciclo=${encodeURIComponent(t)}`)}>
+                        Conferir estoque
+                      </button>
+                    )}
+                    <button className="btn texto" onClick={() => confirm(`Reabrir o ciclo ${t} da safra ${safra}? Os lançamentos voltam a poder ser editados.`) && acao(() => ciclos.reabrir(safra, t), `Ciclo ${t} reaberto.`)}>
+                      Reabrir
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button className="btn" onClick={() => onFinalizar(t)}>
+                      Finalizar ciclo
+                    </button>
+                    {!pl.length && c.tipos.length > 1 && (
+                      <button className="btn texto perigo" onClick={() => acao(() => ciclos.remover(safra, t), `Ciclo ${t} removido.`)}>
+                        Remover
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="muted small" style={{ marginTop: 8 }}>
+        Cada ciclo é finalizado separadamente. O estoque não é zerado: o saldo passa sozinho para a safra seguinte, sem duplicar lançamentos. Use o filtro de tipo no topo para ver custos, produtividade e resultados de um ciclo só.
+      </p>
+    </Panel>
   );
 }

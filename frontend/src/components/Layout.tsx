@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { BRAND, LogoMark, Wordmark } from './Brand.tsx';
 import { useTela } from '../tela.ts';
-import { SECTORS, SECTIONS, fmt, sum, type SectorKey } from '@agro/shared';
+import { SECTORS, SECTIONS, TIPOS_SAFRA, fmt, sum, type SectorKey } from '@agro/shared';
 import { useApp } from '../state.tsx';
 
 interface Item {
@@ -54,6 +54,7 @@ export const MENU: { title: string; items: Item[] }[] = [
       m('receitas'),
       m('estoque'),
       m('ajustes'),
+      { to: '/inventario', label: 'Inventário de estoque', sector: 'estoque' },
       m('maquinas'),
       m('diesel'),
       m('abastecimentos'),
@@ -69,7 +70,7 @@ export const MENU: { title: string; items: Item[] }[] = [
 ];
 
 export function Layout() {
-  const { farm, farms, selectFarm, safraFiltro, setSafraFiltro, user, logout, rows } = useApp();
+  const { farm, farms, selectFarm, safraFiltro, setSafraFiltro, tipoFiltro, setTipoFiltro, user, logout, rows } = useApp();
   const areaTotal = Number(farm.propriedade.area) || sum(rows('areas'), 'area');
   const [menuAberto, setMenuAberto] = useState(false);
   const loc = useLocation();
@@ -138,6 +139,15 @@ export function Layout() {
             ))}
             <option value="*">Todas</option>
             <option value="-">Sem safra</option>
+          </select>
+          <label htmlFor="tipo-consulta" className="sr-only">Tipo de safra</label>
+          <select id="tipo-consulta" value={tipoFiltro} onChange={(e) => setTipoFiltro(e.target.value)} title="Tipo de safra em consulta">
+            <option value="">Todos os tipos</option>
+            {TIPOS_SAFRA.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
           </select>
         </div>
       </header>

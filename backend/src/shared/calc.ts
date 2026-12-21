@@ -493,6 +493,25 @@ export function estoqueInsumos(db: Db, ignorar?: string): SaldoInsumo[] {
       mov: { data: a.data, safra: a.safra || safraDaData(a.data), tipo: 'Ajuste', descricao: `Ajuste · ${a.tipo ?? ''}${a.justificativa ? ': ' + a.justificativa : ''}`, cultura: '', talhao: '', lote: a.lote ?? '', section: 'ajustes', id: a.id ?? '' },
     });
   }
+  // inventários confirmados: a sobra entra no estoque pelo custo médio de aquisição; a falta sai como ajuste
+  for (const inv of db.inventarios ?? []) {
+    if (inv.situacao !== 'Confirmado' || (ignorar && inv.id === ignorar)) continue;
+    const safraInv = inv.safra || safraDaData(inv.data);
+    for (const i of listaJSON(inv.itens)) {
+      const d = n(i.diferenca);
+      const e = m.get(String(i.chave ?? ''));
+      if (i.contado !== 'Sim' || !e || Math.abs(d) < 1e-9) continue;
+      const desc = `Inventário · ${d > 0 ? 'sobra' : 'falta'}${i.justificativa ? ': ' + i.justificativa : ''}`;
+      if (d > 0) {
+        const preco = e.comprado > 0 ? e.valor / e.comprado : 0;
+        e.comprado += d;
+        e.valor += d * preco;
+        e.lotes.push({ lote: 'Inventário', validade: '', data: inv.data ?? '', fornecedor: 'Inventário', comprado: d, usado: 0, saldo: d });
+        e.movimentos.push({ data: inv.data ?? '', safra: safraInv, tipo: 'Entrada', quantidade: d, descricao: desc, cultura: '', talhao: '', lote: 'Inventário', section: 'inventarios', id: inv.id ?? '' });
+      } else
+        saidas.push({ chave: e.chave, q: -d, mov: { data: inv.data ?? '', safra: safraInv, tipo: 'Ajuste', descricao: desc, cultura: '', talhao: '', lote: '', section: 'inventarios', id: inv.id ?? '' } });
+    }
+  }
   saidas.sort((x, y) => (x.mov.data ?? '').localeCompare(y.mov.data ?? ''));
   for (const s of saidas) {
     const e = m.get(s.chave);

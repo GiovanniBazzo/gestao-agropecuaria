@@ -19,6 +19,7 @@ import {
   agendaLeite,
   type SectorKey,
 } from '@agro/shared';
+import { inventariosPendentes } from '@agro/shared';
 import { useApp } from '../state.tsx';
 import { Metrics, Panel, Empty } from '../components/ui.tsx';
 import { ProximasAplicacoes } from '../components/ProximasAplicacoes.tsx';
@@ -151,6 +152,7 @@ export function Overview() {
 
   return (
     <>
+      <AvisoInventario />
       <Metrics
         items={[
           { label: 'Área total', value: fmt(areaTotal), unit: 'ha' },
@@ -249,3 +251,21 @@ const rotulo: Record<string, string> = {
   maquina: 'Revisão',
   agenda: 'Agenda',
 };
+
+/** Ciclos finalizados sem conferência de estoque: lembrete até o inventário ser confirmado. */
+function AvisoInventario() {
+  const { ciclos } = useApp();
+  const pendentes = inventariosPendentes(ciclos);
+  if (!pendentes.length) return null;
+  const p = pendentes[0];
+  return (
+    <div className="aviso-inventario" role="status">
+      <span>
+        <strong>Inventário pendente:</strong> {pendentes.map((x) => `${x.tipo} ${x.safra}`).join(', ')} {pendentes.length > 1 ? 'foram finalizados' : 'foi finalizado'} sem conferir o estoque. O saldo do sistema continua valendo até a contagem.
+      </span>
+      <Link className="btn" to={`/inventario?safra=${encodeURIComponent(p.safra)}&ciclo=${encodeURIComponent(p.tipo)}`}>
+        Conferir estoque
+      </Link>
+    </div>
+  );
+}

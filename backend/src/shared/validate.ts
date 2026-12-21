@@ -1,5 +1,6 @@
 // Validação e normalização de registros — roda no navegador (feedback imediato)
 // e na API (fonte de verdade).
+import { totaisItem, saldoNaData, inferirTipoSafra } from './safras.ts';
 import { SECTIONS, REF_TARGET, UNIDADES_INOCULACAO, pulverizacao, MAQUINAS_MOTORIZADAS, MICRONUTRIENTES, LEGADO_PLANTIO, UNIDADES_DOSE_FERTILIZANTE, TIPO_DA_CATEGORIA, unidadesDaCategoria, origemTravada, type Rec } from './sections.ts';
 import {
   type Db,
@@ -245,6 +246,29 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
       r.produto = e.produto;
       r.unidade = e.unidade;
     }
+  }
+  if (section === 'plantios' && !r.tipoSafra && has(r.cultura)) r.tipoSafra = inferirTipoSafra(r.cultura, r.data);
+  if (section === 'inventarios') {
+    // saldo do sistema na data da contagem (sem o próprio inventário), total real e diferença de cada item
+    const estoque = new Map(estoqueInsumos(db, r.id).map((e) => [e.chave, e]));
+    const fmtq = (v: number) => String(Math.round(v * 1000) / 1000);
+    const itens = listaJSON(r.itens)
+      .filter((i) => estoque.has(String(i.chave ?? '')))
+      .map((i) => {
+        const e = estoque.get(String(i.chave))!;
+        const contado = [i.fechadas, i.aberta, i.retirar, i.retirarAvulso].some((v) => has(v)) ? 'Sim' : '';
+        const t = totaisItem({ ...i, unidade: e.unidade, pms: String(e.pms || '') } as never);
+        const sistema = saldoNaData(e, r.data ?? '');
+        return {
+          ...i, produto: e.produto, categoria: e.categoria, unidade: e.unidade, pms: e.pms ? String(e.pms) : '', contado,
+          fisico: contado ? fmtq(t.fisico) : '', aRetirar: contado ? fmtq(t.retirar) : '',
+          sistema: fmtq(sistema), real: contado ? fmtq(t.real) : '', diferenca: contado ? fmtq(t.real - sistema) : '',
+        };
+      });
+    r.itens = JSON.stringify(itens);
+    if (r.situacao === 'Confirmado') {
+      r.confirmadoEm = anterior?.situacao === 'Confirmado' && anterior.confirmadoEm ? anterior.confirmadoEm : new Date().toISOString().slice(0, 10);
+    } else delete r.confirmadoEm;
   }
   if (section === 'patrimonio') {
     if (r.tipo === 'Dívida') for (const k of ['categoria', 'situacao', 'dataCompra', 'valorAquisicao', 'lancarCompra']) delete r[k];
@@ -884,6 +908,11 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
         e.nota = 'Nota/romaneio já lançado para esse destino e safra.';
       break;
     }
+  }
+  if (section === 'inventarios' && r.situacao === 'Confirmado') {
+    const sem = listaJSON(r.itens).find((i) => i.contado === 'Sim' && Math.abs(Number(i.diferenca)) > 1e-6 && !has(i.justificativa));
+    if (sem) e.itens = `Justifique a diferença de ${sem.produto} antes de confirmar.`;
+    if (!listaJSON(r.itens).some((i) => i.contado === 'Sim')) e.itens = 'Conte pelo menos um produto antes de confirmar.';
   }
   return e;
 }
