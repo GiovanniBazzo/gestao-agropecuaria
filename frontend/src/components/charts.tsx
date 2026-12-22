@@ -278,6 +278,8 @@ export interface LinhaSerie {
   cor: string;
   /** Padrão de traço (strokeDasharray) para distinguir séries da mesma cor. */
   traco?: string;
+  /** Só pontos, sem ligar (categorias diferentes, como talhões na mesma safra). */
+  soltos?: boolean;
   valores: (number | null)[];
 }
 
@@ -310,7 +312,7 @@ export function LinhasMultiChart(props: { rotulos: string[]; linhas: LinhaSerie[
   const y = (v: number) => pad.t + ((topo - v) / (topo - fundo || 1)) * (h - pad.t - pad.b);
   const ticks = [...Array(Math.round((topo - fundo) / passo) + 1).keys()].map((k) => fundo + k * passo);
   // valores escritos ao lado dos pontos só quando há poucas linhas e safras (senão ficam no tooltip)
-  const escreverValores = visiveis.length <= 2 && rotulos.length <= (estreito ? 4 : 8);
+  const escreverValores = (visiveis.length <= 2 || visiveis.every((l) => l.soltos)) && rotulos.length <= (estreito ? 4 : 8);
   const caminhos = (l: LinhaSerie) => {
     const seg: string[] = [];
     let atual = '';
@@ -366,14 +368,14 @@ export function LinhasMultiChart(props: { rotulos: string[]; linhas: LinhaSerie[
           <g pointerEvents="none">
             {visiveis.map((l) => (
               <g key={l.id}>
-                {caminhos(l).map((p, k) => (
+                {!l.soltos && caminhos(l).map((p, k) => (
                   <path key={k} d={p} fill="none" stroke={l.cor} strokeWidth={2.4} strokeDasharray={l.traco} strokeLinejoin="round" strokeLinecap="round" />
                 ))}
                 {l.valores.map(
                   (v, i) =>
                     v !== null && (
                       <g key={i}>
-                        <circle cx={cx(i)} cy={y(v)} r={foco === i ? 5.2 : 3.8} fill="#FFFFFF" stroke={l.cor} strokeWidth={2.2} />
+                        <circle cx={cx(i)} cy={y(v)} r={foco === i ? (l.soltos ? 6.5 : 5.2) : l.soltos ? 5 : 3.8} fill="#FFFFFF" stroke={l.cor} strokeWidth={2.2} />
                         {escreverValores && (
                           <text x={cx(i)} y={y(v) - 9} textAnchor="middle" fontSize={10.5} fontWeight={600} fill={l.cor} stroke="#fff" strokeWidth={3} paintOrder="stroke">
                             {fv(v)}

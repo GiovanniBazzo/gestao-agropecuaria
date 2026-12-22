@@ -1,5 +1,6 @@
 // Análises: comparativo entre safras, ranking de talhões, desempenho de cultivares, histórico de preços dos insumos
 // e simulação de rentabilidade. Só leitura: nada aqui grava ou altera dados reais.
+import { chuvaDiaria } from './chuvas.ts';
 import {
   SECOES_OPERACAO,
   allCosts,
@@ -39,15 +40,11 @@ const passa = (db: Db, f: FiltroAnalise, r: { safra: string; talhao: string; cul
   (!f.cultura || mesma(r.cultura, f.cultura)) &&
   (!f.tipo || tipoDoRegistro('colheitas', r as unknown as Rec, db) === f.tipo);
 
-/** Chuva da safra: em cada dia, a média dos pluviômetros com registro; depois a soma dos dias. */
+/** Chuva da safra: em cada dia, a média dos pluviômetros com registro (sem somar pontos); depois a soma dos dias. */
 export function chuvaDaSafra(db: Db, safra: string) {
-  const dias = new Map<string, number[]>();
-  for (const c of db.clima ?? []) {
-    if ((c.safra || safraDaData(c.data)) !== safra || !has(c.mm) || !c.data) continue;
-    dias.set(c.data, [...(dias.get(c.data) ?? []), n(c.mm)]);
-  }
+  const dias = chuvaDiaria((db.clima ?? []).filter((c) => (c.safra || safraDaData(c.data)) === safra));
   let mm = 0;
-  for (const v of dias.values()) mm += v.reduce((a, b) => a + b, 0) / v.length;
+  for (const d of dias.values()) mm += d.mm;
   return { mm, dias: dias.size };
 }
 

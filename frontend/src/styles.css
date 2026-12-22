@@ -2422,3 +2422,21 @@ select option:checked { background: var(--mata-clara); color: #fff; }
 .modo-comparativo label { display: inline-flex; align-items: center; gap: 6px; }
 td .sem-registro { color: var(--tinta-2, #6B7A70); font-style: italic; font-size: var(--t-xs); }
 .tabela-centro td.continua { border-top-color: transparent; }
+
+/* V19 — chuvas: períodos rápidos e indicadores em duas linhas uniformes */
+.periodos-rapidos { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 12px; }
+.periodos-rapidos .chip { border: 1px solid var(--linha); background: var(--papel); color: var(--tinta); border-radius: 999px; padding: 5px 12px; font: inherit; font-size: var(--t-sm); cursor: pointer; }
+.periodos-rapidos .chip:hover:not(:disabled) { border-color: var(--mata-clara, #28604E); }
+.periodos-rapidos .chip.ativo { background: var(--mata-clara, #28604E); border-color: var(--mata-clara, #28604E); color: #fff; }
+.periodos-rapidos .chip.limpar { margin-left: auto; background: none; color: var(--tinta-2); }
+.periodos-rapidos .chip:disabled { opacity: .45; cursor: default; }
+.chuva-indicadores .metricas { --cols: 4 !important; }
+.chuva-indicadores .metricas .metrica.ultima { grid-column: auto; }
+.chuva-indicadores .metrica { padding: 10px 8px; }
+.chuva-indicadores .metrica dt { font-size: 12.5px; }
+.chuva-indicadores .metrica dd { font-size: 20px; }
+.chuva-indicadores .metrica dd small { font-size: 12px; }
+@media (max-width: 620px) {
+  .chuva-indicadores .metricas { --cols: 2 !important; }
+  .periodos-rapidos .chip.limpar { margin-left: 0; }
+}

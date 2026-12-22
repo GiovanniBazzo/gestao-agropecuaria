@@ -28,7 +28,7 @@ import {
 import { useApp } from '../state.tsx';
 import { usePrecosSaca } from '../precoSaca.ts';
 import { Empty, Metrics, PageHeader, Panel, Select, Tabs, printPage, uniq } from '../components/ui.tsx';
-import { ColunasChart, LinhasMultiChart, PALETA } from '../components/charts.tsx';
+import { ColunasChart, LinhasMultiChart } from '../components/charts.tsx';
 import { useQueries } from '@tanstack/react-query';
 import { api } from '../api.ts';
 import { baixarXlsx, type Secao } from '../exportar.ts';
@@ -180,9 +180,12 @@ export function ComparativoSafras() {
   const series = r.series;
   const temDado = series.some((s) => r.safras.some((sf) => indsOrd.some((i) => s.valores[sf]?.[i.chave] !== null && s.valores[sf]?.[i.chave] !== undefined)));
   const individuais = series.filter((s) => !s.media);
-  const corSerie = (s: SerieComparativo, k: number, ind: MetaInd) => (s.media ? COR_MEDIA : series.length === 1 ? COR_INDICADOR[ind.chave] : PALETA[k % PALETA.length]);
-  const tracoSerie = (s: SerieComparativo, k: number) => (s.media ? '10 3 2 3' : TRACOS[k % TRACOS.length]);
   const valores = (s: SerieComparativo, ind: MetaInd) => r.safras.map((sf) => s.valores[sf]?.[ind.chave] ?? null);
+  const corSerie = (s: SerieComparativo, ind: MetaInd) => (s.media ? COR_MEDIA : COR_INDICADOR[ind.chave]);
+  const umaSafra = r.safras.length === 1;
+  const temBase = indsOrd.some((i) => series.some((s) => variacoes(valores(s, i)).some((v, j) => v !== null && valores(s, i).findIndex((x) => x !== null && x !== 0) !== j)));
+  const modoEf = modo === 'pct' && !umaSafra && temBase ? 'pct' : 'real';
+  const tracoSerie = (s: SerieComparativo, k: number) => (s.media ? '10 3 2 3' : TRACOS[k % TRACOS.length]);
   const misturadas = series.filter((s) => !s.media && s.culturas.length > 1);
   const mediaMistura = grupo !== 'consolidado' && series.some((s) => s.media && s.culturas.length > 1);
   const usaSaca = indsOrd.some((i) => i.chave === 'scHa' || i.chave === 'custoSaca');
@@ -253,8 +256,8 @@ export function ComparativoSafras() {
           </div>
         )}
       </Panel>
-      {safras.length < 2 ? (
-        <Empty title="Marque pelo menos duas safras para comparar" />
+      {safras.length < 1 ? (
+        <Empty title="Marque pelo menos uma safra" />
       ) : !indsOrd.length ? (
         <Empty title="Marque pelo menos um indicador" />
       ) : carregando ? (
@@ -269,7 +272,29 @@ export function ComparativoSafras() {
             </p>
           )}
           {!avisoCulturas && mediaMistura && usaSaca && <p className="muted small">A linha “Total / média ponderada” reúne culturas diferentes; em produtividade (sc/ha) e custo por saca, compare as linhas de cada cultura.</p>}
-          {modo === 'real' ? (
+          {modo === 'pct' && modoEf === 'real' && <p className="muted small">{umaSafra ? 'A evolução percentual precisa de pelo menos duas safras com registro; abaixo, os valores reais.' : 'Não há base de comparação válida (primeira safra com valor) para a evolução percentual; abaixo, os valores reais.'}</p>}
+          {modoEf === 'real' && umaSafra ? (
+            <Panel title={`Indicadores na safra ${r.safras[0]}`}>
+              <div className="graficos-comparativo">
+                {indsOrd.map((i) => (
+                  <div key={i.chave}>
+                    <h4>
+                      <i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: COR_INDICADOR[i.chave], marginRight: 6 }} />
+                      {i.nome} ({i.unidade})
+                    </h4>
+                    <LinhasMultiChart
+                      titulo={`${i.nome} na safra ${r.safras[0]}`}
+                      unidade={i.unidade}
+                      rotulos={series.map((s) => (s.media ? 'Média ponderada' : s.rotulo))}
+                      formato={(v) => valorUn(v, i.unidade)}
+                      linhas={[{ id: i.chave, rotulo: `${i.nome} — safra ${r.safras[0]}`, cor: COR_INDICADOR[i.chave], soltos: true, valores: series.map((s) => s.valores[r.safras[0]]?.[i.chave] ?? null) }]}
+                    />
+                  </div>
+                ))}
+              </div>
+              <p className="muted small">Com uma safra, cada ponto é um {grupo === 'talhao' ? 'talhão' : grupo === 'cultura' ? 'cultura' : grupo === 'propriedade' ? 'propriedade' : 'resultado consolidado'} — sem linhas ligando categorias diferentes. Passe o mouse (ou toque) para ver o valor exato.</p>
+            </Panel>
+          ) : modoEf === 'real' ? (
             <Panel title="Gráficos por indicador">
               <div className="graficos-comparativo">
                 {indsOrd.map((i) => (
@@ -283,7 +308,7 @@ export function ComparativoSafras() {
                       unidade={i.unidade}
                       rotulos={r.safras}
                       formato={(v) => valorUn(v, i.unidade)}
-                      linhas={series.map((s, k) => ({ id: s.id, rotulo: s.rotulo, cor: corSerie(s, k, i), traco: tracoSerie(s, k), valores: valores(s, i) }))}
+                      linhas={series.map((s, k) => ({ id: s.id, rotulo: s.rotulo, cor: corSerie(s, i), traco: tracoSerie(s, k), valores: valores(s, i) }))}
                     />
                   </div>
                 ))}
@@ -314,10 +339,12 @@ export function ComparativoSafras() {
                     {r.safras.map((sf) => (
                       <th key={sf}>{sf}</th>
                     ))}
-                    <th>
-                      Variação
-                      <small className="unidade-th">1ª → última</small>
-                    </th>
+                    {!umaSafra && (
+                      <th>
+                        Variação
+                        <small className="unidade-th">1ª → última</small>
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody>
@@ -344,9 +371,11 @@ export function ComparativoSafras() {
                               {v !== null && ds[j] !== null && comValor[0]?.[1] !== j && <div className={'small ' + tomPct(ds[j], !i.menorMelhor)}>{pct(ds[j])}</div>}
                             </td>
                           ))}
-                          <td className={tomPct(total, !i.menorMelhor)}>
-                            <strong>{pct(total)}</strong>
-                          </td>
+                          {!umaSafra && (
+                            <td className={tomPct(total, !i.menorMelhor)}>
+                              <strong>{pct(total)}</strong>
+                            </td>
+                          )}
                         </tr>
                       );
                     }),
