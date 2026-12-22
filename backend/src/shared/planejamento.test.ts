@@ -37,7 +37,7 @@ describe('planejamento e rotação', () => {
 describe('cultivares da cultura', () => {
   it('lista só cultivares da cultura, sem insumos', async () => {
     const { cultivaresDaCultura, itensMix } = await import('./planejamento.ts');
-    const db = {
+    const db: Record<string, Record<string, string>[]> = {
       precos: [
         { id: 'a', categoria: 'Sementes', cultura: 'Soja', tipo: 'Compra', itens: JSON.stringify([{ produto: 'BMX Zeus' }]) },
         { id: 'b', categoria: 'Defensivos agrícolas', cultura: 'Soja', itens: JSON.stringify([{ produto: 'Fox Xpro' }]) },
