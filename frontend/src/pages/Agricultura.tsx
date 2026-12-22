@@ -8,31 +8,36 @@ import { Tabs } from '../components/ui.tsx';
 import { SaldoInsumos } from '../components/SaldoInsumos.tsx';
 import { ImportarNfe, NotasImportadas } from '../components/ImportarNfe.tsx';
 
-const SLUG: Record<string, string> = {
-  Sementes: 'sementes',
-  Fertilizantes: 'fertilizantes',
-  'Defensivos agrícolas': 'defensivos',
-  Adjuvantes: 'adjuvantes',
-  Inoculantes: 'inoculantes',
-};
+/** Abas de Compra X Preço: cada aba reúne uma ou mais categorias (defensivos e adjuvantes ficam juntos). */
+const ABAS_COMPRA: { rotulo: string; slug: string; categorias: string[] }[] = [
+  { rotulo: 'Sementes', slug: 'sementes', categorias: ['Sementes'] },
+  { rotulo: 'Fertilizantes', slug: 'fertilizantes', categorias: ['Fertilizantes'] },
+  { rotulo: 'Defensivos e adjuvantes', slug: 'defensivos', categorias: ['Defensivos agrícolas', 'Adjuvantes'] },
+  { rotulo: 'Inoculantes', slug: 'inoculantes', categorias: ['Inoculantes'] },
+];
+/** Endereços antigos (?categoria=adjuvantes) abrem a aba que reúne a categoria. */
+const SLUG_ANTIGO: Record<string, string> = { adjuvantes: 'defensivos' };
 const OUTRAS = 'Outras (registros antigos)';
+/** Classificações do item; nos adjuvantes, cada função marcada (separadas por "; "). */
+const classesDoItem = (c?: string) => (c ?? '').split(';').map((x) => x.trim()).filter(Boolean);
 
-/** Compra X Preço: três categorias independentes (Sementes, Fertilizantes e Defensivos agrícolas). */
+/** Compra X Preço por categoria; a importação de XML é geral e cada aba mostra só as notas e valores da sua categoria. */
 export function Compras() {
   const { rows } = useApp();
   const [params, setParams] = useSearchParams();
   const todas = rows('precos');
   const dentro = (r: Rec) => CATEGORIAS_COMPRA.includes(categoriaCompra(r));
   const temOutras = todas.some((r) => !dentro(r));
-  const pedida = Object.entries(SLUG).find(([, v]) => v === params.get('categoria'))?.[0];
-  const ativa = pedida ?? (params.get('categoria') === 'outras' && temOutras ? OUTRAS : CATEGORIAS_COMPRA[0]);
-  const filtroCat = ativa === OUTRAS ? (r: Rec) => !dentro(r) : (r: Rec) => categoriaCompra(r) === ativa;
-  // filtro por classificação do produto (herbicidas, TS, foliares…)
-  const classes = [...new Set(todas.filter(filtroCat).flatMap((r) => itensCompra(r).map((i) => i.classificacao?.trim() ?? '')).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const slug = SLUG_ANTIGO[params.get('categoria') ?? ''] ?? params.get('categoria');
+  const aba = ABAS_COMPRA.find((a) => a.slug === slug) ?? (slug === 'outras' && temOutras ? null : ABAS_COMPRA[0]);
+  const ativa = aba ? aba.rotulo : OUTRAS;
+  const filtroCat = aba ? (r: Rec) => aba.categorias.includes(categoriaCompra(r)) : (r: Rec) => !dentro(r);
+  // filtro por classificação do produto (herbicidas, biológicos, antideriva…)
+  const classes = [...new Set(todas.filter(filtroCat).flatMap((r) => itensCompra(r).flatMap((i) => classesDoItem(i.classificacao))))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
   const classe = classes.includes(params.get('classificacao') ?? '') ? params.get('classificacao')! : '';
-  const filtro = (r: Rec) => filtroCat(r) && (!classe || itensCompra(r).some((i) => i.classificacao?.trim() === classe));
+  const filtro = (r: Rec) => filtroCat(r) && (!classe || itensCompra(r).some((i) => classesDoItem(i.classificacao).includes(classe)));
   const abas: [string, string, number][] = [
-    ...CATEGORIAS_COMPRA.map((c): [string, string, number] => [c, c, todas.filter((r) => categoriaCompra(r) === c).length]),
+    ...ABAS_COMPRA.map((a): [string, string, number] => [a.rotulo, a.rotulo, todas.filter((r) => a.categorias.includes(categoriaCompra(r))).length]),
     ...(temOutras ? [[OUTRAS, OUTRAS, todas.filter((r) => !dentro(r)).length] as [string, string, number]] : []),
   ];
   return (
@@ -40,11 +45,11 @@ export function Compras() {
       key={ativa}
       section="precos"
       filtro={filtro}
-      defaults={ativa === OUTRAS ? undefined : { categoria: ativa }}
+      defaults={aba ? { categoria: aba.categorias[0] } : undefined}
       antesDaTabela={
         <>
           <ImportarNfe />
-          <NotasImportadas />
+          <NotasImportadas categorias={aba?.categorias} />
           {classes.length > 0 && (
             <label className="campo filtro-classe no-print">
               <span>Classificação do produto</span>
@@ -64,7 +69,7 @@ export function Compras() {
               </select>
             </label>
           )}
-          {ativa !== OUTRAS && <SaldoInsumos categoria={ativa} titulo={`Estoque de ${ativa.toLowerCase()}`} />}
+          {aba && <SaldoInsumos categorias={aba.categorias} titulo={`Estoque de ${aba.rotulo.toLowerCase()}`} />}
         </>
       }
       before={
@@ -72,7 +77,7 @@ export function Compras() {
           label="Categoria da compra"
           options={abas}
           value={ativa}
-          onChange={(v) => setParams(v === OUTRAS ? { categoria: 'outras' } : { categoria: SLUG[v] }, { replace: true })}
+          onChange={(v) => setParams({ categoria: ABAS_COMPRA.find((a) => a.rotulo === v)?.slug ?? 'outras' }, { replace: true })}
         />
       }
     />

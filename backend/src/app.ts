@@ -31,7 +31,6 @@ import {
 } from './shared/index.ts';
 import { store, type Farm, type StoredRecord } from './db.ts';
 import { requireAuth, setSession, clearSession } from './auth.ts';
-import { rotasCotacoes } from './cotacoes.ts';
 
 export const app = express();
 app.use(express.json({ limit: '8mb' }));
@@ -257,7 +256,6 @@ app.get(
   }),
 );
 
-rotasCotacoes(app, wrap, (status, msg) => new HttpError(status, msg));
 
 app.get('/api/farms', wrap(async (req, res) => res.json(await store.farms(req.userId!))));
 app.post(

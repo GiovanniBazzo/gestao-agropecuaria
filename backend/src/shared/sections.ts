@@ -146,19 +146,27 @@ export const TIPO_DA_CATEGORIA: Record<string, 'Receita' | 'Despesa'> = {
 /** Investimentos em bens ficam separados dos custos de produção. */
 export const CATEGORIAS_INVESTIMENTO = ['Compra e venda de imóveis e terras', 'Compra e venda de maquinários e implementos'];
 
-/** Classificação dos produtos comprados (defensivos, foliares, biológicos…). Novas classificações digitadas ficam disponíveis. */
+/** Defensivos biológicos (agentes de controle): diferentes dos inoculantes e dos biofertilizantes. */
+export const CLASSES_BIOLOGICO = ['Bioinseticidas', 'Biofungicidas', 'Bionematicidas', 'Bioherbicidas', 'Bioacaricidas', 'Outros agentes biológicos'];
+/** Classificação de defensivo biológico (as subclasses e as classificações antigas "Produtos biológicos"/"Biológicos"). */
+export const ehBiologico = (classificacao?: string) => {
+  const c = (classificacao ?? '').trim().toLowerCase();
+  return !!c && (CLASSES_BIOLOGICO.some((x) => x.toLowerCase() === c) || /^bio(insetic|fungic|nematic|herbic|acaric)|agentes? biol|^(produtos? )?biol[oó]gic/.test(c));
+};
+/** Unidades da concentração do agente biológico. */
+export const UNIDADES_CONCENTRACAO = ['UFC/mL', 'UFC/g', 'conídios/mL', 'conídios/g', 'esporos/mL', 'esporos/g', 'g/L', 'g/kg', '%'];
+/**
+ * Classificação dos defensivos comprados. Os adjuvantes têm categoria própria e os inoculantes também; classificações
+ * antigas e as digitadas pelo produtor continuam disponíveis.
+ */
 export const CLASSIFICACOES_PRODUTO = [
   'Herbicidas',
-  'Inseticidas',
   'Fungicidas',
-  'TS (Tratamento de Sementes)',
+  'Inseticidas',
   'Acaricidas',
   'Nematicidas',
-  'Adjuvantes',
-  'Inoculantes',
-  'Bioestimulantes',
-  'Fertilizantes foliares',
-  'Produtos biológicos',
+  'TS (Tratamento de Sementes)',
+  ...CLASSES_BIOLOGICO,
   'Outros',
 ];
 export const CATEGORIAS_MONITORAMENTO = ['Pragas', 'Doenças', 'Plantas daninhas', 'Outros'];
@@ -282,6 +290,7 @@ export function tipoPelaClassificacao(classificacao?: string, categoria?: string
   if (categoria === 'Adjuvantes') return { tipo: 'Adjuvantes', classe: 'Adjuvante' };
   if (/foliar/.test(c)) return { tipo: 'Fertilizantes foliares', classe: '' };
   if (/adjuv/.test(c)) return { tipo: 'Adjuvantes', classe: 'Adjuvante' };
+  if (ehBiologico(classificacao)) return { tipo: 'Produtos biológicos', classe: CLASSES_BIOLOGICO.find((x) => x.toLowerCase() === c) ?? 'Outros agentes biológicos' };
   if (/biol|inocul|bioestim/.test(c) || categoria === 'Inoculantes') return { tipo: 'Produtos biológicos', classe: '' };
   if (/corretiv|calc[aá]rio|gesso/.test(c)) return { tipo: 'Corretivos de solo', classe: '' };
   const def: Record<string, string> = { herbicida: 'Herbicida', fungicida: 'Fungicida', inseticida: 'Inseticida', acaricida: 'Acaricida', nematicida: 'Nematicida' };
@@ -394,6 +403,8 @@ const list: Section[] = [
       f('posse', 'Tipo de posse', 'select', false, ['Própria', 'Arrendada', 'Outra']),
       f('uso', 'Uso atual', 'select', false, ['Lavoura', 'Pastagem', 'Reserva', 'Outro']),
       f('obs', 'Observações', 'textarea'),
+      f('latitude', 'Latitude (talhão sem mapa)', 'text', false, undefined, { hint: 'Opcional: só para a previsão do tempo de talhões sem contorno. Ex.: -28,2629' }),
+      f('longitude', 'Longitude (talhão sem mapa)', 'text', false, undefined, { hint: 'Ex.: -52,4067' }),
       f('geo', 'Contorno (GeoJSON)', 'text', false, undefined, { computed: true }),
       f('origem', 'Copiado do talhão', 'text', false, undefined, { computed: true }),
     ],

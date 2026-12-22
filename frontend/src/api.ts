@@ -1,4 +1,4 @@
-import type { Cotacao, Rec, RespostaMet } from '@agro/shared';
+import type { Rec, RespostaMet } from '@agro/shared';
 
 export interface User {
   id: string;
@@ -50,9 +50,6 @@ export const api = {
   deleteFarm: (id: string) => request('DELETE', `/farms/${id}`),
 
   previsao: (lat: number, lon: number) => request<{ lat: number; lon: number; corpo: RespostaMet; desatualizada: boolean; fonte: string }>('GET', `/previsao?lat=${lat}&lon=${lon}`),
-  cotacoes: (atualizar = false) =>
-    request<{ configurado: boolean; fonte: { nome: string; atraso: string }; cotacoes: Cotacao[]; consultadoEm?: number; desatualizado?: boolean }>('GET', `/cotacoes${atualizar ? '?atualizar=1' : ''}`),
-  historicoCotacao: (ativo: string, periodo: string) => request<{ pontos: { t: number; v: number }[]; desatualizado?: boolean }>('GET', `/cotacoes/historico?ativo=${ativo}&periodo=${periodo}`),
   localidade: (lat: number, lon: number) => request<{ municipio: string; uf: string; fonte: string }>('GET', `/localidade?lat=${lat}&lon=${lon}`),
   records: (farmId: string) => request<Records>('GET', `/farms/${farmId}/records`),
   create: (farmId: string, section: string, data: Rec) => request<Rec>('POST', `/farms/${farmId}/records/${section}`, data),

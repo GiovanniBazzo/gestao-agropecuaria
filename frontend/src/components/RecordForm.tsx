@@ -24,6 +24,8 @@ import {
   textoSaldo,
   CATEGORIAS_FINANCEIRO,
   CLASSIFICACOES_PRODUTO,
+  UNIDADES_CONCENTRACAO,
+  ehBiologico,
   ENTRADAS_APLICACAO,
   listaJSON,
   solo,
@@ -682,7 +684,7 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
         if ('produto' in patch) {
           const c = catalogo(patch.produto ?? '');
           if (c) {
-            if (defensivo) Object.assign(y, { principioAtivo: c.principioAtivo ?? '', classificacao: c.classificacao ?? '' });
+            if (defensivo) Object.assign(y, { principioAtivo: c.principioAtivo ?? '', classificacao: c.classificacao ?? '', microrganismos: c.microrganismos ?? '', concentracao: c.concentracao ?? '', unidadeConcentracao: c.unidadeConcentracao ?? '' });
             if (inoculante) y.microrganismos = c.microrganismos ?? '';
             // adjuvante já cadastrado: a classificação (funções) vem preenchida
             if (adjuvante && c.classificacao) y.classificacao = c.classificacao;
@@ -744,12 +746,30 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
                 <span>{semente ? 'Cultivar' : 'Produto (nome comercial)'}</span>
                 <Combo aria-label={`Produto ${i + 1}`} value={x.produto} onChange={(v) => mudar(i, { produto: v })} opcoes={produtos} />
               </label>
-              {defensivo && texto(i, 'principioAtivo', /adjuv/i.test(x.classificacao ?? '') ? 'Composição (opcional)' : /foliar|biol|bioestim|inocul/i.test(x.classificacao ?? '') ? 'Composição / princípio ativo (opcional)' : 'Princípio(s) ativo(s)', x, true)}
+              {defensivo && texto(i, 'principioAtivo', /adjuv/i.test(x.classificacao ?? '') ? 'Composição (opcional)' : ehBiologico(x.classificacao) || /foliar|biol|bioestim|inocul/i.test(x.classificacao ?? '') ? 'Composição / princípio ativo (opcional)' : 'Princípio(s) ativo(s)', x, true)}
               {defensivo && (
                 <label className="mini">
                   <span>Classificação</span>
                   <Combo aria-label={`Classificação do produto ${i + 1}`} value={x.classificacao ?? ''} onChange={(v) => mudar(i, { classificacao: v })} opcoes={classificacoes} />
                 </label>
+              )}
+              {defensivo && ehBiologico(x.classificacao) && (
+                <>
+                  {texto(i, 'microrganismos', 'Microrganismo / agente biológico', x, true)}
+                  <label className="mini">
+                    <span>Concentração</span>
+                    <input aria-label={`Concentração do produto ${i + 1}`} inputMode="decimal" placeholder="ex.: 1 x 10^9" value={x.concentracao ?? ''} onChange={(e) => mudar(i, { concentracao: e.target.value })} />
+                  </label>
+                  <label className="mini">
+                    <span>Unidade da concentração</span>
+                    <select aria-label={`Unidade da concentração do produto ${i + 1}`} value={x.unidadeConcentracao ?? ''} onChange={(e) => mudar(i, { unidadeConcentracao: e.target.value })}>
+                      <option value="">Selecione</option>
+                      {UNIDADES_CONCENTRACAO.map((u) => (
+                        <option key={u}>{u}</option>
+                      ))}
+                    </select>
+                  </label>
+                </>
               )}
               {inoculante && texto(i, 'microrganismos', 'Microrganismos e estirpes', x, true)}
               {adubo && (

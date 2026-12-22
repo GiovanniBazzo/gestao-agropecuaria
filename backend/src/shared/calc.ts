@@ -182,8 +182,11 @@ export interface ItemCompra {
   desconto?: string;
   /** Tamanho da embalagem/galão na unidade escolhida (defensivos e inoculantes): quantidade = nº de embalagens. */
   tamEmb?: string;
-  /** Inoculantes: microrganismos e estirpes. */
+  /** Inoculantes: microrganismos e estirpes. Defensivos biológicos: microrganismo, agente ou ingrediente biológico. */
   microrganismos?: string;
+  /** Defensivos biológicos: concentração do agente (ex.: 1 × 10⁹) e a unidade (UFC/mL, conídios/g…). */
+  concentracao?: string;
+  unidadeConcentracao?: string;
   /** Descrição original do produto na NF-e (o nome do cadastro fica só com o nome comercial). */
   descricaoNota?: string;
 }

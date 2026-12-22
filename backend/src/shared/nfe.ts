@@ -131,7 +131,8 @@ export function categoriaDoItem(i: Pick<ItemNota, 'ncm' | 'descricao'>): string 
   if (/inocul|bradyrhiz|azospiril|rhizobium/.test(d)) return 'Inoculantes';
   if (/semente|cultivar/.test(d) || /^(1201|1005|1001|1003|1004|1007|1008|0713|1209)/.test(ncm)) return 'Sementes';
   if (/adjuv|oleo mineral|oleo vegetal|espalhante|antideriva|redutor de espuma|antiespumante|condicionador de agua|corretor de ph|umectante|penetrante/.test(d)) return 'Adjuvantes';
-  if (/^3808/.test(ncm) || /herbic|fungic|insetic|acaric|nematic/.test(d)) return 'Defensivos agrícolas';
+  if (/biofertiliz|bioestimul/.test(d)) return 'Fertilizantes';
+  if (/^3808/.test(ncm) || /herbic|fungic|insetic|acaric|nematic|beauveria|metarhizium|trichoderma|bacillus|thuringiensis|baculovirus|biologic/.test(d)) return 'Defensivos agrícolas';
   if (/^(31|2510|2521|2522|2834|2835|2836|3824)/.test(ncm) || /fertiliz|adubo|ureia|calcario|gesso|cloreto de potassio|superfosfato|\bmap\b|npk|foliar/.test(d)) return 'Fertilizantes';
   return '';
 }
@@ -140,6 +141,13 @@ export function classificacaoDoItem(i: Pick<ItemNota, 'ncm' | 'descricao'>): str
   const ncm = i.ncm.replace(/\D/g, '');
   const d = textoComparavel(i.descricao);
   if (/adjuv|oleo|espalhante/.test(d)) return 'Adjuvantes';
+  // defensivos biológicos: pelo agente de controle (antes da NCM, que é a mesma dos químicos)
+  if (/bionemat|purpureocillium|paecilomyces|pochonia/.test(d)) return 'Bionematicidas';
+  if (/bioinset|beauveria|metarhizium|thuringiensis|baculovirus|cordyceps|isaria/.test(d)) return 'Bioinseticidas';
+  if (/biofung|trichoderma|bacillus subtilis|bacillus amyloliquefaciens|bacillus velezensis|bacillus pumilus/.test(d)) return 'Biofungicidas';
+  if (/bioacar/.test(d)) return 'Bioacaricidas';
+  if (/bioherb/.test(d)) return 'Bioherbicidas';
+  if (/biologic|bacillus|streptomyces|pseudomonas/.test(d)) return 'Outros agentes biológicos';
   if (/^380891/.test(ncm) || /insetic/.test(d)) return 'Inseticidas';
   if (/^380892/.test(ncm) || /fungic/.test(d)) return 'Fungicidas';
   if (/^380893/.test(ncm) || /herbic/.test(d)) return 'Herbicidas';

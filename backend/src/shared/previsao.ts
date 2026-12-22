@@ -1,32 +1,83 @@
 // Previsão do tempo (MET Norway / Locationforecast 2.0): coordenadas da propriedade, resumo por hora e por dia.
 // A previsão é só consulta: não entra nos registros de chuva da propriedade.
 import type { Rec } from './sections.ts';
+import { parseGeoField } from './calc.ts';
 
 /** Coordenadas truncadas em 4 casas, como pedem os termos de uso da MET Norway. */
 export const truncarCoord = (v: number) => Math.trunc(v * 1e4) / 1e4;
 export const coordValida = (lat: number, lon: number) => Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0);
 
-/** Centro dos contornos (GeoJSON) dos talhões. */
+/** Centroide de um polígono [lat, lon] (pela área; vértices em média se o polígono for degenerado). */
+function centroPoligono(p: [number, number][]): { lat: number; lon: number; peso: number } {
+  let a2 = 0, cx = 0, cy = 0;
+  for (let i = 0; i < p.length; i++) {
+    const [y1, x1] = p[i];
+    const [y2, x2] = p[(i + 1) % p.length];
+    const k = x1 * y2 - x2 * y1;
+    a2 += k;
+    cx += (x1 + x2) * k;
+    cy += (y1 + y2) * k;
+  }
+  if (Math.abs(a2) < 1e-14) return { lat: p.reduce((s, q) => s + q[0], 0) / p.length, lon: p.reduce((s, q) => s + q[1], 0) / p.length, peso: 1e-9 };
+  return { lat: cy / (3 * a2), lon: cx / (3 * a2), peso: Math.abs(a2) / 2 };
+}
+/** Polígonos do talhão em [lat, lon]: o formato salvo em Talhões (desenho, KML ou KMZ) ou GeoJSON antigo ([lon, lat]). */
+function poligonosDoTalhao(geo?: string): [number, number][][] {
+  const salvos = parseGeoField(geo);
+  if (salvos.length) return salvos.map((p) => p.map((q) => [q[0], q[1]] as [number, number]));
+  try {
+    const g = JSON.parse(geo || 'null');
+    if (!g || typeof g !== 'object' || Array.isArray(g)) return [];
+    const geoms = g.type === 'FeatureCollection' ? g.features.map((f: { geometry: unknown }) => f.geometry) : g.type === 'Feature' ? [g.geometry] : [g];
+    const out: [number, number][][] = [];
+    const visitar = (c: unknown): void => {
+      if (!Array.isArray(c)) return;
+      if (Array.isArray(c[0]) && typeof c[0][0] === 'number') {
+        const anel = (c as number[][]).filter((q) => Number.isFinite(q[0]) && Number.isFinite(q[1])).map((q) => [q[1], q[0]] as [number, number]);
+        if (anel.length >= 3) out.push(anel);
+        return;
+      }
+      c.forEach(visitar);
+    };
+    for (const x of geoms) visitar((x as { coordinates?: unknown })?.coordinates);
+    return out;
+  } catch {
+    return [];
+  }
+}
+/** Coordenadas informadas à mão no talhão (para talhões sem mapa). */
+export function coordenadasManuaisTalhao(a: Rec): { lat: number; lon: number } | null {
+  const lat = Number(String(a.latitude ?? '').replace(',', '.'));
+  const lon = Number(String(a.longitude ?? '').replace(',', '.'));
+  return String(a.latitude ?? '').trim() && String(a.longitude ?? '').trim() && coordValida(lat, lon) ? { lat, lon } : null;
+}
+export const talhaoTemMapa = (a: Rec) => poligonosDoTalhao(a.geo).length > 0;
+/**
+ * Centro dos talhões: centroide dos contornos (desenhados ou importados de KML/KMZ, ponderado pela área);
+ * talhão sem mapa usa as coordenadas informadas à mão, se houver.
+ */
 export function centroTalhoes(areas: Rec[]): { lat: number; lon: number } | null {
-  let sLat = 0, sLon = 0, q = 0;
-  const visitar = (c: unknown): void => {
-    if (Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number') {
-      sLon += c[0];
-      sLat += c[1];
-      q++;
-    } else if (Array.isArray(c)) c.forEach(visitar);
-  };
+  let sLat = 0, sLon = 0, peso = 0;
   for (const a of areas) {
-    if (!a.geo) continue;
-    try {
-      const g = JSON.parse(a.geo);
-      const geoms = g.type === 'FeatureCollection' ? g.features.map((f: { geometry: unknown }) => f.geometry) : g.type === 'Feature' ? [g.geometry] : [g];
-      for (const x of geoms) visitar((x as { coordinates?: unknown })?.coordinates);
-    } catch {
-      /* contorno inválido: ignora */
+    const polys = poligonosDoTalhao(a.geo);
+    if (polys.length) {
+      for (const p of polys) {
+        const c = centroPoligono(p);
+        sLat += c.lat * c.peso;
+        sLon += c.lon * c.peso;
+        peso += c.peso;
+      }
+      continue;
+    }
+    const m = coordenadasManuaisTalhao(a);
+    if (m) {
+      // sem área conhecida: pesa como um talhão pequeno
+      sLat += m.lat * 1e-6;
+      sLon += m.lon * 1e-6;
+      peso += 1e-6;
     }
   }
-  return q ? { lat: sLat / q, lon: sLon / q } : null;
+  return peso > 0 ? { lat: sLat / peso, lon: sLon / peso } : null;
 }
 /** Coordenadas usadas na previsão: as informadas na propriedade ou o centro dos talhões. */
 export function coordenadasPropriedade(propriedade: Record<string, unknown>, areas: Rec[]) {

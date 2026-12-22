@@ -2484,3 +2484,27 @@ td .sem-registro { color: var(--tinta-2, #6B7A70); font-style: italic; font-size
 .cotacoes-rodape { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--linha); }
 .cotacao-grafico { margin-top: 12px; border: 1px solid var(--linha); border-radius: var(--r-campo, 10px); padding: 10px 12px; }
 .cotacao-grafico-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+
+/* previsão: coordenadas de talhão sem mapa */
+.coord-talhao { margin-top: 10px; padding: 12px; border: 1px dashed var(--linha, #d6ddd8); border-radius: 10px; }
+.coord-talhao .campos { align-items: end; }
+.coord-talhao .campos .btn { align-self: end; }
+
+/* cotações: lista de acompanhamento com widgets do TradingView */
+.cotacoes-cabecalho { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-bottom: 10px; }
+.cotacoes-cabecalho .cotacoes-bolsa { margin: 0; }
+.cotacoes-lista { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 10px; }
+.cotacao-item { border: 1px solid var(--linha); border-radius: var(--r-campo, 10px); padding: 10px 12px 8px; background: var(--papel); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cotacao-item-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.cotacao-item-topo small { font-size: var(--t-xs); }
+.cotacao-quote { height: 62px; overflow: hidden; }
+.cotacao-quote iframe { height: 62px !important; }
+.cotacao-widget { min-height: 120px; }
+.cotacao-widget iframe { display: block; }
+.cotacao-item-rodape { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; font-size: 11.5px; }
+
+/* importação: colar o XML */
+.nfe-caixa .abas { margin-bottom: 10px; }
+.nfe-colar { display: flex; flex-direction: column; gap: 8px; }
+.nfe-colar textarea { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; min-height: 180px; resize: vertical; width: 100%; }
+.nfe-colar-rodape { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }

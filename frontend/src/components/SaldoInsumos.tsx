@@ -32,22 +32,24 @@ function Qtd({ e, q }: { e: SaldoInsumo; q: number }) {
   return i < 0 ? <>{t}</> : <>{t.slice(0, i)}<small>{t.slice(i + 1)}</small></>;
 }
 
-export function SaldoInsumos(props: { categoria?: string; titulo?: string }) {
+export function SaldoInsumos(props: { categoria?: string; /** Várias categorias juntas (ex.: defensivos e adjuvantes). */ categorias?: string[]; titulo?: string }) {
   const { db, farm, farms, setFarms, safraFiltro, toast } = useApp();
   const todos = estoqueInsumos(db);
   const [aba, setAba] = useState(TODAS);
   const [classe, setClasse] = useState('');
   const [aberto, setAberto] = useState('');
-  const categoria = props.categoria ?? (aba === TODAS ? '' : aba);
-  const daCategoria = todos.filter((e) => !categoria || e.categoria === categoria);
+  const fixas = props.categorias ?? (props.categoria ? [props.categoria] : null);
+  const cats = fixas ?? (aba === TODAS ? [] : [aba]);
+  const categoria = cats.length === 1 ? cats[0] : '';
+  const daCategoria = todos.filter((e) => !cats.length || cats.includes(e.categoria));
   // classificação só faz sentido nos defensivos (herbicida, fungicida…)
-  const comClasse = !categoria || categoria === 'Defensivos agrícolas' || categoria === 'Adjuvantes';
+  const comClasse = !cats.length || cats.some((c) => c === 'Defensivos agrícolas' || c === 'Adjuvantes');
   const classes = comClasse ? [...new Set(daCategoria.flatMap((e) => e.classificacoes))].sort((a, b) => a.localeCompare(b, 'pt-BR')) : [];
   const lista = daCategoria.filter((e) => !classe || e.classificacoes.includes(classe));
   const minimos = (farm.propriedade?.estoqueMinimo ?? {}) as Record<string, number>;
   // sementes, fertilizantes e inoculantes não têm estoque mínimo: a conferência é feita no plantio e na aplicação
   const SEM_MINIMO = ['Sementes', 'Fertilizantes', 'Inoculantes'];
-  const comMinimo = !!categoria && !SEM_MINIMO.includes(categoria);
+  const comMinimo = cats.length > 0 && cats.every((c) => !SEM_MINIMO.includes(c));
   const minimosAtivos = Object.fromEntries(Object.entries(minimos).filter(([k]) => todos.some((e) => e.chave === k && !SEM_MINIMO.includes(e.categoria))));
   const alertas = alertasEstoque(lista, minimosAtivos);
   const safra = safraFiltro !== '*' && safraFiltro !== '-' ? safraFiltro : '';
@@ -66,7 +68,7 @@ export function SaldoInsumos(props: { categoria?: string; titulo?: string }) {
   const semente = categoria === 'Sementes';
   return (
     <Panel title={props.titulo ?? 'Estoque de insumos'} aside={<span className="muted small">Compras menos o usado em plantios, aplicações e ajustes</span>}>
-      {!props.categoria && (
+      {!fixas && (
         <Tabs
           label="Categoria do estoque"
           value={aba}
@@ -203,6 +205,11 @@ function DetalheInsumo({ e }: { e: SaldoInsumo }) {
       {e.principioAtivo && (
         <p className="small" style={{ margin: 0 }}>
           Princípio ativo: <strong>{e.principioAtivo}</strong>
+        </p>
+      )}
+      {e.microrganismos && e.categoria !== 'Sementes' && (
+        <p className="small" style={{ margin: 0 }}>
+          {e.categoria === 'Inoculantes' ? 'Microrganismos' : 'Agente biológico'}: <strong>{e.microrganismos}</strong>
         </p>
       )}
       <div className="tabela-wrap">

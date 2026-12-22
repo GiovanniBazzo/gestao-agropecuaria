@@ -2,6 +2,8 @@
 import {
   TIPOS_APLICACAO,
   CLASSES_DEFENSIVO,
+  CLASSES_BIOLOGICO,
+  ehBiologico,
   UNIDADES_DOSE_APLICACAO,
   estoqueInsumos,
   listaJSON,
@@ -36,11 +38,11 @@ function combina(e: SaldoInsumo, tipo: string) {
     case 'Fertilizantes foliares':
       return /foliar/.test(cls) || /foliar/i.test(e.produto);
     case 'Defensivos agrícolas':
-      return e.categoria === 'Defensivos agrícolas' && !/biol|inocul|bioestim|foliar|adjuv/.test(cls);
+      return e.categoria === 'Defensivos agrícolas' && !e.classificacoes.some(ehBiologico) && !/biol|inocul|bioestim|foliar|adjuv/.test(cls);
     case 'Adjuvantes':
       return e.categoria === 'Adjuvantes' || /adjuv/.test(cls);
     case 'Produtos biológicos':
-      return /biol|inocul|bioestim/.test(cls);
+      return e.classificacoes.some(ehBiologico) || /biol|inocul|bioestim/.test(cls);
     case 'Corretivos de solo':
       return /corretiv|calc|gesso/.test(cls + ' ' + low(e.produto));
     default:
@@ -112,6 +114,17 @@ export function ProdutosAplicacaoEditor(props: { field: Field; value: string; er
                 <span>Tipo de aplicação</span>
                 <Combo aria-label={`Tipo de aplicação do produto ${i + 1}`} value={p.tipoAplicacao ?? ''} onChange={(v) => mudar(i, { tipoAplicacao: v })} opcoes={tipos} />
               </label>
+              {/biol/i.test(p.tipoAplicacao ?? '') && (
+                <label className="mini">
+                  <span>Classificação</span>
+                  <select aria-label={`Classificação do produto ${i + 1}`} value={p.classe ?? ''} onChange={(e) => mudar(i, { classe: e.target.value })}>
+                    <option value="">Selecione</option>
+                    {[...new Set([...CLASSES_BIOLOGICO, ...(p.classe ? [p.classe] : [])])].map((c2) => (
+                      <option key={c2}>{c2}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
               {/defensiv|adjuv/i.test(p.tipoAplicacao ?? '') && (
                 <label className="mini">
                   <span>Classificação</span>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { categoriaDoItem, classificacaoDoItem, lerNfe, produtoCorrespondente, unidadeDoItem } from './nfe.ts';
+import { ehBiologico, tipoPelaClassificacao } from './sections.ts';
 
 const XML_EXEMPLO = `<?xml version="1.0" encoding="UTF-8"?>
 <nfeProc xmlns="http://www.portalfiscal.inf.br/nfe" versao="4.00"><NFe><infNFe Id="NFe43251212345678000190550010000123451000123456" versao="4.00">
@@ -87,5 +88,25 @@ describe('nome comercial (sem embalagem)', () => {
   it('adjuvantes', () => {
     expect(cat({ ncm: '38089199', descricao: 'NIMBUS OLEO MINERAL 5L' })).toBe('Adjuvantes');
     expect(funcoesDoItem('AGRAL ESPALHANTE ADESIVO ANTIDERIVA')).toEqual(['Antideriva', 'Espalhante adesivo']);
+  });
+});
+
+describe('defensivos biológicos', () => {
+  const item = (descricao: string, ncm = '38089199') => ({ descricao, ncm });
+  it('classifica pelo agente de controle e mantém inoculantes e biofertilizantes separados', () => {
+    expect(categoriaDoItem(item('BOVERIL BEAUVERIA BASSIANA PO', '30029000'))).toBe('Defensivos agrícolas');
+    expect(classificacaoDoItem(item('BOVERIL BEAUVERIA BASSIANA PO'))).toBe('Bioinseticidas');
+    expect(classificacaoDoItem(item('TRICHODERMA HARZIANUM SC'))).toBe('Biofungicidas');
+    expect(classificacaoDoItem(item('NEMAT PURPUREOCILLIUM LILACINUM'))).toBe('Bionematicidas');
+    expect(categoriaDoItem(item('INOCULANTE BRADYRHIZOBIUM SOJA', '30029000'))).toBe('Inoculantes');
+    expect(categoriaDoItem(item('BIOFERTILIZANTE LIQUIDO 20L', '31010000'))).toBe('Fertilizantes');
+  });
+  it('reconhece as subclasses e as classificações antigas', () => {
+    expect(ehBiologico('Bioinseticidas')).toBe(true);
+    expect(ehBiologico('Outros agentes biológicos')).toBe(true);
+    expect(ehBiologico('Produtos biológicos')).toBe(true);
+    expect(ehBiologico('Inseticidas')).toBe(false);
+    expect(ehBiologico('Bioestimulantes')).toBe(false);
+    expect(tipoPelaClassificacao('Biofungicidas', 'Defensivos agrícolas')).toEqual({ tipo: 'Produtos biológicos', classe: 'Biofungicidas' });
   });
 });

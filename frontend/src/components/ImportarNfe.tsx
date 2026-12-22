@@ -5,9 +5,12 @@ import { useRef, useState, type DragEvent } from 'react';
 import {
   CATEGORIAS_COMPRA,
   CLASSIFICACOES_PRODUTO,
+  UNIDADES_CONCENTRACAO,
+  ehBiologico,
   CULTURAS,
   TIPOS_FERTILIZANTE,
   baseInsumo,
+  categoriaCompra,
   categoriaDoItem,
   classificacaoDoItem,
   culturasUnicas,
@@ -40,7 +43,7 @@ import {
 } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
-import { Panel } from './ui.tsx';
+import { Panel, Tabs } from './ui.tsx';
 import { FuncoesAdjuvante } from './FuncoesAdjuvante.tsx';
 
 interface Linha {
@@ -63,6 +66,9 @@ interface Linha {
   classificacao: string;
   principioAtivo: string;
   microrganismos: string;
+  /** Defensivos biológicos: concentração do agente e a unidade. */
+  concentracao: string;
+  unidadeConcentracao: string;
   /** Adjuvantes: funções (antideriva, óleo mineral…). */
   funcoes: string[];
   lote: string;
@@ -81,6 +87,11 @@ interface Arquivo {
   situacao: 'lendo' | 'pronta' | 'recusada' | 'importada' | 'pulada';
 }
 
+/** Agente biológico escrito na descrição da nota (gênero e espécie), para já vir preenchido. */
+function agenteDaDescricao(d: string): string {
+  const m = /\b(beauveria|metarhizium|trichoderma|bacillus|purpureocillium|paecilomyces|pochonia|cordyceps|isaria|streptomyces|pseudomonas)\s+([a-z]{4,})/i.exec(d);
+  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()} ${m[2].toLowerCase()}` : '';
+}
 const num = (s: string) => {
   const v = Number(String(s).replace(',', '.'));
   return Number.isFinite(v) ? v : 0;
@@ -102,7 +113,19 @@ const totalLinha = (l: Linha, comOutros: boolean) => num(l.quantidade) * num(l.p
 const pedeEmbalagem = (l: Linha) => !!l.categoria && l.categoria !== 'Sementes' && !unidadeDoItem(l.item.unidade, l.categoria) && ehMedida(l.unidade) && !(num(l.tamEmb) > 0);
 const valorCategoria = (l: Pick<Linha, 'categoria' | 'tipoFert'>) => (l.categoria === 'Fertilizantes' ? `Fertilizantes|${l.tipoFert}` : l.categoria);
 
-/** Botão e caixa de importação (arrastar e soltar), com a fila de notas para conferir. */
+/** Confere o XML colado antes de processar: vazio, incompleto (cortado na cópia) ou mal formado. */
+function problemaXmlColado(texto: string): string {
+  const t = texto.trim();
+  if (!t) return 'Cole o conteúdo do XML da nota.';
+  if (!t.startsWith('<')) return 'O conteúdo colado não é um XML: ele deve começar com "<" (por exemplo, <?xml ...?> ou <nfeProc ...>).';
+  if (!/<infNFe[\s>]/.test(t)) return 'O XML colado não é de uma NF-e: não foi encontrado o grupo <infNFe>.';
+  if (!/<\/(nfeProc|NFe)>\s*$/.test(t)) return 'O XML parece incompleto: falta o fechamento </NFe> ou </nfeProc> no final. Copie o arquivo inteiro e cole de novo.';
+  const doc = new DOMParser().parseFromString(t, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) return 'O XML está incompleto ou com erro de formatação. Copie o conteúdo inteiro do arquivo e cole de novo.';
+  return '';
+}
+
+/** Botão e caixa de importação (arrastar e soltar ou colar o XML), com a fila de notas para conferir. */
 export function ImportarNfe() {
   const { db } = useApp();
   const arquivo = useRef<HTMLInputElement>(null);
@@ -111,6 +134,9 @@ export function ImportarNfe() {
   const [arquivos, setArquivos] = useState<Arquivo[]>([]);
   const [lendo, setLendo] = useState<{ feitos: number; total: number } | null>(null);
   const [conferindo, setConferindo] = useState<number | null>(null);
+  const [modo, setModo] = useState<'arquivo' | 'colar'>('arquivo');
+  const [colado, setColado] = useState('');
+  const [erroColado, setErroColado] = useState('');
   const seq = useRef(0);
 
   async function adicionar(lista: FileList | File[]) {
@@ -143,6 +169,15 @@ export function ImportarNfe() {
     setArquivos((xs) => [...xs, ...novos]);
     setLendo(null);
     if (arquivo.current) arquivo.current.value = '';
+  }
+  /** XML colado: confere se está completo e segue o mesmo processamento dos arquivos (duplicidade pela chave, conferência). */
+  async function processarColado() {
+    const erro = problemaXmlColado(colado);
+    setErroColado(erro);
+    if (erro) return;
+    const n = arquivos.filter((a) => a.nome.startsWith('XML colado')).length + 1;
+    await adicionar([new File([colado.trim()], `XML colado ${n}.xml`, { type: 'text/xml' })]);
+    setColado('');
   }
   const soltar = (e: DragEvent) => {
     e.preventDefault();
@@ -186,33 +221,76 @@ export function ImportarNfe() {
     );
   return (
     <Panel title="Importar notas fiscais (XML)" className="nfe-caixa no-print" aside={<button type="button" className="btn texto" onClick={fechar}>Fechar</button>}>
-      <div
-        className={'nfe-soltar' + (arrastando ? ' ativo' : '')}
-        onDragEnter={(e) => {
-          e.preventDefault();
-          setArrastando(true);
-        }}
-        onDragOver={(e) => {
-          e.preventDefault();
-          e.dataTransfer.dropEffect = 'copy';
-        }}
-        onDragLeave={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setArrastando(false);
-        }}
-        onDrop={soltar}
-      >
-        <svg width="40" height="40" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-          <path d="M14 3v5h5M12 18v-6M9.5 14.5 12 12l2.5 2.5" />
-        </svg>
-        <strong>Arraste e solte seus arquivos XML aqui</strong>
-        <span className="muted">ou selecione os arquivos do dispositivo</span>
-        <input ref={arquivo} type="file" accept=".xml,text/xml,application/xml" multiple hidden onChange={(e) => e.target.files && void adicionar(e.target.files)} />
-        <button type="button" className="btn primario" onClick={() => arquivo.current?.click()}>
-          Selecionar arquivos
-        </button>
-        <small className="muted">Formato aceito: .xml (NF-e). Os dados aparecem para conferência antes de salvar.</small>
-      </div>
+      <Tabs<'arquivo' | 'colar'>
+        label="Forma de importação"
+        value={modo}
+        onChange={setModo}
+        options={[
+          ['arquivo', 'Arquivo XML'],
+          ['colar', 'Colar XML'],
+        ]}
+      />
+      {modo === 'arquivo' ? (
+        <div
+          className={'nfe-soltar' + (arrastando ? ' ativo' : '')}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            setArrastando(true);
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+          }}
+          onDragLeave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setArrastando(false);
+          }}
+          onDrop={soltar}
+        >
+          <svg width="40" height="40" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+            <path d="M14 3v5h5M12 18v-6M9.5 14.5 12 12l2.5 2.5" />
+          </svg>
+          <strong>Arraste e solte seus arquivos XML aqui</strong>
+          <span className="muted">ou selecione os arquivos do dispositivo</span>
+          <input ref={arquivo} type="file" accept=".xml,text/xml,application/xml" multiple hidden onChange={(e) => e.target.files && void adicionar(e.target.files)} />
+          <button type="button" className="btn primario" onClick={() => arquivo.current?.click()}>
+            Selecionar arquivos
+          </button>
+          <small className="muted">Formato aceito: .xml (NF-e). Os dados aparecem para conferência antes de salvar.</small>
+        </div>
+      ) : (
+        <div className="nfe-colar">
+          <label className="campo largo">
+            <span>Conteúdo do XML da NF-e</span>
+            <textarea
+              value={colado}
+              onChange={(e) => {
+                setColado(e.target.value);
+                setErroColado('');
+              }}
+              rows={10}
+              spellCheck={false}
+              placeholder={'Cole aqui o conteúdo completo do XML da nota (de <?xml ... ?> ou <nfeProc ...> até </nfeProc>).'}
+              aria-describedby="nfe-colar-info"
+            />
+          </label>
+          <div className="nfe-colar-rodape">
+            <small id="nfe-colar-info" className="muted">
+              {colado.length.toLocaleString('pt-BR')} caractere(s)
+            </small>
+            <div className="acoes">
+              <button type="button" className="btn texto" disabled={!colado} onClick={() => { setColado(''); setErroColado(''); }}>
+                Limpar
+              </button>
+              <button type="button" className="btn primario" disabled={!colado.trim() || !!lendo} onClick={() => void processarColado()}>
+                Adicionar XML colado
+              </button>
+            </div>
+          </div>
+          {erroColado && <p className="form-erro" role="alert">{erroColado}</p>}
+          <small className="muted">O XML colado é tratado como um arquivo: a nota repetida é recusada pela chave de acesso, os dados aparecem para conferência antes de salvar e o XML original fica guardado com a compra.</small>
+        </div>
+      )}
       {lendo && (
         <div className="nfe-progresso" role="status">
           <span>
@@ -322,7 +400,9 @@ function RevisaoNota(props: { nota: NotaFiscal; xml: string; posicao: string; on
       outros: base?.outros ?? str(item.outros),
       classificacao: categoria === 'Defensivos agrícolas' ? c?.classificacao || classificacaoDoItem(item) : '',
       principioAtivo: categoria === 'Defensivos agrícolas' ? c?.principioAtivo ?? '' : '',
-      microrganismos: categoria === 'Inoculantes' ? c?.microrganismos ?? '' : '',
+      microrganismos: categoria === 'Inoculantes' ? c?.microrganismos ?? '' : categoria === 'Defensivos agrícolas' ? c?.microrganismos || agenteDaDescricao(item.descricao) : '',
+      concentracao: categoria === 'Defensivos agrícolas' ? c?.concentracao ?? '' : '',
+      unidadeConcentracao: categoria === 'Defensivos agrícolas' ? c?.unidadeConcentracao ?? '' : '',
       funcoes: categoria === 'Adjuvantes' ? (c && c.categoria === 'Adjuvantes' && funcoesAdjuvante(c.classificacao).length ? funcoesAdjuvante(c.classificacao) : funcoesDoItem(item.descricao)) : [],
       lote: base?.lote ?? item.lote,
       validade: base?.validade ?? item.validade,
@@ -383,7 +463,9 @@ function RevisaoNota(props: { nota: NotaFiscal; xml: string; posicao: string; on
     if (!(num(l.preco) > 0)) return 'Informe o preço unitário.';
     if (pedeEmbalagem(l)) return `Não foi possível identificar a capacidade da embalagem (${l.item.unidade}): confira e informe quanto cabe em cada uma.`;
     if (l.categoria === 'Fertilizantes' && (l.unidade === 'sc' || l.unidade === 'big bag') && !(num(l.kgEmb) > 0)) return 'Informe os kg por embalagem.';
-    if (l.categoria === 'Defensivos agrícolas' && !l.principioAtivo.trim() && !/adjuv|foliar|biol|bioestim|inocul/i.test(l.classificacao)) return 'Informe o princípio ativo.';
+    if (l.categoria === 'Defensivos agrícolas' && ehBiologico(l.classificacao) && !l.microrganismos.trim()) return 'Informe o microrganismo ou agente biológico.';
+    if (l.categoria === 'Defensivos agrícolas' && ehBiologico(l.classificacao) && l.concentracao.trim() && !l.unidadeConcentracao) return 'Escolha a unidade da concentração.';
+    if (l.categoria === 'Defensivos agrícolas' && !l.principioAtivo.trim() && !ehBiologico(l.classificacao) && !/adjuv|foliar|biol|bioestim|inocul/i.test(l.classificacao)) return 'Informe o princípio ativo.';
     if (l.categoria === 'Inoculantes' && !l.microrganismos.trim()) return 'Informe os microrganismos.';
     if (l.categoria === 'Sementes' && !(num(l.sementesEmb) > 0)) return 'Informe as sementes por embalagem ou o PMS.';
     return '';
@@ -422,6 +504,7 @@ function RevisaoNota(props: { nota: NotaFiscal; xml: string; posicao: string; on
         if (cat === 'Sementes') Object.assign(it, { sementesEmb: l.sementesEmb, pms: l.pms });
         if (cat === 'Fertilizantes') Object.assign(it, { classificacao: l.tipoFert, kgEmb: l.kgEmb, tamEmb: l.tamEmb });
         if (cat === 'Defensivos agrícolas') Object.assign(it, { classificacao: l.classificacao, principioAtivo: l.principioAtivo, tamEmb: l.tamEmb });
+        if (cat === 'Defensivos agrícolas' && ehBiologico(l.classificacao)) Object.assign(it, { microrganismos: l.microrganismos, concentracao: l.concentracao, unidadeConcentracao: l.unidadeConcentracao });
         if (cat === 'Inoculantes') Object.assign(it, { microrganismos: l.microrganismos, tamEmb: l.tamEmb });
         if (cat === 'Adjuvantes') Object.assign(it, { classificacao: l.funcoes.join('; '), tamEmb: l.tamEmb });
         // a descrição original da nota fica guardada no item (o cadastro usa só o nome comercial)
@@ -634,9 +717,30 @@ function RevisaoNota(props: { nota: NotaFiscal; xml: string; posicao: string; on
                               <input list="nfe-classificacoes" value={l.classificacao} onChange={(e) => mudar(k, { classificacao: e.target.value })} />
                             </label>
                             <label className="mini largo">
-                              <span>Princípio(s) ativo(s)</span>
+                              <span>{ehBiologico(l.classificacao) ? 'Princípio ativo / composição (opcional)' : 'Princípio(s) ativo(s)'}</span>
                               <input value={l.principioAtivo} onChange={(e) => mudar(k, { principioAtivo: e.target.value })} />
                             </label>
+                            {ehBiologico(l.classificacao) && (
+                              <>
+                                <label className="mini largo">
+                                  <span>Microrganismo / agente biológico</span>
+                                  <input aria-label={`Agente biológico ${k + 1}`} value={l.microrganismos} onChange={(e) => mudar(k, { microrganismos: e.target.value })} />
+                                </label>
+                                <label className="mini">
+                                  <span>Concentração</span>
+                                  <input aria-label={`Concentração ${k + 1}`} inputMode="decimal" placeholder="ex.: 1 x 10^9" value={l.concentracao} onChange={(e) => mudar(k, { concentracao: e.target.value })} />
+                                </label>
+                                <label className="mini">
+                                  <span>Unidade</span>
+                                  <select aria-label={`Unidade da concentração ${k + 1}`} value={l.unidadeConcentracao} onChange={(e) => mudar(k, { unidadeConcentracao: e.target.value })}>
+                                    <option value="">Selecione</option>
+                                    {UNIDADES_CONCENTRACAO.map((u) => (
+                                      <option key={u}>{u}</option>
+                                    ))}
+                                  </select>
+                                </label>
+                              </>
+                            )}
                           </>
                         )}
                         {cat === 'Fertilizantes' && (
@@ -721,16 +825,23 @@ function RevisaoNota(props: { nota: NotaFiscal; xml: string; posicao: string; on
   );
 }
 
-/** Notas importadas, com o XML original para baixar. */
-export function NotasImportadas() {
+/**
+ * Notas importadas, com o XML original para baixar. A importação é geral, mas cada aba mostra só as notas que têm
+ * produtos das suas categorias, com o valor dessas categorias (a mesma nota aparece em cada aba que lhe diz respeito).
+ */
+export function NotasImportadas(props: { categorias?: string[] }) {
   const { rows } = useApp();
+  // o XML original fica gravado num só registro da nota (que pode ser de outra categoria)
+  const xmls = new Map<string, string>();
+  for (const r of rows('precos')) if (r.chaveNfe && r.xmlNfe) xmls.set(r.chaveNfe, r.xmlNfe);
+  const daAba = (r: Rec) => !props.categorias || props.categorias.includes(categoriaCompra(r));
   const notas = new Map<string, { chave: string; data: string; fornecedor: string; valor: number; categorias: string[]; xml: string; numero: string }>();
   for (const r of rows('precos')) {
-    if (!r.chaveNfe) continue;
+    if (!r.chaveNfe || !daAba(r)) continue;
     const x = notas.get(r.chaveNfe) ?? { chave: r.chaveNfe, data: r.data ?? '', fornecedor: r.fornecedor ?? '', valor: 0, categorias: [], xml: '', numero: Number(r.chaveNfe.slice(25, 34)).toString() };
     x.valor += Number(r.valor) || 0;
-    x.categorias.push(r.categoria ?? '');
-    if (r.xmlNfe) x.xml = r.xmlNfe;
+    x.categorias.push(categoriaCompra(r));
+    x.xml = xmls.get(r.chaveNfe) ?? '';
     notas.set(r.chaveNfe, x);
   }
   const lista = [...notas.values()].sort((a, b) => b.data.localeCompare(a.data));
@@ -754,7 +865,7 @@ export function NotasImportadas() {
               <th>NF</th>
               <th>Fornecedor</th>
               <th>Categorias</th>
-              <th>Valor importado</th>
+              <th>{props.categorias ? 'Valor desta categoria' : 'Valor importado'}</th>
               <th>XML</th>
             </tr>
           </thead>
@@ -764,7 +875,7 @@ export function NotasImportadas() {
                 <td>{fmtDate(x.data)}</td>
                 <td title={formatarChave(x.chave)}>{x.numero}</td>
                 <td>{x.fornecedor}</td>
-                <td>{x.categorias.join(', ')}</td>
+                <td>{[...new Set(x.categorias)].join(', ')}</td>
                 <td>{money(x.valor)}</td>
                 <td>{x.xml ? <button type="button" className="btn texto" onClick={() => baixar(x)}>Baixar</button> : '—'}</td>
               </tr>

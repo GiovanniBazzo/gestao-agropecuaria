@@ -2,7 +2,8 @@
 // e na API (fonte de verdade).
 import { totaisItem, saldoNaData, inferirTipoSafra } from './safras.ts';
 import { itensMix } from './planejamento.ts';
-import { SECTIONS, TIPOS_FERTILIZANTE, funcoesAdjuvante, REF_TARGET, UNIDADES_INOCULACAO, pulverizacao, MAQUINAS_MOTORIZADAS, MICRONUTRIENTES, LEGADO_PLANTIO, UNIDADES_DOSE_FERTILIZANTE, TIPO_DA_CATEGORIA, unidadesDaCategoria, origemTravada, type Rec } from './sections.ts';
+import { coordValida } from './previsao.ts';
+import { SECTIONS, TIPOS_FERTILIZANTE, ehBiologico, funcoesAdjuvante, REF_TARGET, UNIDADES_INOCULACAO, pulverizacao, MAQUINAS_MOTORIZADAS, MICRONUTRIENTES, LEGADO_PLANTIO, UNIDADES_DOSE_FERTILIZANTE, TIPO_DA_CATEGORIA, unidadesDaCategoria, origemTravada, type Rec } from './sections.ts';
 import {
   type Db,
   n,
@@ -106,6 +107,12 @@ function limparItem(i: ItemCompra, categoria: string, cultura?: string): ItemCom
     if (has(i.principioAtivo)) out.principioAtivo = String(i.principioAtivo).trim();
   }
   if (categoria === 'Inoculantes' && has(i.microrganismos)) out.microrganismos = String(i.microrganismos).trim();
+  // defensivos biológicos: agente (microrganismo/ingrediente) e concentração, sem princípio ativo químico obrigatório
+  if (categoria === 'Defensivos agrícolas' && ehBiologico(out.classificacao)) {
+    if (has(i.microrganismos)) out.microrganismos = String(i.microrganismos).trim();
+    if (has(i.concentracao)) out.concentracao = String(i.concentracao).trim();
+    if (has(i.concentracao) && has(i.unidadeConcentracao)) out.unidadeConcentracao = String(i.unidadeConcentracao).trim();
+  }
   if ((categoria === 'Defensivos agrícolas' || categoria === 'Inoculantes' || categoria === 'Adjuvantes') && has(i.tamEmb)) out.tamEmb = dec(i.tamEmb);
   // adjuvantes: funções sem repetição, separadas por '; ' (não pedem princípio ativo)
   if (categoria === 'Adjuvantes') {
@@ -477,7 +484,7 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
         const preco = pc !== null ? String(round(pc, 4)) : dec(p.preco);
         const qtd = n(dose) * n(r.area);
         const item: Record<string, string> = {
-          tipoAplicacao: String(p.tipoAplicacao ?? '').trim(), classe: /defensiv|adjuv/i.test(p.tipoAplicacao) ? String(p.classe ?? '') : '', produto: String(p.produto ?? '').trim(),
+          tipoAplicacao: String(p.tipoAplicacao ?? '').trim(), classe: /defensiv|adjuv|biol/i.test(p.tipoAplicacao) ? String(p.classe ?? '') : '', produto: String(p.produto ?? '').trim(),
           dose, unidade: String(p.unidade ?? ''), preco, precoFonte: pc !== null ? 'compra' : '', quantidade: qtd ? String(round(qtd, 3)) : '',
           custo: qtd && n(preco) ? String(round(qtd * n(preco), 2)) : '', reentrada: dec(p.reentrada), carencia: /s[óo]lido|corretiv/i.test(p.tipoAplicacao ?? '') ? '' : dec(p.carencia),
           qtdTanque: porTanque ? dec(p.qtdTanque) : '',
@@ -655,6 +662,12 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
 
   switch (section) {
     case 'areas': {
+      const la = String(r.latitude ?? '').trim(), lo = String(r.longitude ?? '').trim();
+      if (la || lo) {
+        const lat = Number(la.replace(',', '.')), lon = Number(lo.replace(',', '.'));
+        if (!la || !lo) e[la ? 'longitude' : 'latitude'] = 'Informe a latitude e a longitude.';
+        else if (!coordValida(lat, lon)) e.latitude = 'Coordenadas inválidas (latitude entre −90 e 90, longitude entre −180 e 180).';
+      }
       // nome único entre os talhões que aparecem juntos numa mesma safra
       const todas = db.areas ?? [];
       const juntos = (x: Rec) =>
@@ -816,7 +829,9 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
         else if (!(n(i.preco) > 0)) e.itens = `${i.produto}: informe o preço unitário.`;
         else if (has(i.validade) && !DATE.test(i.validade!)) e.itens = `${i.produto}: validade inválida.`;
         else if (n(i.desconto) > n(i.quantidade) * n(i.preco) + 1e-9) e.itens = `${i.produto}: desconto maior que o valor do produto.`;
-        else if (cat === 'Defensivos agrícolas' && !has(i.principioAtivo) && !/adjuv|foliar|biol|bioestim|inocul/i.test(i.classificacao ?? '')) e.itens = `${i.produto}: informe o princípio ativo (produto ainda sem cadastro).`;
+        else if (cat === 'Defensivos agrícolas' && ehBiologico(i.classificacao) && !has(i.microrganismos)) e.itens = `${i.produto}: informe o microrganismo ou agente biológico.`;
+        else if (cat === 'Defensivos agrícolas' && ehBiologico(i.classificacao) && has(i.concentracao) && !has(i.unidadeConcentracao)) e.itens = `${i.produto}: escolha a unidade da concentração.`;
+        else if (cat === 'Defensivos agrícolas' && !has(i.principioAtivo) && !ehBiologico(i.classificacao) && !/adjuv|foliar|biol|bioestim|inocul/i.test(i.classificacao ?? '')) e.itens = `${i.produto}: informe o princípio ativo (produto ainda sem cadastro).`;
         else if (cat === 'Inoculantes' && !has(i.microrganismos)) e.itens = `${i.produto}: informe os microrganismos e estirpes.`;
         else if (cat === 'Sementes' && !(n(i.sementesEmb) > 0)) e.itens = `${i.produto}: informe as sementes por embalagem ou o PMS.`;
         else if (cat === 'Sementes' && has(i.pms) && !(n(i.pms) > 0)) e.itens = `${i.produto}: PMS inválido.`;

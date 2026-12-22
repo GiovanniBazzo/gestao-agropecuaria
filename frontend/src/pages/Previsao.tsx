@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
-import { condicaoTempo, coordenadasPropriedade, centroTalhoes, diasPrevisao, direcaoVento, fmt, horaLocal, horasPrevisao, kmh, truncarCoord, type HoraPrevisao } from '@agro/shared';
+import { condicaoTempo, coordenadasPropriedade, centroTalhoes, coordValida, coordenadasManuaisTalhao, diasPrevisao, direcaoVento, fmt, horaLocal, horasPrevisao, kmh, talhaoTemMapa, truncarCoord, type HoraPrevisao, type Rec } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { Metrics, PageHeader, Panel, Select, Tabs } from '../components/ui.tsx';
@@ -136,14 +136,66 @@ export function PrevisaoResumo() {
   );
 }
 
+/** Talhão sem contorno no mapa: permite informar latitude e longitude sem refazer o cadastro. */
+function CoordenadasTalhao({ talhao }: { talhao: Rec }) {
+  const { farm, reload, toast } = useApp();
+  const [lat, setLat] = useState(String(talhao.latitude ?? ''));
+  const [lon, setLon] = useState(String(talhao.longitude ?? ''));
+  const [erro, setErro] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  async function salvar(e: React.FormEvent) {
+    e.preventDefault();
+    const la = Number(lat.replace(',', '.'));
+    const lo = Number(lon.replace(',', '.'));
+    if (!lat.trim() || !lon.trim() || !coordValida(la, lo)) {
+      setErro('Informe latitude (−90 a 90) e longitude (−180 a 180) válidas. Ex.: -28,2629 e -52,4067.');
+      return;
+    }
+    setErro('');
+    setSalvando(true);
+    try {
+      await api.update(farm.id, 'areas', talhao.id!, { ...talhao, latitude: lat.trim(), longitude: lon.trim() });
+      await reload();
+      toast('Coordenadas do talhão salvas.');
+    } catch (err) {
+      setErro(err instanceof ApiError ? err.message : 'Não foi possível salvar as coordenadas.');
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <form className="coord-talhao" onSubmit={salvar}>
+      <p className="small">
+        <strong>{talhao.nome}</strong> ainda não tem contorno no mapa. Informe a latitude e a longitude de um ponto do talhão para ver a previsão, ou importe o contorno (KML/KMZ) em <Link to="/talhoes">Talhões</Link>.
+      </p>
+      <div className="campos">
+        <label className="campo">
+          <span>Latitude</span>
+          <input inputMode="decimal" value={lat} onChange={(e) => setLat(e.target.value)} placeholder="-28,2629" />
+        </label>
+        <label className="campo">
+          <span>Longitude</span>
+          <input inputMode="decimal" value={lon} onChange={(e) => setLon(e.target.value)} placeholder="-52,4067" />
+        </label>
+        <button type="submit" className="btn primario" disabled={salvando}>
+          {salvando ? 'Salvando…' : 'Salvar coordenadas'}
+        </button>
+      </div>
+      {erro && <p className="form-erro" role="alert">{erro}</p>}
+    </form>
+  );
+}
+
 export function Previsao() {
   const { rows, farm } = useApp();
-  const comContorno = rows('areas').filter((a) => a.geo && centroTalhoes([a]));
+  const talhoes = [...rows('areas')].sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
   const [fonte, setFonte] = useState<Fonte>('propriedade');
   const [talhaoEscolhido, setTalhao] = useState('');
   const [atual, setAtual] = useState<Atual | null>(null);
   const [geo, setGeo] = useState<{ estado: 'parado' | 'buscando' | 'erro'; msg?: string }>({ estado: 'parado' });
-  const talhao = fonte === 'talhao' ? talhaoEscolhido || comContorno[0]?.id || '' : '';
+  const preferido = talhoes.find((a) => centroTalhoes([a])) ?? talhoes[0];
+  const talhao = fonte === 'talhao' ? (talhoes.some((a) => a.id === talhaoEscolhido) ? talhaoEscolhido : preferido?.id || '') : '';
+  const talhaoAtual = talhoes.find((a) => a.id === talhao);
   const escolhido = useLocal(talhao, fonte === 'atual' ? atual : null);
   // sem a localização autorizada, nada é mostrado na opção atual (a propriedade continua na sua aba)
   const local = (fonte === 'atual' && !atual) || (fonte === 'talhao' && !talhao) ? null : escolhido;
@@ -202,12 +254,22 @@ export function Previsao() {
             ['atual', 'Minha localização'],
           ]}
         />
-        {fonte === 'talhao' && !comContorno.length && <p className="muted small">Nenhum talhão com contorno no mapa. Desenhe ou importe o contorno em <Link to="/talhoes">Talhões</Link> para ver a previsão de cada um.</p>}
-        {fonte === 'talhao' && comContorno.length > 0 && (
+        {fonte === 'talhao' && !talhoes.length && (
+          <p className="muted small">
+            Nenhum talhão cadastrado nesta safra. Cadastre ou importe os talhões (KML/KMZ) em <Link to="/talhoes">Talhões</Link>.
+          </p>
+        )}
+        {fonte === 'talhao' && talhoes.length > 0 && (
           <div className="campos">
-            <Select label="Talhão" value={talhao} onChange={setTalhao} options={comContorno.map((a) => [a.id!, a.nome] as [string, string])} />
+            <Select
+              label="Talhão"
+              value={talhao}
+              onChange={setTalhao}
+              options={talhoes.map((a) => [a.id!, `${a.nome}${Number(a.area) > 0 ? ` · ${fmt(Number(a.area), 2)} ha` : ''}${talhaoTemMapa(a) ? '' : coordenadasManuaisTalhao(a) ? ' · coordenadas informadas' : ' · sem mapa'}`] as [string, string])}
+            />
           </div>
         )}
+        {fonte === 'talhao' && talhaoAtual && !centroTalhoes([talhaoAtual]) && <CoordenadasTalhao key={talhaoAtual.id} talhao={talhaoAtual} />}
         {fonte === 'atual' && (
           <div className="previsao-geo">
             <button type="button" className="btn primario" onClick={usarLocalizacao} disabled={geo.estado === 'buscando'}>
@@ -223,10 +285,10 @@ export function Previsao() {
             <p className="muted small">A localização só é lida quando você toca no botão: não fica sendo acompanhada e não altera as coordenadas da propriedade.</p>
           </div>
         )}
-        {(fonte === 'atual' && !atual) || (fonte === 'talhao' && !talhao) ? null : local ? (
+        {(fonte === 'atual' && !atual) || (fonte === 'talhao' && (!talhao || !local)) ? null : local ? (
           <p className="muted small">
             Coordenadas {fmt(local.lat, 4)}, {fmt(local.lon, 4)} ·{' '}
-            {local.origem === 'atual' ? `localização atual do aparelho${atual && atual.precisao > 0 ? ` (precisão de cerca de ${fmt(atual.precisao, 0)} m)` : ''}` : local.origem === 'propriedade' ? 'informadas na propriedade' : local.origem === 'talhoes' ? 'centro dos talhões (informe latitude e longitude em Propriedade para ajustar)' : 'centro do talhão'}
+            {local.origem === 'atual' ? `localização atual do aparelho${atual && atual.precisao > 0 ? ` (precisão de cerca de ${fmt(atual.precisao, 0)} m)` : ''}` : local.origem === 'propriedade' ? 'informadas na propriedade' : local.origem === 'talhoes' ? 'centro dos talhões (informe latitude e longitude em Propriedade para ajustar)' : `${local.nome}${Number(talhaoAtual?.area) > 0 ? ` (${fmt(Number(talhaoAtual!.area), 2)} ha)` : ''} · ${talhaoAtual && talhaoTemMapa(talhaoAtual) ? 'centro do contorno do talhão no mapa' : 'coordenadas informadas no talhão'}`}
           </p>
         ) : (
           <p className="form-erro">
