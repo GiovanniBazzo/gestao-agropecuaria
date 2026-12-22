@@ -2218,3 +2218,140 @@ table.tabela-resumo-plantio tfoot th { color: var(--tinta); font-weight: 700; }
   .tabela-nfe td:nth-child(3) small { width: 100%; text-align: right; }
   .tabela-nfe tr.nfe-detalhe td { display: block; padding-bottom: 10px; }
 }
+
+/* ---------------- cabeçalho V18: degradê verde, marca-d'água e detalhes dourados ---------------- */
+.faixa {
+  --verde-profundo: #102d25;
+  --verde-inst: #28604e;
+  --dourado: #c6b78d;
+  background-color: var(--verde-profundo);
+  background-image:
+    radial-gradient(120% 140% at 100% 0%, rgba(40, 96, 78, 0.55) 0%, rgba(40, 96, 78, 0) 60%),
+    linear-gradient(115deg, #102d25 0%, #163b30 48%, #1f4c3f 78%, #28604e 100%);
+  background-size: auto;
+  border-bottom: 1px solid rgba(198, 183, 141, 0.35);
+  isolation: isolate;
+  overflow: hidden;
+}
+/* símbolo original da Integrare como marca-d'água, à direita, sem interferir nos seletores */
+.faixa::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  right: clamp(150px, 16vw, 260px);
+  top: 50%;
+  width: 230px;
+  height: 189px;
+  transform: translateY(-46%);
+  pointer-events: none;
+  background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 82' fill='none' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='50' cy='7' r='5.5' fill='%23C6B78D'/%3E%3Cpath d='M9 77 50 19l41 58' stroke='%23C6B78D' stroke-width='6'/%3E%3Cpath d='M24 77 50 41l26 36' stroke='%23ffffff' stroke-width='6'/%3E%3Cpath d='M38 77 50 60l12 17' stroke='%23C6B78D' stroke-width='6'/%3E%3C/svg%3E");
+  opacity: 0.09;
+}
+/* fio dourado suave no rodapé do cabeçalho */
+.faixa::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(198, 183, 141, 0) 0%, rgba(198, 183, 141, 0.55) 55%, rgba(198, 183, 141, 0.15) 100%);
+  pointer-events: none;
+}
+.faixa-logo {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow: inset 0 0 0 1px rgba(198, 183, 141, 0.35);
+}
+.faixa-sub { color: rgba(255, 255, 255, 0.8); }
+
+/* Safra em consulta: 11 px / ano 18 px / tipo 13 px, seletores do mesmo tamanho e centralizados */
+.faixa-safra {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  text-align: center;
+  min-width: 132px;
+}
+.faixa-safra label {
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: rgba(255, 255, 255, 0.72);
+  margin: 0;
+  text-align: center;
+}
+.faixa-safra select,
+.faixa-safra #tipo-consulta {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 1px 16px 2px;
+  text-align: center;
+  text-align-last: center;
+  border-bottom: 1px solid rgba(198, 183, 141, 0.8);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='M1 1l3 3 3-3' stroke='%23C6B78D' stroke-width='1.4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-size: 8px 5px;
+  background-position: right 3px center;
+  line-height: 1.25;
+}
+.faixa-safra #safra-consulta { font-size: 18px; font-weight: 700; }
+.faixa-safra #tipo-consulta { font-size: 13px; font-weight: 600; border-bottom-color: rgba(198, 183, 141, 0.5); }
+.faixa-safra select option { text-align: center; }
+@media (max-width: 860px) {
+  .faixa::before { right: 8px; width: 150px; height: 123px; opacity: 0.06; }
+  .faixa-safra { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; min-width: 0; }
+  .faixa-safra label { white-space: nowrap; }
+  .faixa-safra label { flex: none; }
+  .faixa-safra select,
+  .faixa-safra #tipo-consulta { width: auto; flex: 1 1 0; min-width: 0; max-width: 170px; min-height: 32px; }
+}
+
+/* listas de opções: sem o azul do navegador, opção selecionada no verde do sistema */
+select option { background: #fff; color: var(--tinta); }
+select option:checked { background: var(--mata-clara); color: #fff; }
+@supports (appearance: base-select) {
+  .faixa-safra select,
+  .faixa-safra select::picker(select),
+  select:not([multiple]),
+  select:not([multiple])::picker(select) { appearance: base-select; }
+  .faixa-safra select::picker-icon,
+  select:not([multiple])::picker-icon { display: none; }
+  .faixa-safra select::picker(select),
+  select:not([multiple])::picker(select) {
+    border: 1px solid var(--linha);
+    border-radius: 10px;
+    padding: 4px;
+    background: #fff;
+    box-shadow: 0 12px 32px rgba(16, 45, 37, 0.22);
+    font-family: var(--font);
+  }
+  .faixa-safra select option,
+  select:not([multiple]) option {
+    justify-content: center;
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--tinta);
+    background: transparent;
+    min-width: 132px;
+  }
+  .faixa-safra select option::checkmark,
+  select:not([multiple]) option::checkmark { display: none; }
+  .faixa-safra select option:hover,
+  .faixa-safra select option:focus-visible,
+  select:not([multiple]) option:hover,
+  select:not([multiple]) option:focus-visible { background: var(--nevoa); color: var(--tinta); outline: none; }
+  .faixa-safra select option:checked,
+  select:not([multiple]) option:checked { background: var(--mata-clara); color: #fff; font-weight: 700; }
+  .faixa-safra #safra-consulta, .faixa-safra #tipo-consulta { display: flex; align-items: center; justify-content: center; }
+  .faixa-safra select:focus-visible { outline: 2px solid rgba(198, 183, 141, 0.8); outline-offset: 2px; border-radius: 4px; }
+}
+/* seta do Integrare também nos seletores dos formulários e filtros */
+.campo select,
+.filtro select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' fill='none' stroke='%232E6A48' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+}
