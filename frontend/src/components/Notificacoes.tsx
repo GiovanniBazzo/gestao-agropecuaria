@@ -1,5 +1,6 @@
 // Sino de notificações no topo: avisos calculados dos registros, marcar como lido e antecedência configurável.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { notificacoes, type CiclosPropriedade, type Notificacao } from '@agro/shared';
 import { api } from '../api.ts';
@@ -36,9 +37,32 @@ export function SinoNotificacoes() {
   const [mostrarLidas, setMostrarLidas] = useState(false);
   const nav = useNavigate();
   const ref = useRef<HTMLDivElement>(null);
+  const painel = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<CSSProperties>({});
+  // o painel fica no body (fora do cabeçalho, que recorta o conteúdo), logo abaixo do sino e dentro da tela
+  useLayoutEffect(() => {
+    if (!aberto) return;
+    const posicionar = () => {
+      const b = ref.current?.getBoundingClientRect();
+      if (!b) return;
+      const largura = Math.min(420, window.innerWidth - 24);
+      // alinhado pela direita do sino; se não couber, pela esquerda — sempre dentro da tela
+      const preferido = b.right - largura >= 12 ? b.right - largura : b.left;
+      const left = Math.max(12, Math.min(preferido, window.innerWidth - largura - 12));
+      const top = b.bottom + 8;
+      setPos({ top, left, width: largura, maxHeight: Math.max(220, Math.min(560, window.innerHeight - top - 12)) });
+    };
+    posicionar();
+    window.addEventListener('resize', posicionar);
+    window.addEventListener('scroll', posicionar, true);
+    return () => {
+      window.removeEventListener('resize', posicionar);
+      window.removeEventListener('scroll', posicionar, true);
+    };
+  }, [aberto]);
   useEffect(() => {
     if (!aberto) return;
-    const fora = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setAberto(false);
+    const fora = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && !painel.current?.contains(e.target as Node) && setAberto(false);
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setAberto(false);
     document.addEventListener('mousedown', fora);
     window.addEventListener('keydown', esc);
@@ -78,8 +102,9 @@ export function SinoNotificacoes() {
         </svg>
         {naoLidas.length > 0 && <span className="sino-qtd">{naoLidas.length > 99 ? '99+' : naoLidas.length}</span>}
       </button>
-      {aberto && (
-        <div className="sino-painel" role="dialog" aria-label="Notificações">
+      {aberto &&
+        createPortal(
+        <div ref={painel} className="sino-painel" role="dialog" aria-label="Notificações" style={pos}>
           <div className="sino-topo">
             <strong>Notificações</strong>
             {naoLidas.length > 0 && (
@@ -105,7 +130,12 @@ export function SinoNotificacoes() {
             </label>
           </div>
           <div className="sino-lista">
-            {!visiveis.length && <p className="muted small">Nenhuma notificação {mostrarLidas ? '' : 'nova'}. Tudo em dia.</p>}
+            {!visiveis.length && (
+              <div className="sino-vazio">
+                <strong>Nenhuma notificação{mostrarLidas ? '' : ' nova'}</strong>
+                <span className="muted small">Você está em dia com seus alertas.</span>
+              </div>
+            )}
             {grupos.map((g) => (
               <section key={g}>
                 <h4>{g}</h4>
@@ -127,8 +157,9 @@ export function SinoNotificacoes() {
               </section>
             ))}
           </div>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   );
 }

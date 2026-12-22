@@ -3,7 +3,7 @@ import { useCallback, useRef, useState } from 'react';
 import { fmt } from '@agro/shared';
 
 /** Largura atual do elemento (para desenhar o SVG no tamanho real, sem encolher o texto). */
-function useLargura(inicial = 520) {
+export function useLargura(inicial = 520) {
   const [w, setW] = useState(inicial);
   const obs = useRef<ResizeObserver | null>(null);
   const ref = useCallback((el: HTMLDivElement | null) => {

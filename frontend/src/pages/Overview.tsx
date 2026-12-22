@@ -21,6 +21,7 @@ import {
 } from '@agro/shared';
 import { inventariosPendentes } from '@agro/shared';
 import { PrevisaoResumo } from './Previsao.tsx';
+import { CotacoesAgricolas } from '../components/Cotacoes.tsx';
 import { useApp } from '../state.tsx';
 import { Metrics, Panel, Empty } from '../components/ui.tsx';
 import { ProximasAplicacoes } from '../components/ProximasAplicacoes.tsx';
@@ -167,6 +168,9 @@ export function Overview() {
 
       <div style={{ marginTop: 16 }}>
         <PrevisaoResumo />
+      </div>
+      <div style={{ marginTop: 16 }}>
+        <CotacoesAgricolas />
       </div>
       <div className="grade" style={{ '--min': '340px', marginTop: 16 } as CSSProperties}>
         <ProximasAplicacoes />
