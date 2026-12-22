@@ -50,6 +50,7 @@ export const api = {
   deleteFarm: (id: string) => request('DELETE', `/farms/${id}`),
 
   previsao: (lat: number, lon: number) => request<{ lat: number; lon: number; corpo: RespostaMet; desatualizada: boolean; fonte: string }>('GET', `/previsao?lat=${lat}&lon=${lon}`),
+  localidade: (lat: number, lon: number) => request<{ municipio: string; uf: string; fonte: string }>('GET', `/localidade?lat=${lat}&lon=${lon}`),
   records: (farmId: string) => request<Records>('GET', `/farms/${farmId}/records`),
   create: (farmId: string, section: string, data: Rec) => request<Rec>('POST', `/farms/${farmId}/records/${section}`, data),
   update: (farmId: string, section: string, id: string, data: Rec) =>

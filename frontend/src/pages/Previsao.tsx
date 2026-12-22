@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { condicaoTempo, coordenadasPropriedade, centroTalhoes, diasPrevisao, direcaoVento, fmt, horaLocal, horasPrevisao, kmh, truncarCoord, type HoraPrevisao } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
-import { Metrics, PageHeader, Panel, Select } from '../components/ui.tsx';
+import { Metrics, PageHeader, Panel, Select, Tabs } from '../components/ui.tsx';
 import { ColunasChart } from '../components/charts.tsx';
 
 const DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -46,10 +46,17 @@ const SetaVento = ({ graus }: { graus: number | null }) =>
     </svg>
   );
 
-/** Coordenadas escolhidas: a propriedade (ou o centro dos talhões) ou um talhão com contorno. */
-function useLocal(talhao: string) {
+type Fonte = 'propriedade' | 'talhao' | 'atual';
+interface Atual {
+  lat: number;
+  lon: number;
+  precisao: number;
+}
+/** Coordenadas escolhidas: a propriedade (ou o centro dos talhões), um talhão com contorno ou a localização atual do aparelho. */
+function useLocal(talhao: string, atual?: Atual | null) {
   const { farm, rows } = useApp();
   const areas = rows('areas');
+  if (atual) return { lat: truncarCoord(atual.lat), lon: truncarCoord(atual.lon), origem: 'atual' as const, nome: 'Localização atual' };
   if (talhao) {
     const a = areas.find((x) => x.id === talhao);
     const c = a ? centroTalhoes([a]) : null;
@@ -132,8 +139,48 @@ export function PrevisaoResumo() {
 export function Previsao() {
   const { rows, farm } = useApp();
   const comContorno = rows('areas').filter((a) => a.geo && centroTalhoes([a]));
-  const [talhao, setTalhao] = useState('');
-  const local = useLocal(talhao);
+  const [fonte, setFonte] = useState<Fonte>('propriedade');
+  const [talhaoEscolhido, setTalhao] = useState('');
+  const [atual, setAtual] = useState<Atual | null>(null);
+  const [geo, setGeo] = useState<{ estado: 'parado' | 'buscando' | 'erro'; msg?: string }>({ estado: 'parado' });
+  const talhao = fonte === 'talhao' ? talhaoEscolhido || comContorno[0]?.id || '' : '';
+  const escolhido = useLocal(talhao, fonte === 'atual' ? atual : null);
+  // sem a localização autorizada, nada é mostrado na opção atual (a propriedade continua na sua aba)
+  const local = (fonte === 'atual' && !atual) || (fonte === 'talhao' && !talhao) ? null : escolhido;
+  const lugar = useQuery({
+    queryKey: ['localidade', atual && Math.round(atual.lat * 100) / 100, atual && Math.round(atual.lon * 100) / 100],
+    queryFn: () => api.localidade(atual!.lat, atual!.lon),
+    enabled: fonte === 'atual' && !!atual,
+    staleTime: Infinity,
+    retry: 2,
+    retryDelay: 1500,
+  });
+  /** Pede a localização uma única vez (sem acompanhar em segundo plano) e não altera a propriedade. */
+  function usarLocalizacao() {
+    setFonte('atual');
+    if (!('geolocation' in navigator) || !window.isSecureContext) {
+      setGeo({ estado: 'erro', msg: 'Este navegador não permite obter a localização. Use a propriedade ou um talhão.' });
+      return;
+    }
+    setGeo({ estado: 'buscando' });
+    navigator.geolocation.getCurrentPosition(
+      (p) => {
+        setAtual({ lat: p.coords.latitude, lon: p.coords.longitude, precisao: p.coords.accuracy });
+        setGeo({ estado: 'parado' });
+      },
+      (e) =>
+        setGeo({
+          estado: 'erro',
+          msg:
+            e.code === e.PERMISSION_DENIED
+              ? 'Permissão de localização negada. As previsões da propriedade e dos talhões continuam disponíveis; para usar a localização, libere-a nas configurações do navegador.'
+              : e.code === e.TIMEOUT
+                ? 'A localização demorou para responder. Tente de novo em um lugar com melhor sinal.'
+                : 'Não foi possível obter a localização agora. Tente de novo.',
+        }),
+      { enableHighAccuracy: false, timeout: 15000, maximumAge: 5 * 60 * 1000 },
+    );
+  }
   const q = usePrevisao(local?.lat, local?.lon);
   const horas: HoraPrevisao[] = q.data ? horasPrevisao(q.data.corpo) : [];
   const dias = q.data ? diasPrevisao(q.data.corpo) : [];
@@ -143,15 +190,43 @@ export function Previsao() {
   const velha = !!atualizado && Date.now() - Date.parse(atualizado) > 6 * 3600 * 1000;
   return (
     <>
-      <PageHeader title="Previsão do tempo" desc="Previsão para a localização da propriedade ou de um talhão. É só uma previsão: a chuva registrada continua sendo a lançada em Chuvas." sector="clima" />
+      <PageHeader title="Previsão do tempo" desc="Previsão para a propriedade, um talhão ou a sua localização atual. É só uma previsão: a chuva registrada continua sendo a lançada em Chuvas." sector="clima" />
       <Panel title="Local">
-        <div className="campos">
-          <Select label="Previsão para" value={talhao} onChange={setTalhao} options={comContorno.map((a) => [a.id!, `Talhão ${a.nome}`] as [string, string])} empty={`${farm.nome} (propriedade)`} />
-        </div>
-        {local ? (
+        <Tabs<Fonte>
+          label="Previsão para"
+          value={fonte}
+          onChange={(v) => (v === 'atual' && !atual ? usarLocalizacao() : setFonte(v))}
+          options={[
+            ['propriedade', 'Propriedade'],
+            ['talhao', 'Talhão'],
+            ['atual', 'Minha localização'],
+          ]}
+        />
+        {fonte === 'talhao' && !comContorno.length && <p className="muted small">Nenhum talhão com contorno no mapa. Desenhe ou importe o contorno em <Link to="/talhoes">Talhões</Link> para ver a previsão de cada um.</p>}
+        {fonte === 'talhao' && comContorno.length > 0 && (
+          <div className="campos">
+            <Select label="Talhão" value={talhao} onChange={setTalhao} options={comContorno.map((a) => [a.id!, a.nome] as [string, string])} />
+          </div>
+        )}
+        {fonte === 'atual' && (
+          <div className="previsao-geo">
+            <button type="button" className="btn primario" onClick={usarLocalizacao} disabled={geo.estado === 'buscando'}>
+              {geo.estado === 'buscando' ? 'Obtendo localização…' : atual ? 'Atualizar minha localização' : 'Usar minha localização atual'}
+            </button>
+            {atual && (
+              <span className="small">
+                {lugar.data?.municipio ? <strong>{lugar.data.municipio}{lugar.data.uf ? ` / ${lugar.data.uf}` : ''}</strong> : lugar.isLoading ? 'Identificando o município…' : 'Município não identificado'}
+                {lugar.data?.municipio && <span className="muted"> (município: © OpenStreetMap)</span>}
+              </span>
+            )}
+            {geo.estado === 'erro' && <p className="form-erro" role="alert">{geo.msg}</p>}
+            <p className="muted small">A localização só é lida quando você toca no botão: não fica sendo acompanhada e não altera as coordenadas da propriedade.</p>
+          </div>
+        )}
+        {(fonte === 'atual' && !atual) || (fonte === 'talhao' && !talhao) ? null : local ? (
           <p className="muted small">
             Coordenadas {fmt(local.lat, 4)}, {fmt(local.lon, 4)} ·{' '}
-            {local.origem === 'propriedade' ? 'informadas na propriedade' : local.origem === 'talhoes' ? 'centro dos talhões (informe latitude e longitude em Propriedade para ajustar)' : 'centro do talhão'}
+            {local.origem === 'atual' ? `localização atual do aparelho${atual && atual.precisao > 0 ? ` (precisão de cerca de ${fmt(atual.precisao, 0)} m)` : ''}` : local.origem === 'propriedade' ? 'informadas na propriedade' : local.origem === 'talhoes' ? 'centro dos talhões (informe latitude e longitude em Propriedade para ajustar)' : 'centro do talhão'}
           </p>
         ) : (
           <p className="form-erro">

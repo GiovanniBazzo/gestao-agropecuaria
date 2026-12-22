@@ -218,6 +218,44 @@ app.get(
   }),
 );
 
+// ---------------- Município da localização atual (OpenStreetMap Nominatim) ----------------
+// Só sob pedido do usuário; coordenadas arredondadas (~1 km), cache e no máximo 1 consulta por segundo, como pede a política de uso.
+const cacheLocal = new Map<string, { municipio: string; uf: string }>();
+let ultimaConsultaLocal = 0;
+const UFS: Record<string, string> = { Acre: 'AC', Alagoas: 'AL', Amapá: 'AP', Amazonas: 'AM', Bahia: 'BA', Ceará: 'CE', 'Distrito Federal': 'DF', 'Espírito Santo': 'ES', Goiás: 'GO', Maranhão: 'MA', 'Mato Grosso': 'MT', 'Mato Grosso do Sul': 'MS', 'Minas Gerais': 'MG', Pará: 'PA', Paraíba: 'PB', Paraná: 'PR', Pernambuco: 'PE', Piauí: 'PI', 'Rio de Janeiro': 'RJ', 'Rio Grande do Norte': 'RN', 'Rio Grande do Sul': 'RS', Rondônia: 'RO', Roraima: 'RR', 'Santa Catarina': 'SC', 'São Paulo': 'SP', Sergipe: 'SE', Tocantins: 'TO' };
+app.get(
+  '/api/localidade',
+  wrap(async (req, res) => {
+    const lat = Math.round(Number(req.query.lat) * 100) / 100;
+    const lon = Math.round(Number(req.query.lon) * 100) / 100;
+    if (!coordValida(lat, lon)) throw new HttpError(400, 'Coordenadas inválidas.');
+    const chave = `${lat},${lon}`;
+    const c = cacheLocal.get(chave);
+    if (c) return res.json({ ...c, fonte: 'OpenStreetMap' });
+    if (Date.now() - ultimaConsultaLocal < 1100) throw new HttpError(429, 'Tente novamente em instantes.');
+    ultimaConsultaLocal = Date.now();
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&addressdetails=1&lat=${lat}&lon=${lon}&accept-language=pt-BR`, {
+        headers: { 'User-Agent': AGENTE_MET, Accept: 'application/json' },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!r.ok) throw new Error(`Nominatim ${r.status}`);
+      const j = (await r.json()) as { address?: Record<string, string> };
+      const a = j.address ?? {};
+      const municipio = a.city || a.town || a.municipality || a.village || a.county || '';
+      const estado = a.state ?? '';
+      const uf = (a['ISO3166-2-lvl4'] ?? '').replace(/^BR-/, '') || UFS[estado] || estado;
+      const out = { municipio, uf };
+      if (cacheLocal.size > 1000) cacheLocal.clear();
+      cacheLocal.set(chave, out);
+      res.json({ ...out, fonte: 'OpenStreetMap' });
+    } catch (e) {
+      console.error('localidade indisponível:', e instanceof Error ? e.message : e);
+      throw new HttpError(503, 'Não foi possível identificar o município agora.');
+    }
+  }),
+);
+
 app.get('/api/farms', wrap(async (req, res) => res.json(await store.farms(req.userId!))));
 app.post(
   '/api/farms',

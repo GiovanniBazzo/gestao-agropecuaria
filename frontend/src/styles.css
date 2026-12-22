@@ -2363,3 +2363,5 @@ select option:checked { background: var(--mata-clara); color: #fff; }
 .aviso-exportacao button { background: none; border: 1px solid rgba(255, 255, 255, 0.5); color: #fff; border-radius: 6px; padding: 2px 10px; font: inherit; cursor: pointer; }
 .aviso-exportacao .girando { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); border-top-color: #c6b78d; animation: girar 0.8s linear infinite; flex: none; }
 @keyframes girar { to { transform: rotate(360deg); } }
+.previsao-geo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 12px 0 4px; }
+.previsao-geo p { flex-basis: 100%; margin: 0; }
