@@ -1,6 +1,7 @@
 // Validação e normalização de registros — roda no navegador (feedback imediato)
 // e na API (fonte de verdade).
 import { totaisItem, saldoNaData, inferirTipoSafra } from './safras.ts';
+import { itensMix } from './planejamento.ts';
 import { SECTIONS, REF_TARGET, UNIDADES_INOCULACAO, pulverizacao, MAQUINAS_MOTORIZADAS, MICRONUTRIENTES, LEGADO_PLANTIO, UNIDADES_DOSE_FERTILIZANTE, TIPO_DA_CATEGORIA, unidadesDaCategoria, origemTravada, type Rec } from './sections.ts';
 import {
   type Db,
@@ -255,6 +256,9 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     const xs = listaJSON(r.insumos).filter((i) => has(i.produto)).map((i) => ({ produto: String(i.produto).trim(), dose: String(i.dose ?? '').replace(',', '.'), unidade: String(i.unidade ?? 'kg') }));
     if (xs.length) r.insumos = JSON.stringify(xs);
     else delete r.insumos;
+    const mix = itensMix(r);
+    if (mix.length) r.mix = JSON.stringify(mix);
+    else delete r.mix;
   }
   if (section === 'monitoramentos') {
     // cultura e cultivar do plantio do talhão na safra
@@ -768,6 +772,15 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       const tam = (r.fotos ?? '').length + (r.documentos ?? '').length;
       if (tam > 3_300_000) e.documentos = 'Fotos e documentos passam de 2,5 MB. Remova algum arquivo ou envie versões menores.';
       if (r.situacao === 'Vendido' && !r.dataVenda) e.dataVenda = 'Informe a data da venda.';
+      break;
+    }
+    case 'planejamentos': {
+      const a = n((db.areas ?? []).find((x) => x.id === r.talhao)?.area);
+      if (a > 0 && n(r.area) > a + 1e-6) e.area = `A área planejada passa a área do talhão (${fmt(a)} ha).`;
+      const mix = itensMix(r);
+      if (mix.some((m) => !m.cultura)) e.mix = 'Informe a cultura de cada item do mix.';
+      else if (mix.some((m) => has(m.proporcao) && !(n(m.proporcao) > 0 && n(m.proporcao) <= 100))) e.mix = 'A participação de cada cultura deve ficar entre 0 e 100%.';
+      else if (mix.reduce((x, m) => x + n(m.proporcao), 0) > 100.001) e.mix = 'A soma das participações passa de 100%.';
       break;
     }
     case 'maquinas':

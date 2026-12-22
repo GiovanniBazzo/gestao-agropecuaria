@@ -33,3 +33,22 @@ describe('planejamento e rotação', () => {
     expect(al.length).toBe(3); // 2 repetições + 3 leguminosas seguidas
   });
 });
+
+describe('cultivares da cultura', () => {
+  it('lista só cultivares da cultura, sem insumos', async () => {
+    const { cultivaresDaCultura, itensMix } = await import('./planejamento.ts');
+    const db = {
+      precos: [
+        { id: 'a', categoria: 'Sementes', cultura: 'Soja', tipo: 'Compra', itens: JSON.stringify([{ produto: 'BMX Zeus' }]) },
+        { id: 'b', categoria: 'Defensivos agrícolas', cultura: 'Soja', itens: JSON.stringify([{ produto: 'Fox Xpro' }]) },
+        { id: 'c', categoria: 'Sementes', cultura: 'Milho', itens: JSON.stringify([{ produto: 'P3016' }]) },
+      ],
+      plantios: [{ id: 'p', cultura: 'soja', cultivar: 'NS 5445' }],
+      planejamentos: [{ id: 'x', cultura: 'Soja', cultivar: 'Nova Ainda Não Comprada' }],
+    };
+    const v = cultivaresDaCultura(db, 'Soja').map((x) => x.valor);
+    expect(v).toEqual(['BMX Zeus', 'Nova Ainda Não Comprada', 'NS 5445']);
+    expect(cultivaresDaCultura(db, '')).toEqual([]);
+    expect(itensMix({ mix: JSON.stringify([{ cultura: 'aveia', cultivar: '', proporcao: '60' }, { cultura: '', cultivar: '' }]) })).toHaveLength(1);
+  });
+});

@@ -1,7 +1,12 @@
 // Planejamento de safras: insumos previstos, necessidade x estoque, estimativas e planejado x realizado. Rotação de culturas.
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { Combo } from './Combo.tsx';
 import {
+  CULTURAS,
+  CULTURAS_COBERTURA,
+  culturasUnicas,
+  cultivaresDaCultura,
   TIPOS_SAFRA,
   UNIDADES_PLANO,
   alertasRotacao,
@@ -380,5 +385,49 @@ export function Rotacao() {
         <p className="muted small">Atualiza sozinho: quando o plantio é lançado, o realizado substitui o planejado. Culturas de cobertura (aveia preta, nabo, ervilhaca, mix…) aparecem em itálico.</p>
       </Panel>
     </>
+  );
+}
+
+/** Consórcio ou mix de culturas: cada cultura com a sua cultivar (opcional) e a participação. */
+export function MixPlanoEditor(props: { field: Field; value: string; error?: string; onChange: (v: string) => void }) {
+  const { db, farm } = useApp();
+  const xs = listaJSON(props.value) as Record<string, string>[];
+  const salvar = (l: Record<string, string>[]) => props.onChange(l.length ? JSON.stringify(l) : '');
+  const culturas = culturasUnicas([...CULTURAS, ...CULTURAS_COBERTURA, ...((farm.propriedade.culturas ?? []) as { cultura?: string }[]).map((c) => c.cultura ?? '')]);
+  const soma = xs.reduce((a, x) => a + (Number(String(x.proporcao ?? '').replace(',', '.')) || 0), 0);
+  return (
+    <div className={'campo largo linhas' + (props.error ? ' erro' : '')}>
+      <div className="linhas-topo">
+        <span className="linhas-titulo">{props.field.label}</span>
+        {xs.length > 0 && <span className="muted small">{xs.length} cultura(s){soma > 0 ? ` · ${fmt(soma, 0)}%` : ''}</span>}
+      </div>
+      {xs.map((x, i) => (
+        <div key={i} className="linha-plano linha-mix">
+          <select aria-label={`Cultura ${i + 1} do mix`} value={x.cultura ?? ''} onChange={(e) => salvar(xs.map((y, j) => (j === i ? { ...y, cultura: e.target.value, cultivar: e.target.value === y.cultura ? y.cultivar : '' } : y)))}>
+            <option value="">Cultura</option>
+            {culturas.map((c) => (
+              <option key={c}>{c}</option>
+            ))}
+          </select>
+          <Combo
+            aria-label={`Cultivar ${i + 1} do mix`}
+            placeholder={x.cultura ? 'Cultivar (opcional)' : 'Escolha a cultura'}
+            value={x.cultivar ?? ''}
+            onChange={(v) => salvar(xs.map((y, j) => (j === i ? { ...y, cultivar: v } : y)))}
+            opcoes={cultivaresDaCultura(db, x.cultura)}
+          />
+          <input type="number" inputMode="decimal" min={0} max={100} step="any" placeholder="% do mix" aria-label={`Participação ${i + 1} (%)`} value={x.proporcao ?? ''} onChange={(e) => salvar(xs.map((y, j) => (j === i ? { ...y, proporcao: e.target.value } : y)))} />
+          <button type="button" className="btn texto" onClick={() => salvar(xs.filter((_, j) => j !== i))}>
+            Remover
+          </button>
+        </div>
+      ))}
+      <div>
+        <button type="button" className="btn" onClick={() => salvar([...xs, { cultura: '', cultivar: '', proporcao: '' }])}>
+          Adicionar cultura ao mix
+        </button>
+      </div>
+      {props.error && <small className="msg">{props.error}</small>}
+    </div>
   );
 }

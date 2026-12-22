@@ -50,9 +50,11 @@ import {
   ESTADIOS,
   tipoDoRegistro,
   cicloFinalizado,
+  cultivaresDaCultura,
+  cultivarOpcional,
 } from '@agro/shared';
 import { ProdutosAplicacaoEditor } from './ProdutosAplicacao.tsx';
-import { InsumosPlanoEditor } from './Planejamento.tsx';
+import { InsumosPlanoEditor, MixPlanoEditor } from './Planejamento.tsx';
 import { MaquinasEditor, PlanoTanquesPainel } from './Operacoes.tsx';
 import { TalhoesAplicacaoEditor } from './TalhoesAplicacao.tsx';
 import { ParcelasEditor, AntecipacoesEditor } from './Parcelas.tsx';
@@ -195,7 +197,9 @@ export function RecordForm(props: { section: string; editing?: Rec | null; onDon
     setRec((r) => {
       const next = { ...r, [name]: v };
       // plantio: ao escolher o talhão, a área semeada vem preenchida (se não foi alterada à mão)
-      if (section === 'plantios' && name === 'talhao' && (!r.area || r.area === areaDe(r.talhao))) next.area = areaDe(v);
+      if ((section === 'plantios' || section === 'planejamentos') && name === 'talhao' && (!r.area || r.area === areaDe(r.talhao))) next.area = areaDe(v);
+      // planejamento: trocar a cultura limpa a cultivar escolhida (ela era da cultura anterior)
+      if (section === 'planejamentos' && name === 'cultura' && v !== r.cultura) next.cultivar = '';
       // compra de sementes: ao trocar a cultura, a saca padrão acompanha (soja 125 mil, milho 60 mil), se não foi alterada à mão
       if (section === 'precos' && name === 'cultura' && r.itens) {
         const xs = itensCompra({ itens: r.itens }).map((x) =>
@@ -406,6 +410,9 @@ function opcoesSugestao(tipo: NonNullable<Field['sugestoes']>, db: Record<string
       return uniq([...CATEGORIAS_FINANCEIRO, ...(db.financeiro ?? []).map((r) => r.categoria)]);
     case 'insumos':
       return uniq(linhasCompra(db).map((l) => l.produto));
+    case 'cultivaresCultura':
+      // só cultivares da cultura escolhida (compradas, plantadas, colhidas ou planejadas)
+      return cultivaresDaCultura(db, rec?.cultura);
     case 'cultivaresPlantio':
       // cultivares plantadas no talhão e safra da colheita
       return uniq((db.plantios ?? []).filter((p) => !rec || (p.talhao === rec.talhao && p.safra === rec.safra)).flatMap((p) => [p.cultivar, ...listaJSON(p.cultivares).map((c) => c.cultivar)]));
@@ -483,6 +490,8 @@ export function FieldInput(props: { field: Field; value: string; error?: string;
       return <TratamentosEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} plano={ctx.plano} />;
     case 'fertilizantes':
       return <FertilizantesEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} plano={ctx.plano} />;
+    case 'mixPlano':
+      return <MixPlanoEditor field={f} value={value} error={error} onChange={onChange} />;
     case 'insumosPlano':
       return <InsumosPlanoEditor field={f} value={value} error={error} onChange={onChange} rec={ctx.rec} />;
     case 'micros':
@@ -581,7 +590,7 @@ export function FieldInput(props: { field: Field; value: string; error?: string;
       );
     default: {
       const sugestoes = f.sugestoes ? opcoesSugestao(f.sugestoes, db, farm.propriedade, ctx.rec) : null;
-      input = sugestoes ? <Combo id={id} value={value} onChange={onChange} opcoes={sugestoes} /> : <input id={id} type="text" value={value} onChange={(e) => onChange(e.target.value)} />;
+      input = sugestoes ? <Combo id={id} value={value} onChange={onChange} opcoes={sugestoes} placeholder={f.sugestoes === 'cultivaresCultura' ? (ctx.rec?.cultura ? (cultivarOpcional(ctx.rec) ? 'Opcional na cobertura' : 'Escolha ou digite uma cultivar') : 'Escolha a cultura primeiro') : undefined} /> : <input id={id} type="text" value={value} onChange={(e) => onChange(e.target.value)} />;
     }
   }
   return (

@@ -32,7 +32,7 @@ export type FieldType =
   | 'talhoesArrendamento' // talhões de um arrendamento, com a área arrendada de cada um (JSON)
   | 'parcelas' // parcelas com vencimento, valor e pagamento (JSON)
   | 'antecipacoes' // amortizações antecipadas de um financiamento (JSON)
-  | 'insumosPlano'; // insumos previstos num planejamento, com dose por hectare (JSON)
+  | 'insumosPlano' | 'mixPlano'; // insumos previstos num planejamento, com dose por hectare (JSON)
 
 export interface Field {
   name: string;
@@ -48,7 +48,7 @@ export interface Field {
   /** Foto padronizada: recortada e redimensionada para este tamanho (px). */
   foto?: { largura: number; altura: number };
   /** Sugestões de preenchimento (ex.: produtos já comprados). */
-  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente' | 'pluviometros' | 'entradas' | 'tiposAplicacao' | 'lotes' | 'alimentos' | 'lotesLeite' | 'formulacoes' | 'cultivaresPlantio' | 'ocorrencias' | 'estadios' | 'aplicacoesTalhao';
+  sugestoes?: 'insumos' | 'categoriasFinanceiro' | 'classificacoes' | 'tratamentosSemente' | 'pluviometros' | 'entradas' | 'tiposAplicacao' | 'lotes' | 'alimentos' | 'lotesLeite' | 'formulacoes' | 'cultivaresPlantio' | 'ocorrencias' | 'estadios' | 'aplicacoesTalhao' | 'cultivaresCultura';
   /** Etapa do formulário em que o campo aparece (ex.: Identificação, Sementes). */
   grupo?: string;
   /** Data de término: o calendário abre no mês da data deste campo, que também é o mínimo. */
@@ -528,11 +528,12 @@ const list: Section[] = [
       f('safra', 'Safra', 'safra', true, undefined, { grupo: 'Identificação' }),
       f('tipoSafra', 'Tipo de safra', 'select', true, TIPOS_SAFRA_OPCOES),
       f('talhao', 'Talhão', 'area', true),
-      f('area', 'Área (ha)', 'positive', false, undefined, { hint: 'Vazio = área do talhão' }),
+      f('area', 'Área (ha)', 'positive', false, undefined, { hint: 'Vem com a área do talhão; altere se o cultivo for parcial' }),
       f('cultura', 'Cultura', 'cultura', true),
       f('finalidade', 'Finalidade', 'select', false, ['Comercial (grão)', 'Silagem', 'Cobertura / adubação verde', 'Pastagem']),
-      f('consorcio', 'Consórcio / mix com', 'text', false, undefined, { hint: 'Ex.: aveia + nabo + ervilhaca' }),
-      f('cultivar', 'Cultivar', 'text', false, undefined, { sugestoes: 'insumos' }),
+      f('cultivar', 'Cultivar', 'text', false, undefined, { sugestoes: 'cultivaresCultura', hint: 'Só cultivares da cultura escolhida. Digite uma nova se ainda não existir; não precisa estar comprada.' }),
+      f('mix', 'Consórcio / mix de culturas', 'mixPlano', false, undefined, { hint: 'Cada cultura do consórcio ou do mix com a sua cultivar (opcional) e a participação.' }),
+      f('consorcio', 'Consórcio / mix com (anotação antiga)', 'text', false, undefined, { showIf: (r) => !!r.consorcio }),
       f('dataPlantio', 'Plantio previsto', 'date'),
       f('dataColheita', 'Colheita prevista', 'date'),
       f('scHa', 'Produtividade esperada (sc/ha)', 'number', false, undefined, { showIf: (r) => !r.finalidade || r.finalidade === 'Comercial (grão)' }),

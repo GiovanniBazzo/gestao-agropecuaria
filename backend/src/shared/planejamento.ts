@@ -149,3 +149,50 @@ export function alertasRotacao(ciclos: CicloRotacao[]): string[] {
   }
   return [...new Set(out)];
 }
+
+export interface ItemMix {
+  cultura: string;
+  cultivar: string;
+  /** Participação no mix (% das sementes ou da área), opcional. */
+  proporcao: string;
+}
+/** Culturas e cultivares de um consórcio ou mix (plantas de cobertura, pastagem). */
+export const itensMix = (r: Rec): ItemMix[] =>
+  listaJSON(r.mix)
+    .map((x) => ({ cultura: culturaPadrao(String(x.cultura ?? '').trim()), cultivar: String(x.cultivar ?? '').trim(), proporcao: String(x.proporcao ?? '').replace(',', '.').trim() }))
+    .filter((x) => x.cultura || x.cultivar);
+
+/**
+ * Cultivares conhecidas de uma cultura: compradas (sementes), já plantadas, colhidas ou planejadas.
+ * Só da cultura escolhida — fertilizantes, defensivos e outros insumos nunca entram. Sem cultura, lista vazia.
+ */
+export function cultivaresDaCultura(db: Db, cultura?: string): { valor: string; detalhe: string }[] {
+  if (!has(cultura)) return [];
+  const out = new Map<string, Set<string>>();
+  const add = (c: unknown, origem: string) => {
+    const nome = String(c ?? '').trim();
+    if (!nome) return;
+    const k = [...out.keys()].find((x) => x.toLowerCase() === nome.toLowerCase()) ?? nome;
+    if (!out.has(k)) out.set(k, new Set());
+    out.get(k)!.add(origem);
+  };
+  for (const r of db.precos ?? []) {
+    if (!/semente/i.test(r.categoria ?? '') || !mesma(r.cultura, cultura)) continue;
+    for (const i of listaJSON(r.itens)) add(i.produto, (r.tipo || 'Compra') === 'Compra' ? 'comprada' : 'cotada');
+  }
+  for (const p of db.plantios ?? []) {
+    if (!mesma(p.cultura, cultura)) continue;
+    add(p.cultivar, 'plantada');
+    for (const c of listaJSON(p.cultivares)) add(c.cultivar, 'plantada');
+  }
+  for (const c of db.colheitas ?? []) if (mesma(c.cultura, cultura)) add(c.cultivar, 'colhida');
+  for (const p of db.planejamentos ?? []) {
+    if (mesma(p.cultura, cultura)) add(p.cultivar, 'planejada');
+    for (const m of itensMix(p)) if (mesma(m.cultura, cultura)) add(m.cultivar, 'planejada');
+  }
+  return [...out.entries()].map(([valor, o]) => ({ valor, detalhe: [...o].join(', ') })).sort((a, b) => a.valor.localeCompare(b.valor, 'pt-BR'));
+}
+/** Cultivar é opcional na cobertura/adubação verde e na pastagem. */
+export const cultivarOpcional = (r: Rec) => /cobertura|adubação verde|pastagem/i.test(r.finalidade ?? '');
+/** Plantas de cobertura e adubação verde mais usadas no Sul (para o consórcio ou mix). */
+export const CULTURAS_COBERTURA = ['Aveia-preta', 'Aveia-branca', 'Nabo forrageiro', 'Ervilhaca', 'Azevém', 'Centeio', 'Tremoço', 'Crotalária', 'Trigo mourisco', 'Milheto', 'Braquiária', 'Feijão-guandu'];
