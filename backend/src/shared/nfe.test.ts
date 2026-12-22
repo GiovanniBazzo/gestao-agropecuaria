@@ -47,3 +47,16 @@ describe('NF-e', () => {
     expect(produtoCorrespondente('UREIA', ['Fox Xpro'])).toBe('');
   });
 });
+
+describe('fertilizantes e embalagens', () => {
+  it('separa sólidos, líquidos e foliares e lê a embalagem', async () => {
+    const { tipoFertilizanteDoItem, embalagemDaDescricao } = await import('./nfe.ts');
+    expect(tipoFertilizanteDoItem({ descricao: 'CLORETO DE POTASSIO', unidade: 'TON' })).toBe('Fertilizantes sólidos');
+    expect(tipoFertilizanteDoItem({ descricao: 'FERTILIZANTE LIQUIDO NPK 10-10-10 20L', unidade: 'GL' })).toBe('Fertilizantes líquidos');
+    expect(tipoFertilizanteDoItem({ descricao: 'BORO 10L', unidade: 'UN' })).toBe('Fertilizantes líquidos');
+    expect(tipoFertilizanteDoItem({ descricao: 'ADUBO FOLIAR MANGANES', unidade: 'L' })).toBe('Fertilizantes foliares');
+    expect(embalagemDaDescricao('FERT LIQ 20 LT')).toEqual({ unidade: 'L', tam: '20' });
+    expect(embalagemDaDescricao('KCL SC 50KG')).toEqual({ unidade: 'kg', tam: '50' });
+    expect(embalagemDaDescricao('UREIA GRANULADA')).toBeNull();
+  });
+});

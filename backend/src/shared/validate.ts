@@ -2,7 +2,7 @@
 // e na API (fonte de verdade).
 import { totaisItem, saldoNaData, inferirTipoSafra } from './safras.ts';
 import { itensMix } from './planejamento.ts';
-import { SECTIONS, REF_TARGET, UNIDADES_INOCULACAO, pulverizacao, MAQUINAS_MOTORIZADAS, MICRONUTRIENTES, LEGADO_PLANTIO, UNIDADES_DOSE_FERTILIZANTE, TIPO_DA_CATEGORIA, unidadesDaCategoria, origemTravada, type Rec } from './sections.ts';
+import { SECTIONS, TIPOS_FERTILIZANTE, REF_TARGET, UNIDADES_INOCULACAO, pulverizacao, MAQUINAS_MOTORIZADAS, MICRONUTRIENTES, LEGADO_PLANTIO, UNIDADES_DOSE_FERTILIZANTE, TIPO_DA_CATEGORIA, unidadesDaCategoria, origemTravada, type Rec } from './sections.ts';
 import {
   type Db,
   n,
@@ -107,6 +107,9 @@ function limparItem(i: ItemCompra, categoria: string, cultura?: string): ItemCom
   }
   if (categoria === 'Inoculantes' && has(i.microrganismos)) out.microrganismos = String(i.microrganismos).trim();
   if ((categoria === 'Defensivos agrícolas' || categoria === 'Inoculantes') && has(i.tamEmb)) out.tamEmb = dec(i.tamEmb);
+  // fertilizantes em galão, bombona ou saco avulso (L ou kg): tamanho da embalagem e tipo (sólido, líquido, foliar)
+  if (categoria === 'Fertilizantes' && has(i.tamEmb) && !['sc', 'big bag', 't'].includes(out.unidade)) out.tamEmb = dec(i.tamEmb);
+  if (categoria === 'Fertilizantes' && TIPOS_FERTILIZANTE.includes(String(i.classificacao ?? '').trim())) out.classificacao = String(i.classificacao).trim();
   if (has(i.lote)) out.lote = String(i.lote).trim();
   if (has(i.validade)) out.validade = String(i.validade).trim();
   if (categoria === 'Fertilizantes') {

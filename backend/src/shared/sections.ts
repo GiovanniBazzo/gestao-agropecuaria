@@ -232,6 +232,8 @@ export const FASES_CUSTO = [
 
 export const CULTURAS = ['Soja', 'Milho', 'Milho para silagem', 'Trigo', 'Feijão', 'Aveia', 'Cevada', 'Canola', 'Sorgo', 'Arroz', 'Algodão', 'Pastagem'];
 export const CATEGORIAS_COMPRA = ['Sementes', 'Fertilizantes', 'Defensivos agrícolas', 'Inoculantes'];
+/** Tipos de fertilizante (classificação do produto nas compras, no estoque, nas aplicações e no planejamento). */
+export const TIPOS_FERTILIZANTE = ['Fertilizantes sólidos', 'Fertilizantes líquidos', 'Fertilizantes foliares'];
 /** Unidades de comercialização de cada categoria de compra. */
 export const UNIDADES_SEMENTE = ['sc', 'big bag', 't', 'kg'];
 export const UNIDADES_FERTILIZANTE = ['kg', 'sc', 'big bag', 't', 'L'];

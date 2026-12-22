@@ -187,3 +187,19 @@ export function produtoCorrespondente(descricao: string, produtos: string[]): st
   }
   return melhor;
 }
+
+/** Fertilizante sólido, líquido ou foliar, pela descrição e pela unidade da nota. */
+export function tipoFertilizanteDoItem(i: Pick<ItemNota, 'descricao' | 'unidade'>): string {
+  const d = textoComparavel(i.descricao);
+  if (/foliar/.test(d)) return 'Fertilizantes foliares';
+  const u = i.unidade.toUpperCase().replace(/[^A-Z]/g, '');
+  if (/liquid|fluid|suspensao|solucao/.test(d) || /^(L|LT|LTS|ML|GL|GAL|BD|BOMB)$/.test(u) || /\d\s*(l|lt|lts|litros?)\b/.test(d)) return 'Fertilizantes líquidos';
+  return 'Fertilizantes sólidos';
+}
+/** Tamanho da embalagem escrito na descrição ("FOX XPRO 5L" → 5 L; "KCL SC 50KG" → 50 kg). */
+export function embalagemDaDescricao(d: string): { unidade: string; tam: string } | null {
+  const m = /(\d+(?:[.,]\d+)?)\s*(L|LT|LTS|LITROS?|KG|KGS|ML|G|GR)\b/i.exec(d);
+  if (!m) return null;
+  const u = m[2].toUpperCase();
+  return { unidade: /^L/.test(u) ? 'L' : /^KG/.test(u) ? 'kg' : u === 'ML' ? 'mL' : 'g', tam: m[1].replace(',', '.') };
+}

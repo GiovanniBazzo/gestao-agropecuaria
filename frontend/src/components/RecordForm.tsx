@@ -51,6 +51,7 @@ import {
   tipoDoRegistro,
   cicloFinalizado,
   cultivaresDaCultura,
+  TIPOS_FERTILIZANTE,
   cultivarOpcional,
 } from '@agro/shared';
 import { ProdutosAplicacaoEditor } from './ProdutosAplicacao.tsx';
@@ -728,7 +729,8 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
         const liquidoEmb = x.unidade === 'L' || x.unidade === 'mL';
         const nomeEmb = liquidoEmb ? 'galão' : 'embalagem';
         const sem = semente ? sementesDoItem(x, props.cultura) : 0;
-        const b = !semente ? baseInsumo(x.unidade, x.kgEmb, comEmbalagem ? x.tamEmb : undefined) : null;
+        const embAdubo = adubo && (x.unidade === 'L' || x.unidade === 'kg');
+        const b = !semente ? baseInsumo(x.unidade, x.kgEmb, comEmbalagem || embAdubo ? x.tamEmb : undefined) : null;
         const qtdBase = b ? n(x.quantidade) * b.fator : 0;
         return (
           <div className="linha-insumo" key={i}>
@@ -745,6 +747,19 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
                 </label>
               )}
               {inoculante && texto(i, 'microrganismos', 'Microrganismos e estirpes', x, true)}
+              {adubo && (
+                <label className="mini">
+                  <span>Tipo</span>
+                  <select aria-label={`Tipo do fertilizante ${i + 1}`} value={x.classificacao ?? ''} onChange={(e) => mudar(i, { classificacao: e.target.value })}>
+                    <option value="">Não informado</option>
+                    {TIPOS_FERTILIZANTE.map((t) => (
+                      <option key={t} value={t}>
+                        {t.replace('Fertilizantes ', '').replace(/^./, (c) => c.toUpperCase())}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <label className="mini">
                 <span>Unidade</span>
                 <select aria-label={`Unidade do produto ${i + 1}`} value={x.unidade} onChange={(e) => mudar(i, { unidade: e.target.value })}>
@@ -758,11 +773,12 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
               </label>
               {comEmbalagem && x.unidade && !['un', 'dose'].includes(x.unidade) &&
                 num(i, 'tamEmb', x.unidade === 'L' ? 'L por galão' : x.unidade === 'kg' ? 'kg por embalagem' : `${unidadeExtenso(x.unidade)} por ${nomeEmb}`, x, { placeholder: liquidoEmb ? 'ex.: 20' : 'ex.: 1' })}
-              {num(i, 'quantidade', comEmbalagem && x.unidade && !['un', 'dose'].includes(x.unidade) ? (liquidoEmb ? 'Galões comprados' : 'Embalagens compradas') : 'Quantidade', x)}
+              {num(i, 'quantidade', (comEmbalagem && x.unidade && !['un', 'dose'].includes(x.unidade)) || (embAdubo && n(x.tamEmb) > 0) ? (liquidoEmb ? 'Galões comprados' : 'Embalagens compradas') : 'Quantidade', x)}
               {semente && num(i, 'pms', 'PMS (g)', x)}
               {semente && num(i, 'sementesEmb', `Sementes por ${un}`, x, { placeholder: String(sementesPorEmbalagemPadrao(x.unidade, x.pms, props.cultura) || '') })}
+              {embAdubo && num(i, 'tamEmb', x.unidade === 'L' ? 'L por embalagem (galão, bombona)' : 'kg por embalagem', x, { placeholder: 'vazio = avulso' })}
               {adubo && (x.unidade === 'sc' || x.unidade === 'big bag') && num(i, 'kgEmb', `kg por ${un}`, x, { placeholder: String(kgPorEmbalagemPadrao(x.unidade)) })}
-              {num(i, 'preco', comEmbalagem && x.unidade && !['un', 'dose'].includes(x.unidade) ? `Preço por ${nomeEmb} (R$)` : `Preço por ${un} (R$)`, x)}
+              {num(i, 'preco', (comEmbalagem && x.unidade && !['un', 'dose'].includes(x.unidade)) || (embAdubo && n(x.tamEmb) > 0) ? `Preço por ${nomeEmb} (R$)` : `Preço por ${un} (R$)`, x)}
               {comDesconto && num(i, 'desconto', 'Desconto (R$)', x, { placeholder: 'opcional' })}
               {texto(i, 'nota', 'Nota fiscal', x)}
               {texto(i, 'lote', 'Lote', x)}
