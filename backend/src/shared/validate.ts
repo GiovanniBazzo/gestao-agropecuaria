@@ -522,6 +522,16 @@ export function normalizeRecord(section: string, input: Rec, db: Db): Rec {
     else delete r.itens;
     delete r.nota;
     r.valor = String(round(itens.reduce((a, i) => a + n(i.total), 0), 2));
+    // a chave e o XML da nota importada não se perdem ao editar a compra
+    if (anterior?.chaveNfe && !r.chaveNfe) r.chaveNfe = anterior.chaveNfe;
+    if (anterior?.xmlNfe && !r.xmlNfe) r.xmlNfe = anterior.xmlNfe;
+    if (has(r.chaveNfe)) r.chaveNfe = r.chaveNfe.replace(/\D/g, '');
+    if (has(r.cnpj)) r.cnpj = r.cnpj.replace(/\D/g, '');
+    // a chave e o XML da nota importada não se perdem ao editar a compra
+    if (anterior?.chaveNfe && !r.chaveNfe) r.chaveNfe = anterior.chaveNfe;
+    if (anterior?.xmlNfe && !r.xmlNfe) r.xmlNfe = anterior.xmlNfe;
+    if (has(r.chaveNfe)) r.chaveNfe = r.chaveNfe.replace(/\D/g, '');
+    if (has(r.cnpj)) r.cnpj = r.cnpj.replace(/\D/g, '');
   }
   if (section === 'areas') {
     // A área do talhão é sempre a medida no mapa: não dá para digitar nem alterar.
@@ -767,6 +777,11 @@ export function validateRecord(section: string, r: Rec, db: Db, safras: string[]
       const cat = categoriaCompra(r);
       const itens = itensCompra(r);
       if (cat === 'Sementes' && !has(r.cultura)) e.cultura = 'Informe a cultura das sementes.';
+      if (has(r.chaveNfe)) {
+        if (!/^\d{44}$/.test(r.chaveNfe)) e.itens = 'Chave de acesso da NF-e inválida.';
+        const dup = (db.precos ?? []).find((x) => x.id !== r.id && x.chaveNfe === r.chaveNfe && categoriaCompra(x) === cat);
+        if (dup) e.itens = `Esta nota fiscal já foi importada em ${fmtDate(dup.data)} (${cat.toLowerCase()}).`;
+      }
       if (!itens.length) e.itens = 'Adicione pelo menos um produto.';
       itens.forEach((i, k) => {
         if (e.itens) return;

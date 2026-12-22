@@ -11,3 +11,4 @@ export * from './analises.ts';
 export * from './planejamento.ts';
 export * from './notificacoes.ts';
 export * from './previsao.ts';
+export * from './nfe.ts';

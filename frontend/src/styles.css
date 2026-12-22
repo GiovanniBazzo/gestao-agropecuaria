@@ -2168,3 +2168,53 @@ table.tabela-resumo-plantio tfoot th { color: var(--tinta); font-weight: 700; }
 @media (max-width: 800px) { .previsao-topo { grid-template-columns: auto 1fr; } .previsao-topo > .metricas, .previsao-topo > div:last-child { grid-column: 1 / -1; } }
 .condicao-hora { display: inline-flex; gap: 6px; align-items: center; }
 .fonte-previsao { margin-top: 8px; }
+
+/* ---------------- importação de NF-e (XML) ---------------- */
+.nfe-acoes { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 12px; }
+.nfe-cabecalho { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 16px; margin: 0 0 14px; }
+.nfe-cabecalho div { min-width: 0; }
+.nfe-cabecalho dt { font-size: var(--t-xs); color: var(--tinta-2); }
+.nfe-cabecalho dd { margin: 2px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.nfe-cabecalho .nfe-chave { grid-column: 1 / -1; }
+.nfe-cabecalho .nfe-chave dd { font-family: ui-monospace, monospace; font-weight: 500; font-size: var(--t-sm); }
+.nfe-campos { margin-bottom: 8px; }
+.tabela-nfe td, .tabela-nfe th { text-align: center; vertical-align: middle; }
+.tabela-nfe th { font-size: var(--t-xs); }
+.tabela-nfe td.nfe-desc { text-align: left; min-width: 170px; max-width: 220px; }
+.tabela-nfe td.nfe-desc strong { display: block; font-size: var(--t-sm); }
+.tabela-nfe td small { display: block; font-size: var(--t-xs); color: var(--tinta-2); }
+.tabela-nfe input, .tabela-nfe select { width: 74px; min-width: 0; text-align: center; }
+.tabela-nfe td:nth-child(2) select { width: 140px; text-align: left; }
+.tabela-nfe td:nth-child(3) input { width: 160px; text-align: left; }
+.tabela-nfe .nfe-total { font-weight: 700; white-space: nowrap; }
+.tabela-nfe tr.ignorado td { opacity: 0.55; }
+.tabela-nfe tr.pendente { background: #fff8e8; }
+.tabela-nfe .nfe-novo { color: #8a5a00; font-weight: 600; }
+.tabela-nfe .nfe-ok { color: #1d6b39; }
+.tabela-nfe tr.nfe-detalhe td { text-align: left; border-top: 0; padding-top: 0; }
+.nfe-detalhe-campos { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; }
+.nfe-detalhe-campos .mini input { width: 140px; text-align: left; }
+.nfe-detalhe-campos .mini.largo input { width: 260px; }
+.nfe-pendencia { color: #b3261e; font-weight: 600; font-size: var(--t-sm); }
+.nfe-rodape { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; margin-top: 12px; }
+.nfe-rodape p { margin: 0; }
+.nfe-rodape .acoes { display: flex; gap: 8px; margin-left: auto; }
+.nfe-importadas { margin: 0 0 14px; }
+.nfe-importadas summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+@media (max-width: 700px) {
+  .nfe-detalhe-campos .mini.largo input, .nfe-detalhe-campos .mini input { width: 100%; }
+  .nfe-detalhe-campos .mini { flex: 1 1 140px; }
+}
+@media (max-width: 700px) {
+  .tabela-nfe, .tabela-nfe tbody, .tabela-nfe tr, .tabela-nfe td { display: block; width: 100%; }
+  .tabela-nfe thead { display: none; }
+  .tabela-nfe tr:not(.nfe-detalhe) { border-top: 2px solid var(--linha-forte); padding-top: 6px; }
+  .tabela-nfe td { position: static !important; display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: right; border: 0; padding: 4px 10px; }
+  .tabela-nfe td::before { content: attr(data-label); font-size: var(--t-xs); color: var(--tinta-2); text-align: left; flex: 0 0 auto; }
+  .tabela-nfe td.nfe-desc { display: block; max-width: none; }
+  .tabela-nfe td.nfe-desc::before, .tabela-nfe tr.nfe-detalhe td::before { content: none; }
+  .tabela-nfe tr:not(.nfe-detalhe) td input, .tabela-nfe tr:not(.nfe-detalhe) td select { width: 58%; }
+  .tabela-nfe td:nth-child(3) { flex-wrap: wrap; }
+  .tabela-nfe td:nth-child(3) small { width: 100%; text-align: right; }
+  .tabela-nfe tr.nfe-detalhe td { display: block; padding-bottom: 10px; }
+}

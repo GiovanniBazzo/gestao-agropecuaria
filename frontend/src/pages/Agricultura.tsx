@@ -6,6 +6,7 @@ import { useApp } from '../state.tsx';
 import { ModulePage } from './ModulePage.tsx';
 import { Tabs } from '../components/ui.tsx';
 import { SaldoInsumos } from '../components/SaldoInsumos.tsx';
+import { ImportarNfe, NotasImportadas } from '../components/ImportarNfe.tsx';
 
 const SLUG: Record<string, string> = {
   Sementes: 'sementes',
@@ -41,6 +42,8 @@ export function Compras() {
       defaults={ativa === OUTRAS ? undefined : { categoria: ativa }}
       antesDaTabela={
         <>
+          <ImportarNfe />
+          <NotasImportadas />
           {classes.length > 0 && (
             <label className="campo filtro-classe no-print">
               <span>Classificação do produto</span>

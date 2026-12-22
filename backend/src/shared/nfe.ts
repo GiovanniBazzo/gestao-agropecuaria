@@ -1,0 +1,189 @@
+// Leitura do XML da NF-e (modelo 55) para importar compras de insumos. Sem dependências: funciona no navegador e no servidor.
+import { round } from './calc.ts';
+
+export interface ItemNota {
+  numero: number;
+  codigo: string;
+  descricao: string;
+  ncm: string;
+  cfop: string;
+  unidade: string;
+  quantidade: number;
+  valorUnitario: number;
+  valorProdutos: number;
+  desconto: number;
+  /** Frete, seguro, outras despesas, IPI e ICMS-ST do item: entram no custo do produto. */
+  outros: number;
+  lote: string;
+  validade: string;
+}
+export interface NotaFiscal {
+  chave: string;
+  numero: string;
+  serie: string;
+  emissao: string; // AAAA-MM-DD
+  emitente: string;
+  cnpj: string;
+  valorProdutos: number;
+  desconto: number;
+  frete: number;
+  seguro: number;
+  outrasDespesas: number;
+  ipi: number;
+  st: number;
+  valorTotal: number;
+  vencimentos: { data: string; valor: number }[];
+  itens: ItemNota[];
+}
+
+const tagRe = (nome: string) => new RegExp(`<(?:[\\w-]+:)?${nome}(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w-]+:)?${nome}>`, 'g');
+const desescapar = (s: string) =>
+  s
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(Number(d)))
+    .replace(/&amp;/g, '&');
+/** Conteúdo de todas as ocorrências da tag (com ou sem prefixo de namespace). */
+const blocos = (xml: string, nome: string) => [...xml.matchAll(tagRe(nome))].map((m) => m[1]);
+/** Texto da primeira ocorrência da tag. */
+const tag = (xml: string, nome: string) => desescapar((blocos(xml, nome)[0] ?? '').trim());
+const num = (xml: string, nome: string) => {
+  const v = Number(tag(xml, nome));
+  return Number.isFinite(v) ? v : 0;
+};
+
+/** Lê uma NF-e (nfeProc ou NFe). Lança erro com mensagem amigável quando o arquivo não é uma NF-e. */
+export function lerNfe(xml: string): NotaFiscal {
+  const texto = String(xml ?? '').replace(/^﻿/, '');
+  const inf = /<(?:[\w-]+:)?infNFe\b([^>]*)>([\s\S]*?)<\/(?:[\w-]+:)?infNFe>/.exec(texto);
+  if (!inf) throw new Error('O arquivo não é o XML de uma NF-e (modelo 55).');
+  const corpo = inf[2];
+  const id = /Id\s*=\s*"([^"]*)"/.exec(inf[1])?.[1] ?? '';
+  let chave = id.replace(/^NFe/i, '');
+  if (!/^\d{44}$/.test(chave)) chave = tag(texto, 'chNFe');
+  if (!/^\d{44}$/.test(chave)) throw new Error('Chave de acesso da NF-e não encontrada no XML.');
+  const ide = blocos(corpo, 'ide')[0] ?? '';
+  const emit = blocos(corpo, 'emit')[0] ?? '';
+  const tot = blocos(corpo, 'ICMSTot')[0] ?? '';
+  const emissao = (tag(ide, 'dhEmi') || tag(ide, 'dEmi')).slice(0, 10);
+  const itens: ItemNota[] = [...corpo.matchAll(/<(?:[\w-]+:)?det\b([^>]*)>([\s\S]*?)<\/(?:[\w-]+:)?det>/g)].map((m, k) => {
+    const det = m[2];
+    const prod = blocos(det, 'prod')[0] ?? '';
+    const imposto = blocos(det, 'imposto')[0] ?? '';
+    const rastro = blocos(prod, 'rastro')[0] ?? '';
+    const ipi = num(blocos(imposto, 'IPI')[0] ?? '', 'vIPI');
+    const st = num(blocos(imposto, 'ICMS')[0] ?? '', 'vICMSST');
+    return {
+      numero: Number(/nItem\s*=\s*"(\d+)"/.exec(m[1])?.[1] ?? k + 1),
+      codigo: tag(prod, 'cProd'),
+      descricao: tag(prod, 'xProd'),
+      ncm: tag(prod, 'NCM'),
+      cfop: tag(prod, 'CFOP'),
+      unidade: tag(prod, 'uCom').toUpperCase(),
+      quantidade: num(prod, 'qCom'),
+      valorUnitario: num(prod, 'vUnCom'),
+      valorProdutos: num(prod, 'vProd'),
+      desconto: num(prod, 'vDesc'),
+      outros: round(num(prod, 'vFrete') + num(prod, 'vSeg') + num(prod, 'vOutro') + ipi + st, 2),
+      lote: tag(rastro, 'nLote'),
+      validade: tag(rastro, 'dVal').slice(0, 10),
+    };
+  });
+  if (!itens.length) throw new Error('A nota não tem produtos.');
+  return {
+    chave,
+    numero: tag(ide, 'nNF'),
+    serie: tag(ide, 'serie'),
+    emissao,
+    emitente: tag(emit, 'xNome'),
+    cnpj: tag(emit, 'CNPJ') || tag(emit, 'CPF'),
+    valorProdutos: num(tot, 'vProd'),
+    desconto: num(tot, 'vDesc'),
+    frete: num(tot, 'vFrete'),
+    seguro: num(tot, 'vSeg'),
+    outrasDespesas: num(tot, 'vOutro'),
+    ipi: num(tot, 'vIPI'),
+    st: num(tot, 'vST'),
+    valorTotal: num(tot, 'vNF'),
+    vencimentos: blocos(blocos(corpo, 'cobr')[0] ?? '', 'dup').map((d) => ({ data: tag(d, 'dVenc'), valor: num(d, 'vDup') })),
+    itens,
+  };
+}
+
+/** 12.345.678/0001-90 */
+export const formatarCnpj = (c: string) => {
+  const d = c.replace(/\D/g, '');
+  if (d.length === 14) return d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+  if (d.length === 11) return d.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+  return c;
+};
+/** Chave em blocos de 4 dígitos, como no DANFE. */
+export const formatarChave = (c: string) => c.replace(/(\d{4})(?=\d)/g, '$1 ');
+
+export const IGNORAR_ITEM = 'Não importar';
+/** Categoria de compra provável do item, pelo NCM e pela descrição. Vazio quando não é insumo agrícola. */
+export function categoriaDoItem(i: Pick<ItemNota, 'ncm' | 'descricao'>): string {
+  const ncm = i.ncm.replace(/\D/g, '');
+  const d = textoComparavel(i.descricao);
+  if (/inocul|bradyrhiz|azospiril|rhizobium/.test(d)) return 'Inoculantes';
+  if (/semente|cultivar/.test(d) || /^(1201|1005|1001|1003|1004|1007|1008|0713|1209)/.test(ncm)) return 'Sementes';
+  if (/^3808/.test(ncm) || /herbic|fungic|insetic|acaric|nematic|adjuv|oleo mineral|espalhante/.test(d)) return 'Defensivos agrícolas';
+  if (/^(31|2510|2521|2522|2834|2835|2836|3824)/.test(ncm) || /fertiliz|adubo|ureia|calcario|gesso|cloreto de potassio|superfosfato|\bmap\b|npk|foliar/.test(d)) return 'Fertilizantes';
+  return '';
+}
+/** Classificação provável do defensivo (NCM 3808.91 inseticida, .92 fungicida, .93 herbicida). */
+export function classificacaoDoItem(i: Pick<ItemNota, 'ncm' | 'descricao'>): string {
+  const ncm = i.ncm.replace(/\D/g, '');
+  const d = textoComparavel(i.descricao);
+  if (/adjuv|oleo|espalhante/.test(d)) return 'Adjuvantes';
+  if (/^380891/.test(ncm) || /insetic/.test(d)) return 'Inseticidas';
+  if (/^380892/.test(ncm) || /fungic/.test(d)) return 'Fungicidas';
+  if (/^380893/.test(ncm) || /herbic/.test(d)) return 'Herbicidas';
+  if (/acaric/.test(d)) return 'Acaricidas';
+  if (/nematic/.test(d)) return 'Nematicidas';
+  return '';
+}
+/** Unidade comercial da nota convertida para as unidades do sistema. Vazio quando é embalagem (galão, caixa…). */
+export function unidadeDoItem(u: string, categoria: string): string {
+  const x = u.trim().toUpperCase().replace(/[^A-Z]/g, '');
+  if (/^(L|LT|LTS|LITRO|LITROS)$/.test(x)) return 'L';
+  if (/^(ML)$/.test(x)) return 'mL';
+  if (/^(KG|KGS|KILO|QUILO)$/.test(x)) return 'kg';
+  if (/^(G|GR|GRAMA)$/.test(x)) return 'g';
+  if (/^(T|TON|TONELADA|TN)$/.test(x)) return 't';
+  if (/^(SC|SACO|SACA|SCS)$/.test(x)) return categoria === 'Defensivos agrícolas' || categoria === 'Inoculantes' ? '' : 'sc';
+  if (/^(BB|BAG|BIGBAG)$/.test(x)) return categoria === 'Sementes' || categoria === 'Fertilizantes' ? 'big bag' : '';
+  if (/^(DOSE|DOSES|DS)$/.test(x)) return 'dose';
+  if (/^(UN|UND|UNID|PC|PCT)$/.test(x) && categoria === 'Defensivos agrícolas') return 'un';
+  return '';
+}
+
+/** Texto sem acentos, minúsculo e com espaços simples, para comparar nomes. */
+export const textoComparavel = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+/**
+ * Produto já cadastrado que corresponde à descrição da nota: todas as palavras do nome aparecem na descrição
+ * ("Fox Xpro" em "FOX XPRO 5L BAYER"). O nome mais longo vence. Vazio quando nenhum serve.
+ */
+export function produtoCorrespondente(descricao: string, produtos: string[]): string {
+  const d = ` ${textoComparavel(descricao)} `;
+  let melhor = '';
+  let tam = 0;
+  for (const p of produtos) {
+    const palavras = textoComparavel(p).split(' ').filter(Boolean);
+    if (!palavras.length) continue;
+    if (palavras.every((w) => d.includes(` ${w} `)) && textoComparavel(p).length > tam) {
+      melhor = p;
+      tam = textoComparavel(p).length;
+    }
+  }
+  return melhor;
+}
