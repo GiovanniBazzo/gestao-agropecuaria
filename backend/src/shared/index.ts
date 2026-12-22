@@ -9,3 +9,4 @@ export * from './adubos.ts';
 export * from './safras.ts';
 export * from './analises.ts';
 export * from './planejamento.ts';
+export * from './notificacoes.ts';

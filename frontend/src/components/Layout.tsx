@@ -4,6 +4,7 @@ import { BRAND, LogoMark, Wordmark } from './Brand.tsx';
 import { useTela } from '../tela.ts';
 import { SECTORS, SECTIONS, TIPOS_SAFRA, fmt, sum, type SectorKey } from '@agro/shared';
 import { useApp } from '../state.tsx';
+import { SinoNotificacoes } from './Notificacoes.tsx';
 
 interface Item {
   to: string;
@@ -129,6 +130,7 @@ export function Layout() {
             )}
             {tela.ampla && (
             <span className="faixa-acoes">
+              <SinoNotificacoes />
               <span title={user.email}>{user.nome || user.email}</span>
               <button className="btn-faixa" onClick={logout}>
                 Sair
@@ -137,6 +139,11 @@ export function Layout() {
             )}
           </div>
         </div>
+        {tela.compacta && (
+          <div className="sino-flutuante">
+            <SinoNotificacoes />
+          </div>
+        )}
         <div className="faixa-safra">
           <label htmlFor="safra-consulta">Safra em consulta</label>
           <select id="safra-consulta" value={safraFiltro} onChange={(e) => setSafraFiltro(e.target.value)}>
