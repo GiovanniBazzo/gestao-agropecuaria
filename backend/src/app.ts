@@ -3,6 +3,8 @@ import cookieParser from 'cookie-parser';
 import bcrypt from 'bcryptjs';
 import {
   SECTIONS,
+  truncarCoord,
+  coordValida,
   SECTION_KEYS,
   REF_TARGET,
   normalizeRecord,
@@ -175,6 +177,46 @@ function farmInput(body: Record<string, unknown>): Partial<Farm> {
   }
   return out;
 }
+
+// ---------------- Previsão do tempo (MET Norway) ----------------
+// Proxy com cache: identifica o app, respeita o Expires e usa If-Modified-Since, como pedem os termos de uso.
+const AGENTE_MET = 'Integrare/1.0 https://integrare-one.vercel.app';
+const cachePrevisao = new Map<string, { expira: number; modificado: string; corpo: unknown }>();
+app.get(
+  '/api/previsao',
+  wrap(async (req, res) => {
+    const lat = truncarCoord(Number(req.query.lat));
+    const lon = truncarCoord(Number(req.query.lon));
+    if (!coordValida(lat, lon)) throw new HttpError(400, 'Coordenadas inválidas.');
+    const chave = `${lat},${lon}`;
+    const c = cachePrevisao.get(chave);
+    const responder = (corpo: unknown, desatualizada = false) => {
+      res.setHeader('Cache-Control', 'private, max-age=600');
+      res.json({ lat, lon, corpo, desatualizada, fonte: 'MET Norway' });
+    };
+    if (c && c.expira > Date.now()) return responder(c.corpo);
+    try {
+      const r = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/complete?lat=${lat}&lon=${lon}`, {
+        headers: { 'User-Agent': AGENTE_MET, Accept: 'application/json', ...(c?.modificado ? { 'If-Modified-Since': c.modificado } : {}) },
+        signal: AbortSignal.timeout(8000),
+      });
+      const expira = Date.parse(r.headers.get('expires') ?? '') || Date.now() + 30 * 60 * 1000;
+      if (r.status === 304 && c) {
+        c.expira = expira;
+        return responder(c.corpo);
+      }
+      if (!r.ok) throw new Error(`MET ${r.status}`);
+      const corpo = await r.json();
+      if (cachePrevisao.size > 500) cachePrevisao.clear();
+      cachePrevisao.set(chave, { expira, modificado: r.headers.get('last-modified') ?? '', corpo });
+      return responder(corpo);
+    } catch (e) {
+      if (c) return responder(c.corpo, true);
+      console.error('previsão indisponível:', e instanceof Error ? e.message : e);
+      throw new HttpError(503, 'Previsão do tempo indisponível no momento. Tente novamente mais tarde.');
+    }
+  }),
+);
 
 app.get('/api/farms', wrap(async (req, res) => res.json(await store.farms(req.userId!))));
 app.post(

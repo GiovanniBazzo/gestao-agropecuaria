@@ -1,4 +1,4 @@
-import type { Rec } from '@agro/shared';
+import type { Rec, RespostaMet } from '@agro/shared';
 
 export interface User {
   id: string;
@@ -49,6 +49,7 @@ export const api = {
   updateFarm: (id: string, d: Partial<Farm>) => request<Farm>('PUT', `/farms/${id}`, d),
   deleteFarm: (id: string) => request('DELETE', `/farms/${id}`),
 
+  previsao: (lat: number, lon: number) => request<{ lat: number; lon: number; corpo: RespostaMet; desatualizada: boolean; fonte: string }>('GET', `/previsao?lat=${lat}&lon=${lon}`),
   records: (farmId: string) => request<Records>('GET', `/farms/${farmId}/records`),
   create: (farmId: string, section: string, data: Rec) => request<Rec>('POST', `/farms/${farmId}/records/${section}`, data),
   update: (farmId: string, section: string, id: string, data: Rec) =>

@@ -12,6 +12,8 @@ const CAMPOS: [string, string, string?][] = [
   ['app', 'APP (ha)', 'number'],
   ['reserva', 'Reserva legal (ha)', 'number'],
   ['outrasAreas', 'Outras áreas (ha)', 'number'],
+  ['latitude', 'Latitude (ex.: -28,2628)', 'coord'],
+  ['longitude', 'Longitude (ex.: -52,4067)', 'coord'],
 ];
 
 async function cropSquare(file: File, size = 256) {
@@ -129,7 +131,11 @@ export function Propriedade() {
               {CAMPOS.map(([k, l, t]) => (
                 <label className="campo" key={k}>
                   <span>{l}</span>
-                  <input type={t ?? 'text'} step="any" min={0} value={prop[k] ?? ''} onChange={(e) => setProp((p) => ({ ...p, [k]: e.target.value }))} />
+                  {t === 'coord' ? (
+                    <input type="text" inputMode="decimal" placeholder="Vazio = centro dos talhões" value={prop[k] ?? ''} onChange={(e) => setProp((p) => ({ ...p, [k]: e.target.value.replace(',', '.') }))} />
+                  ) : (
+                    <input type={t ?? 'text'} step="any" min={0} value={prop[k] ?? ''} onChange={(e) => setProp((p) => ({ ...p, [k]: e.target.value }))} />
+                  )}
                 </label>
               ))}
               <label className="campo largo">

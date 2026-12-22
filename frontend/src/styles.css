@@ -2155,3 +2155,16 @@ table.tabela-resumo-plantio tfoot th { color: var(--tinta); font-weight: 700; }
 .sino-ler { padding: 6px 8px; }
 @media (max-width: 800px) { .sino-painel { position: fixed; top: 64px; right: 12px; } }
 .faixa-acoes .sino-painel { left: 0; right: auto; }
+/* previsão do tempo */
+.previsao-resumo { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+.previsao-agora { display: flex; gap: 12px; align-items: center; }
+.previsao-temp { font-size: 30px; line-height: 1; }
+.previsao-temp.grande { font-size: 46px; }
+.previsao-dias { display: flex; gap: 8px; flex-wrap: wrap; }
+.previsao-dia { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 64px; padding: 6px 8px; border-radius: 10px; background: #f3f6f4; text-align: center; }
+.previsao-dias.largos { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); margin-bottom: 14px; }
+.chuva-dia { color: #2F6FA7; font-weight: 600; }
+.previsao-topo { display: grid; grid-template-columns: auto auto 1fr; gap: 16px; align-items: center; margin-bottom: 16px; }
+@media (max-width: 800px) { .previsao-topo { grid-template-columns: auto 1fr; } .previsao-topo > .metricas, .previsao-topo > div:last-child { grid-column: 1 / -1; } }
+.condicao-hora { display: inline-flex; gap: 6px; align-items: center; }
+.fonte-previsao { margin-top: 8px; }

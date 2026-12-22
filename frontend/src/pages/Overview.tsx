@@ -20,6 +20,7 @@ import {
   type SectorKey,
 } from '@agro/shared';
 import { inventariosPendentes } from '@agro/shared';
+import { PrevisaoResumo } from './Previsao.tsx';
 import { useApp } from '../state.tsx';
 import { Metrics, Panel, Empty } from '../components/ui.tsx';
 import { ProximasAplicacoes } from '../components/ProximasAplicacoes.tsx';
@@ -164,6 +165,9 @@ export function Overview() {
         ]}
       />
 
+      <div style={{ marginTop: 16 }}>
+        <PrevisaoResumo />
+      </div>
       <div className="grade" style={{ '--min': '340px', marginTop: 16 } as CSSProperties}>
         <ProximasAplicacoes />
         <Panel title="Precisa de atenção" aside={<span className="muted small">{alerts.length} aviso(s)</span>}>

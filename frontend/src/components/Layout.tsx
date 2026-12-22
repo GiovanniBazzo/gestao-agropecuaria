@@ -49,6 +49,7 @@ export const MENU: { title: string; items: Item[] }[] = [
       { to: '/cultivares', label: 'Desempenho de cultivares', sector: 'agricultura' },
       m('graos', 'Grãos'),
       m('clima'),
+      { to: '/previsao', label: 'Previsão do tempo', sector: 'clima' },
     ],
   },
   {
