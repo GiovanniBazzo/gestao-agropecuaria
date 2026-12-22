@@ -4,7 +4,9 @@ import { Link } from 'react-router';
 import {
   CATEGORIAS_COMPRA,
   TIPOS_SAFRA,
-  comparativoSafras,
+  INDICADORES_COMPARATIVO,
+  comparativoSeries,
+  precoSacaSalvo,
   culturaPadrao,
   custoHaReal,
   desempenhoCultivares,
@@ -16,13 +18,19 @@ import {
   resumoPrecos,
   simular,
   variacao,
+  type ChaveIndicador,
   type FiltroAnalise,
+  type FonteComparativo,
+  type GrupoComparativo,
+  type SerieComparativo,
   type PrecoInsumo,
 } from '@agro/shared';
 import { useApp } from '../state.tsx';
 import { usePrecosSaca } from '../precoSaca.ts';
 import { Empty, Metrics, PageHeader, Panel, Select, Tabs, printPage, uniq } from '../components/ui.tsx';
-import { ColunasChart } from '../components/charts.tsx';
+import { ColunasChart, LinhasMultiChart, PALETA } from '../components/charts.tsx';
+import { useQueries } from '@tanstack/react-query';
+import { api } from '../api.ts';
 import { baixarXlsx, type Secao } from '../exportar.ts';
 
 const VERDE = '#205740';
@@ -88,115 +96,275 @@ function BotoesExportar(props: { titulo: string; info: string; secoes: () => Sec
 }
 
 // ---------------- Comparativo entre safras ----------------
-const INDICADORES = [
-  ['scHa', 'Produtividade', 'sc/ha'],
-  ['custoHa', 'Custo por hectare', 'R$/ha'],
-  ['custoSaca', 'Custo por saca', 'R$/sc'],
-  ['lucroHa', 'Lucro por hectare', 'R$/ha'],
-  ['receita', 'Receita', 'R$'],
-  ['area', 'Área', 'ha'],
-  ['dieselHa', 'Diesel por hectare', 'L/ha'],
-  ['chuvaMm', 'Chuva na safra', 'mm'],
-] as const;
-type Ind = (typeof INDICADORES)[number][0];
+/** Uma cor por indicador (as mesmas no gráfico, na legenda e no relatório). */
+const COR_INDICADOR: Record<ChaveIndicador, string> = {
+  area: '#3A7E80',
+  scHa: '#2E6A48',
+  custoHa: '#A85A45',
+  custo: '#7A5538',
+  custoSaca: '#B9821C',
+  receita: '#3F7896',
+  lucro: '#7E9437',
+  lucroHa: '#4E8A3A',
+  margem: '#6B6290',
+  diesel: '#8A6D2F',
+  chuva: '#2F6FA7',
+};
+/** Estilos de linha por série (cheia, tracejada, pontilhada…). */
+const TRACOS = [undefined, '8 4', '2 4', '12 4 3 4', '5 3', '1 6'];
+const COR_MEDIA = '#14261C';
+const NOME_GRUPO: Record<GrupoComparativo, string> = { consolidado: 'Consolidado', cultura: 'Por cultura', talhao: 'Por talhão', propriedade: 'Por propriedade' };
+type MetaInd = (typeof INDICADORES_COMPARATIVO)[number];
+const metaDe = (k: ChaveIndicador) => INDICADORES_COMPARATIVO.find((i) => i.chave === k)!;
+function valorUn(v: number, u: string) {
+  if (u.startsWith('R$')) return money(v) + (u.length > 2 ? u.slice(2) : '');
+  if (u === '%') return `${fmt(v, 1)}%`;
+  return `${fmt(v, u === 'sc/ha' || u === 'ha' ? 2 : u === 'mm' ? 1 : 0)} ${u}`;
+}
+/** Variação de cada safra em relação à primeira safra com registro (e valor diferente de zero) da série. */
+function variacoes(valores: (number | null)[]) {
+  const base = valores.find((v) => v !== null && v !== 0) ?? null;
+  return valores.map((v) => (v === null || base === null ? null : variacao(base, v)));
+}
+
+function ListaMarcar(props: { titulo: string; opcoes: (string | [string, string])[]; marcados: string[]; onChange: (v: string[]) => void; vazio?: string }) {
+  const ops = props.opcoes.map((o) => (typeof o === 'string' ? [o, o] : o));
+  return (
+    <fieldset className="lista-talhoes no-print">
+      <legend>
+        {props.titulo} ({props.marcados.length ? props.marcados.length : props.vazio ?? 'todos'})
+      </legend>
+      {!ops.length && <span className="muted small">Nenhuma opção.</span>}
+      {ops.map(([v, t]) => (
+        <label key={v}>
+          <input type="checkbox" checked={props.marcados.includes(v)} onChange={(e) => props.onChange(e.target.checked ? [...props.marcados, v] : props.marcados.filter((x) => x !== v))} />
+          {t}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
 
 export function ComparativoSafras() {
-  const { db } = useApp();
+  const { db, farm, farms } = useApp();
   const precos = usePrecosSaca();
-  const f = useFiltros(true);
-  const [ind, setInd] = useState<Ind>('scHa');
-  const rows = comparativoSafras(db, precos.preco, f.filtro);
-  const meta = INDICADORES.find((i) => i[0] === ind)!;
-  const dinheiro = meta[2].startsWith('R$');
-  const val = (v: number, u: string) => (u.startsWith('R$') ? money(v) + (u.length > 2 ? u.slice(2) : '') : `${fmt(v, u === 'mm' || u === 'ha' ? 1 : 2)} ${u}`);
-  const base = rows[0];
-  const cols: [Ind | 'sacas' | 'custo' | 'lucro', string, string][] = [
-    ['area', 'Área', 'ha'],
-    ['sacas', 'Produção', 'sc'],
-    ['scHa', 'Produtividade', 'sc/ha'],
-    ['custo', 'Custo total', 'R$'],
-    ['custoHa', 'Custo/ha', 'R$/ha'],
-    ['custoSaca', 'Custo/saca', 'R$/sc'],
-    ['receita', 'Receita', 'R$'],
-    ['lucro', 'Lucro', 'R$'],
-    ['dieselHa', 'Diesel', 'L/ha'],
-    ['chuvaMm', 'Chuva', 'mm'],
+  const [propIds, setPropIds] = useState<string[]>([farm.id]);
+  const idsProp = propIds.length ? propIds : [farm.id];
+  const outras = farms.filter((x) => x.id !== farm.id && idsProp.includes(x.id));
+  const consultas = useQueries({ queries: outras.map((x) => ({ queryKey: ['records', x.id], queryFn: () => api.records(x.id) })) });
+  const carregando = consultas.some((q) => q.isLoading);
+  const fontes: FonteComparativo[] = [
+    ...(idsProp.includes(farm.id) ? [{ id: farm.id, nome: farm.nome, db, preco: precos.preco }] : []),
+    ...outras.flatMap((x, i) => {
+      const d = consultas[i]?.data;
+      const salvos = (x.propriedade?.precoSaca ?? {}) as Record<string, string>;
+      return d ? [{ id: x.id, nome: x.nome, db: d, preco: (c: string, s: string) => precoSacaSalvo(salvos, c, s) }] : [];
+    }),
   ];
-  const telaCols = cols.filter(([k]) => k !== 'custo' && k !== 'sacas');
-  const menorMelhor = new Set(['custoHa', 'custoSaca', 'custo', 'dieselHa']);
+  const todasSafras = uniq(farms.filter((x) => idsProp.includes(x.id)).flatMap((x) => x.safras)).sort();
+  const [safrasEsc, setSafras] = useState<string[]>(() => farm.safras.slice(-3));
+  const safras = safrasEsc.filter((s) => todasSafras.includes(s)).sort();
+  const [culturas, setCulturas] = useState<string[]>([]);
+  const [talhoes, setTalhoes] = useState<string[]>([]);
+  const [tipo, setTipo] = useState('');
+  const [grupo, setGrupo] = useState<GrupoComparativo>('consolidado');
+  const [comMedia, setComMedia] = useState(true);
+  const [inds, setInds] = useState<ChaveIndicador[]>(['scHa', 'custoHa']);
+  const [modo, setModo] = useState<'real' | 'pct'>('real');
+
+  const opCulturas = uniq(fontes.flatMap((fo) => [...(fo.db.plantios ?? []), ...(fo.db.colheitas ?? [])].map((r) => culturaPadrao(r.cultura)).filter(Boolean))).sort();
+  const opTalhoes = uniq(fontes.flatMap((fo) => (fo.db.areas ?? []).map((a) => a.nome ?? '')).filter(Boolean)).sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }));
+  const filtro = { safras, culturas: culturas.filter((c) => opCulturas.includes(c)), talhoes: talhoes.filter((t) => opTalhoes.includes(t)), tipo };
+  const r = comparativoSeries(fontes, filtro, grupo, comMedia);
+  const indsOrd = INDICADORES_COMPARATIVO.filter((i) => inds.includes(i.chave));
+  const series = r.series;
+  const temDado = series.some((s) => r.safras.some((sf) => indsOrd.some((i) => s.valores[sf]?.[i.chave] !== null && s.valores[sf]?.[i.chave] !== undefined)));
+  const individuais = series.filter((s) => !s.media);
+  const corSerie = (s: SerieComparativo, k: number, ind: MetaInd) => (s.media ? COR_MEDIA : series.length === 1 ? COR_INDICADOR[ind.chave] : PALETA[k % PALETA.length]);
+  const tracoSerie = (s: SerieComparativo, k: number) => (s.media ? '10 3 2 3' : TRACOS[k % TRACOS.length]);
+  const valores = (s: SerieComparativo, ind: MetaInd) => r.safras.map((sf) => s.valores[sf]?.[ind.chave] ?? null);
+  const misturadas = series.filter((s) => !s.media && s.culturas.length > 1);
+  const mediaMistura = grupo !== 'consolidado' && series.some((s) => s.media && s.culturas.length > 1);
+  const usaSaca = indsOrd.some((i) => i.chave === 'scHa' || i.chave === 'custoSaca');
+  const avisoCulturas = misturadas.length > 0 && usaSaca;
+  const nomesProp = farms.filter((x) => idsProp.includes(x.id)).map((x) => x.nome);
+  const texto = [
+    safras.length ? `Safras ${safras.join(', ')}` : 'Nenhuma safra',
+    `Propriedades: ${nomesProp.join(', ')}`,
+    filtro.culturas.length ? `Culturas: ${filtro.culturas.join(', ')}` : 'Todas as culturas',
+    filtro.talhoes.length ? `Talhões: ${filtro.talhoes.join(', ')}` : 'Todos os talhões',
+    tipo && `Tipo ${tipo}`,
+    `Agrupamento: ${NOME_GRUPO[grupo]}${grupo !== 'consolidado' && comMedia ? ' (com média ponderada pela área)' : ''}`,
+    `Indicadores: ${indsOrd.map((i) => `${i.nome} (${i.unidade})`).join(', ')}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   const secoes = (): Secao[] => [
     {
-      titulo: 'Comparativo entre safras',
-      colunas: [{ titulo: 'Safra' }, ...cols.map(([, t, u]) => ({ titulo: `${t} (${u})`, tipo: (u.startsWith('R$') ? 'dinheiro' : 'numero') as 'numero', casas: 2 }))],
-      linhas: rows.map((r) => [r.safra, ...cols.map(([k]) => r[k as keyof typeof r] as number)]),
+      titulo: 'Comparativo entre safras — valores reais',
+      colunas: [{ titulo: 'Indicador' }, { titulo: 'Unidade', centro: true }, { titulo: 'Série' }, ...r.safras.map((sf) => ({ titulo: sf, tipo: 'numero' as const, casas: 2 }))],
+      linhas: indsOrd.flatMap((i) => series.map((s) => [i.nome, i.unidade, s.rotulo, ...valores(s, i).map((v) => (v === null ? 'sem registro' : v))])),
     },
     {
-      titulo: `Diferença em relação à safra ${base?.safra ?? ''} (%)`,
-      colunas: [{ titulo: 'Safra' }, ...cols.map(([, t]) => ({ titulo: t, centro: true }))],
-      linhas: rows.slice(1).map((r) => [r.safra, ...cols.map(([k]) => pct(variacao(base[k as keyof typeof base] as number, r[k as keyof typeof r] as number)))]),
+      titulo: 'Variação em relação à primeira safra com registro (%)',
+      colunas: [{ titulo: 'Indicador' }, { titulo: 'Série' }, ...r.safras.map((sf) => ({ titulo: sf, centro: true }))],
+      linhas: indsOrd.flatMap((i) => series.map((s) => [i.nome, s.rotulo, ...variacoes(valores(s, i)).map((v) => pct(v))])),
     },
+    { titulo: 'Filtros', colunas: [{ titulo: 'Filtros aplicados' }], linhas: [[texto]] },
   ];
+
   return (
     <>
-      <PageHeader title="Comparativo entre safras" desc="Área, produtividade, custos, receita, lucro, diesel e chuva de cada safra, com a diferença em relação à primeira safra selecionada." sector="agricultura" actions={<BotoesExportar titulo="Comparativo entre safras" info={f.texto} secoes={secoes} />} />
-      <Panel title="Filtros">{f.ui}</Panel>
-      {!rows.length ? (
-        <Empty title="Nenhum resultado para os filtros escolhidos" />
+      <PageHeader
+        title="Comparativo entre safras"
+        desc="Escolha os indicadores e compare duas ou mais safras em linhas, por propriedade, cultura ou talhão, com os valores reais e a evolução percentual."
+        sector="agricultura"
+        actions={<BotoesExportar titulo="Comparativo entre safras" info={texto} secoes={secoes} />}
+      />
+      <Panel title="Filtros">
+        <div className="campos">
+          <Select label="Tipo de safra" value={tipo} onChange={setTipo} options={[...TIPOS_SAFRA]} empty="Todos" />
+          <Select label="Agrupar" value={grupo} onChange={(v) => setGrupo(v as GrupoComparativo)} options={Object.entries(NOME_GRUPO) as [string, string][]} />
+          <Select label="Mostrar" value={modo} onChange={(v) => setModo(v as 'real' | 'pct')} options={[['real', 'Valores reais'], ['pct', 'Evolução percentual']]} />
+        </div>
+        <div className="filtros-multi">
+          <ListaMarcar titulo="Safras comparadas" opcoes={todasSafras} marcados={safras} onChange={setSafras} vazio="nenhuma" />
+          {farms.length > 1 && <ListaMarcar titulo="Propriedades" opcoes={farms.map((x) => [x.id, x.nome] as [string, string])} marcados={idsProp} onChange={setPropIds} />}
+          <ListaMarcar titulo="Culturas" opcoes={opCulturas} marcados={filtro.culturas} onChange={setCulturas} />
+          <ListaMarcar titulo="Talhões" opcoes={opTalhoes} marcados={filtro.talhoes} onChange={setTalhoes} />
+        </div>
+        <fieldset className="lista-talhoes no-print" style={{ marginTop: 10 }}>
+          <legend>Indicadores ({inds.length})</legend>
+          {INDICADORES_COMPARATIVO.map((i) => (
+            <label key={i.chave}>
+              <input type="checkbox" checked={inds.includes(i.chave)} onChange={(e) => setInds(e.target.checked ? [...inds, i.chave] : inds.filter((x) => x !== i.chave))} />
+              <i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: COR_INDICADOR[i.chave] }} />
+              {i.nome} <small className="muted">({i.unidade})</small>
+            </label>
+          ))}
+        </fieldset>
+        {grupo !== 'consolidado' && (
+          <div className="modo-comparativo no-print">
+            <label>
+              <input type="checkbox" checked={comMedia} onChange={(e) => setComMedia(e.target.checked)} />
+              Incluir a linha “Total / média ponderada” (pela área)
+            </label>
+          </div>
+        )}
+      </Panel>
+      {safras.length < 2 ? (
+        <Empty title="Marque pelo menos duas safras para comparar" />
+      ) : !indsOrd.length ? (
+        <Empty title="Marque pelo menos um indicador" />
+      ) : carregando ? (
+        <p className="muted">Carregando os registros das outras propriedades…</p>
+      ) : !temDado ? (
+        <Empty title="Nenhum registro para os filtros escolhidos" />
       ) : (
         <>
-          <Panel title="Indicadores por safra">
+          {avisoCulturas && (
+            <p className="aviso">
+              {misturadas.map((s) => `“${s.rotulo}” reúne ${s.culturas.join(', ')}`).join('; ')}. Produtividade (sc/ha) e custo por saca de culturas diferentes não são comparáveis entre si — agrupe “Por cultura” ou filtre uma cultura.
+            </p>
+          )}
+          {!avisoCulturas && mediaMistura && usaSaca && <p className="muted small">A linha “Total / média ponderada” reúne culturas diferentes; em produtividade (sc/ha) e custo por saca, compare as linhas de cada cultura.</p>}
+          {modo === 'real' ? (
+            <Panel title="Gráficos por indicador">
+              <div className="graficos-comparativo">
+                {indsOrd.map((i) => (
+                  <div key={i.chave}>
+                    <h4>
+                      <i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: '50%', background: COR_INDICADOR[i.chave], marginRight: 6 }} />
+                      {i.nome} ({i.unidade})
+                    </h4>
+                    <LinhasMultiChart
+                      titulo={`${i.nome} por safra`}
+                      unidade={i.unidade}
+                      rotulos={r.safras}
+                      formato={(v) => valorUn(v, i.unidade)}
+                      linhas={series.map((s, k) => ({ id: s.id, rotulo: s.rotulo, cor: corSerie(s, k, i), traco: tracoSerie(s, k), valores: valores(s, i) }))}
+                    />
+                  </div>
+                ))}
+              </div>
+              <p className="muted small">Cada indicador tem a sua escala e unidade. Clique na legenda para ocultar ou mostrar uma linha; passe o mouse (ou toque) numa safra para ver os valores exatos. Safra sem registro fica sem ponto — diferente de zero.</p>
+            </Panel>
+          ) : (
+            <Panel title="Evolução percentual">
+              <LinhasMultiChart
+                titulo="Evolução percentual por safra"
+                unidade="%"
+                rotulos={r.safras}
+                formato={(v) => pct(v)}
+                linhas={indsOrd.flatMap((i) =>
+                  series.map((s, k) => ({ id: `${i.chave}|${s.id}`, rotulo: series.length > 1 ? `${i.nome} · ${s.rotulo}` : i.nome, cor: COR_INDICADOR[i.chave], traco: tracoSerie(s, k), valores: variacoes(valores(s, i)) })),
+                )}
+              />
+              <p className="muted small">Variação de cada indicador em relação à primeira safra com registro (0% nessa safra). A cor identifica o indicador e o traço identifica a série.</p>
+            </Panel>
+          )}
+          <Panel title="Valores por safra">
             <div className="tabela-wrap">
               <table className="tabela-centro">
                 <thead>
                   <tr>
-                    <th>Safra</th>
-                    {telaCols.map(([, t, u]) => (
-                      <th key={t}>
-                        {t}
-                        <small className="unidade-th">{u}</small>
-                      </th>
+                    <th>Indicador</th>
+                    {series.length > 1 && <th>{grupo === 'propriedade' ? 'Propriedade' : grupo === 'cultura' ? 'Cultura' : 'Talhão'}</th>}
+                    {r.safras.map((sf) => (
+                      <th key={sf}>{sf}</th>
                     ))}
+                    <th>
+                      Variação
+                      <small className="unidade-th">1ª → última</small>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r, i) => (
-                    <tr key={r.safra}>
-                      <td>
-                        <strong>{r.safra}</strong>
-                      </td>
-                      {telaCols.map(([k, , u]) => {
-                        const v = r[k as keyof typeof r] as number;
-                        const d = i ? variacao(base[k as keyof typeof base] as number, v) : null;
-                        return (
-                          <td key={k}>
-                            {u.startsWith('R$') ? money(v) : fmt(v, u === 'mm' ? 1 : 2)}
-                            {i > 0 && d !== null && <div className={'small ' + tomPct(d, !menorMelhor.has(k))}>{pct(d)}</div>}
+                  {indsOrd.flatMap((i) =>
+                    series.map((s, k) => {
+                      const vs = valores(s, i);
+                      const ds = variacoes(vs);
+                      const comValor = vs.map((v, j) => [v, j] as const).filter(([v]) => v !== null);
+                      const total = comValor.length > 1 ? ds[comValor[comValor.length - 1][1]] : null;
+                      return (
+                        <tr key={`${i.chave}|${s.id}`} className={s.media ? 'linha-total' : undefined}>
+                          <td className={k ? 'continua' : undefined}>
+                            {k === 0 && (
+                              <>
+                                <strong>{i.nome}</strong>
+                                <small className="unidade-th">{i.unidade}</small>
+                              </>
+                            )}
                           </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
+                          {series.length > 1 && <td>{s.media ? <strong>{s.rotulo}</strong> : s.rotulo}</td>}
+                          {vs.map((v, j) => (
+                            <td key={j}>
+                              {v === null ? <span className="sem-registro">sem registro</span> : valorUn(v, i.unidade)}
+                              {v !== null && ds[j] !== null && comValor[0]?.[1] !== j && <div className={'small ' + tomPct(ds[j], !i.menorMelhor)}>{pct(ds[j])}</div>}
+                            </td>
+                          ))}
+                          <td className={tomPct(total, !i.menorMelhor)}>
+                            <strong>{pct(total)}</strong>
+                          </td>
+                        </tr>
+                      );
+                    }),
+                  )}
                 </tbody>
               </table>
             </div>
-            <p className="muted small">Percentuais em relação à safra {base.safra}. Produtividade e custo por saca consideram só os talhões colhidos; diesel vem das operações com máquinas.</p>
-          </Panel>
-          <Panel title="Gráfico" aside={<Select label="Indicador" value={ind} onChange={(v) => setInd(v as Ind)} options={INDICADORES.map(([k, t]) => [k, t])} />}>
-            <ColunasChart
-              title={`${meta[1]} por safra`}
-              unidade={meta[2]}
-              linha
-              cor={VERDE}
-              legenda={`${meta[1]} (${meta[2]})`}
-              data={rows.map((r) => ({ label: r.safra, value: r[ind], detalhe: val(r[ind], meta[2]) }))}
-            />
-            {dinheiro && <p className="muted small">Valores em reais.</p>}
+            <p className="muted small">
+              Percentuais em relação à primeira safra com registro de cada linha (verde = melhorou, vermelho = piorou; em custos e diesel, cair é melhor). “Sem registro” indica que não há lançamentos — diferente de zero. Produtividade, custo por saca e margem consideram só os talhões colhidos; diesel vem das operações com máquinas e a precipitação, dos pluviômetros da propriedade.
+              {individuais.length > 1 && comMedia && grupo !== 'consolidado' && ' A linha “Total / média ponderada” soma as áreas, custos e receitas e pondera os indicadores por hectare pela área.'}
+            </p>
           </Panel>
         </>
       )}
     </>
   );
 }
+
 
 // ---------------- Ranking de talhões ----------------
 type OrdemRanking = 'scHa' | 'lucroHa' | 'custoSaca';

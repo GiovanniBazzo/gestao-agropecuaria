@@ -271,3 +271,133 @@ export function ColunasChart(props: { data: PontoColuna[]; title: string; unidad
     </div>
   );
 }
+
+export interface LinhaSerie {
+  id: string;
+  rotulo: string;
+  cor: string;
+  /** Padrão de traço (strokeDasharray) para distinguir séries da mesma cor. */
+  traco?: string;
+  valores: (number | null)[];
+}
+
+/**
+ * Várias linhas sobre as mesmas safras, com ponto e valor em cada safra. A legenda liga e desliga cada linha
+ * e, ao passar o mouse (ou tocar) numa safra, aparecem os valores exatos de todas as linhas visíveis.
+ * Safras sem registro ficam sem ponto (a linha é interrompida), diferente de um zero real.
+ */
+export function LinhasMultiChart(props: { rotulos: string[]; linhas: LinhaSerie[]; titulo: string; unidade: string; formato: (v: number) => string; altura?: number }) {
+  const { rotulos } = props;
+  const [ref, w] = useLargura(640);
+  const [foco, setFoco] = useState<number | null>(null);
+  const [ocultas, setOcultas] = useState<Set<string>>(new Set());
+  const visiveis = props.linhas.filter((l) => !ocultas.has(l.id));
+  const todos = visiveis.flatMap((l) => l.valores.filter((v): v is number => v !== null));
+  const estreito = w < 520;
+  const h = props.altura ?? (estreito ? 230 : 270);
+  const max = Math.max(0, ...todos);
+  const min = Math.min(0, ...todos);
+  const esc = escalaEixo(Math.max(max, -min));
+  const passo = esc.passo;
+  const topo = max > 0 ? Math.ceil(max / passo - 1e-9) * passo || passo : min < 0 ? 0 : esc.topo;
+  const fundo = min < 0 ? -Math.ceil(-min / passo - 1e-9) * passo : 0;
+  const fv = (v: number) => (Math.abs(v) >= 1000 ? fmt(v / 1000, Math.abs(v) >= 10000 ? 0 : 1) + ' mil' : fmt(v, Math.abs(v) >= 100 || Number.isInteger(v) ? 0 : 1));
+  const maiorRotulo = Math.max(fv(topo).length, fv(fundo).length);
+  const pad = { l: Math.max(estreito ? 40 : 48, 22 + maiorRotulo * 6.2), r: estreito ? 16 : 26, t: 18, b: 30 };
+  const larg = w - pad.l - pad.r;
+  const banda = larg / Math.max(1, rotulos.length);
+  const cx = (i: number) => pad.l + banda * i + banda / 2;
+  const y = (v: number) => pad.t + ((topo - v) / (topo - fundo || 1)) * (h - pad.t - pad.b);
+  const ticks = [...Array(Math.round((topo - fundo) / passo) + 1).keys()].map((k) => fundo + k * passo);
+  // valores escritos ao lado dos pontos só quando há poucas linhas e safras (senão ficam no tooltip)
+  const escreverValores = visiveis.length <= 2 && rotulos.length <= (estreito ? 4 : 8);
+  const caminhos = (l: LinhaSerie) => {
+    const seg: string[] = [];
+    let atual = '';
+    l.valores.forEach((v, i) => {
+      if (v === null) {
+        if (atual) seg.push(atual);
+        atual = '';
+      } else atual += `${atual ? 'L' : 'M'}${cx(i).toFixed(1)},${y(v).toFixed(1)}`;
+    });
+    if (atual) seg.push(atual);
+    return seg;
+  };
+  const alternar = (id: string) => setOcultas((s) => {
+    const n = new Set(s);
+    if (n.has(id)) n.delete(id);
+    else n.add(id);
+    return n;
+  });
+  return (
+    <div ref={ref} className="linhas-grafico">
+      <div className="legenda-grafico legenda-interativa">
+        {props.linhas.map((l) => (
+          <button key={l.id} type="button" className={ocultas.has(l.id) ? 'oculta' : ''} aria-pressed={!ocultas.has(l.id)} title={ocultas.has(l.id) ? 'Mostrar linha' : 'Ocultar linha'} onClick={() => alternar(l.id)}>
+            <svg width="22" height="10" aria-hidden="true">
+              <line x1="1" x2="21" y1="5" y2="5" stroke={l.cor} strokeWidth="2.4" strokeDasharray={l.traco} />
+              <circle cx="11" cy="5" r="3" fill="#fff" stroke={l.cor} strokeWidth="1.8" />
+            </svg>
+            {l.rotulo}
+          </button>
+        ))}
+      </div>
+      <div style={{ position: 'relative' }}>
+        <svg className="grafico" viewBox={`0 0 ${w} ${h}`} width={w} height={h} role="img" aria-label={props.titulo} onMouseLeave={() => setFoco(null)}>
+          {ticks.map((v) => (
+            <g key={v}>
+              <line x1={pad.l} x2={w - pad.r} y1={y(v)} y2={y(v)} stroke={v ? '#E3E9E4' : '#9AAA9F'} />
+              <text x={pad.l - 6} y={y(v) + 4} textAnchor="end" fontSize={11} fill="#4A5A50">
+                {fv(v)}
+              </text>
+            </g>
+          ))}
+          <text x={12} y={pad.t + (h - pad.t - pad.b) / 2} transform={`rotate(-90 12 ${pad.t + (h - pad.t - pad.b) / 2})`} textAnchor="middle" fontSize={10.5} fill="#4A5A50">
+            {props.unidade}
+          </text>
+          {rotulos.map((r, i) => (
+            <g key={r} onMouseEnter={() => setFoco(i)} onClick={() => setFoco(i)}>
+              <rect x={pad.l + banda * i} y={pad.t} width={banda} height={h - pad.t - pad.b} fill={foco === i ? 'rgba(32,87,64,.06)' : 'transparent'} />
+              <text x={cx(i)} y={h - pad.b + 18} textAnchor="middle" fontSize={11} fill="#4A5A50">
+                {r}
+              </text>
+            </g>
+          ))}
+          <g pointerEvents="none">
+            {visiveis.map((l) => (
+              <g key={l.id}>
+                {caminhos(l).map((p, k) => (
+                  <path key={k} d={p} fill="none" stroke={l.cor} strokeWidth={2.4} strokeDasharray={l.traco} strokeLinejoin="round" strokeLinecap="round" />
+                ))}
+                {l.valores.map(
+                  (v, i) =>
+                    v !== null && (
+                      <g key={i}>
+                        <circle cx={cx(i)} cy={y(v)} r={foco === i ? 5.2 : 3.8} fill="#FFFFFF" stroke={l.cor} strokeWidth={2.2} />
+                        {escreverValores && (
+                          <text x={cx(i)} y={y(v) - 9} textAnchor="middle" fontSize={10.5} fontWeight={600} fill={l.cor} stroke="#fff" strokeWidth={3} paintOrder="stroke">
+                            {fv(v)}
+                          </text>
+                        )}
+                      </g>
+                    ),
+                )}
+              </g>
+            ))}
+          </g>
+        </svg>
+        {foco !== null && visiveis.length > 0 && (
+          <div className="tooltip-grafico tooltip-linhas" style={{ left: Math.min(Math.max(cx(foco), 90), w - 90), top: 4 }}>
+            <strong>{rotulos[foco]}</strong>
+            {visiveis.map((l) => (
+              <span key={l.id}>
+                <i style={{ background: l.cor }} />
+                {l.rotulo}: {l.valores[foco] === null ? 'sem registro' : props.formato(l.valores[foco]!)}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

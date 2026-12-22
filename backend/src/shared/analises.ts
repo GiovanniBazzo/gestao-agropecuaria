@@ -321,3 +321,135 @@ export function custoHaReal(db: Db, cultura: string, safra: string, talhao?: str
     temCusto: allCosts(db).some((c) => c.safra === safra && mesma(c.cultura, cultura)),
   };
 }
+
+// ---------------- Comparativo entre safras: séries e indicadores ----------------
+export const INDICADORES_COMPARATIVO = [
+  { chave: 'area', nome: 'Área cultivada', unidade: 'ha', menorMelhor: false },
+  { chave: 'scHa', nome: 'Produtividade', unidade: 'sc/ha', menorMelhor: false },
+  { chave: 'custoHa', nome: 'Custo por hectare', unidade: 'R$/ha', menorMelhor: true },
+  { chave: 'custo', nome: 'Custo total', unidade: 'R$', menorMelhor: true },
+  { chave: 'custoSaca', nome: 'Custo por saca', unidade: 'R$/sc', menorMelhor: true },
+  { chave: 'receita', nome: 'Receita bruta', unidade: 'R$', menorMelhor: false },
+  { chave: 'lucro', nome: 'Lucro total', unidade: 'R$', menorMelhor: false },
+  { chave: 'lucroHa', nome: 'Lucro por hectare', unidade: 'R$/ha', menorMelhor: false },
+  { chave: 'margem', nome: 'Margem de lucro', unidade: '%', menorMelhor: false },
+  { chave: 'diesel', nome: 'Consumo de diesel', unidade: 'L', menorMelhor: true },
+  { chave: 'chuva', nome: 'Precipitação', unidade: 'mm', menorMelhor: false },
+] as const;
+export type ChaveIndicador = (typeof INDICADORES_COMPARATIVO)[number]['chave'];
+/** Valor de cada indicador numa safra; null = sem registro (diferente de zero). */
+export type ValoresSafra = Record<ChaveIndicador, number | null>;
+export type GrupoComparativo = 'consolidado' | 'cultura' | 'talhao' | 'propriedade';
+export interface FonteComparativo {
+  id: string;
+  nome: string;
+  db: Db;
+  preco: (cultura: string, safra: string) => number;
+}
+export interface FiltroComparativo {
+  safras: string[];
+  culturas?: string[];
+  /** Nomes dos talhões (o mesmo talhão tem um id por safra). */
+  talhoes?: string[];
+  tipo?: string;
+}
+export interface SerieComparativo {
+  id: string;
+  rotulo: string;
+  /** Média ponderada pela área de todas as séries (no modo individual). */
+  media?: boolean;
+  culturas: string[];
+  valores: Record<string, ValoresSafra>;
+}
+
+/** Séries do comparativo: uma por propriedade, cultura ou talhão (ou uma só, consolidada), em cada safra. */
+export function comparativoSeries(fontes: FonteComparativo[], f: FiltroComparativo, grupo: GrupoComparativo, comMedia = true): { safras: string[]; series: SerieComparativo[] } {
+  type Linha = ResultRow & { fonte: string; nomeTalhao: string };
+  type Diesel = { fonte: string; safra: string; nomeTalhao: string; cultura: string; litros: number };
+  const linhas: Linha[] = [];
+  const diesel: Diesel[] = [];
+  const chuva = new Map<string, { mm: number; dias: number }>(); // fonte|safra
+  const okCultura = (c?: string) => !f.culturas?.length || f.culturas.some((x) => mesma(x, c));
+  const okTalhao = (nome: string) => !f.talhoes?.length || f.talhoes.includes(nome);
+  for (const fo of fontes) {
+    const nome = new Map((fo.db.areas ?? []).map((a) => [a.id!, a.nome ?? '']));
+    for (const r of results(fo.db, fo.preco)) {
+      if (r.pastagem || !f.safras.includes(r.safra) || !okCultura(r.cultura) || !okTalhao(nome.get(r.talhao) ?? '')) continue;
+      if (f.tipo && tipoDoRegistro('colheitas', r as unknown as Rec, fo.db) !== f.tipo) continue;
+      linhas.push({ ...r, fonte: fo.id, nomeTalhao: nome.get(r.talhao) ?? '' });
+    }
+    for (const sec of SECOES_OPERACAO)
+      for (const r of fo.db[sec] ?? []) {
+        const litros = maquinasDaOperacao(r).reduce((a, x) => a + n(x.litros), 0);
+        const safra = r.safra || safraDaData(r.data);
+        const nt = nome.get(r.talhao ?? '') ?? '';
+        if (!(litros > 0) || !f.safras.includes(safra) || !okCultura(r.cultura) || !okTalhao(nt)) continue;
+        if (f.tipo && has(r.cultura) && tipoDoRegistro(sec, r, fo.db) !== f.tipo) continue;
+        diesel.push({ fonte: fo.id, safra, nomeTalhao: nt, cultura: culturaPadrao(r.cultura), litros });
+      }
+    for (const s of f.safras) chuva.set(`${fo.id}|${s}`, chuvaDaSafra(fo.db, s));
+  }
+  const multi = fontes.length > 1;
+  const nomeFonte = new Map(fontes.map((x) => [x.id, x.nome]));
+  const chave = (x: { fonte: string; nomeTalhao: string; cultura: string }): [string, string] =>
+    grupo === 'consolidado' ? ['total', 'Consolidado'] : grupo === 'propriedade' ? [x.fonte, nomeFonte.get(x.fonte) ?? ''] : grupo === 'cultura' ? [semAcento(culturaPadrao(x.cultura)), culturaPadrao(x.cultura)] : [`${x.fonte}|${x.nomeTalhao}`, multi ? `${x.nomeTalhao} (${nomeFonte.get(x.fonte)})` : x.nomeTalhao];
+  const grupos = new Map<string, { rotulo: string; linhas: Linha[]; diesel: Diesel[]; fontes: Set<string> }>();
+  const pegar = (k: [string, string]) => grupos.get(k[0]) ?? grupos.set(k[0], { rotulo: k[1], linhas: [], diesel: [], fontes: new Set() }).get(k[0])!;
+  for (const l of linhas) {
+    const g = pegar(chave(l));
+    g.linhas.push(l);
+    g.fontes.add(l.fonte);
+  }
+  for (const d of diesel) {
+    const k = chave(d);
+    if (grupos.has(k[0]) || grupo !== 'cultura' || d.cultura) pegar(k).diesel.push(d);
+  }
+  const calcular = (ls: Linha[], ds: Diesel[], fs: Set<string>, safra: string): ValoresSafra => {
+    const xs = ls.filter((r) => r.safra === safra);
+    const col = xs.filter((r) => r.colhido);
+    const area = xs.reduce((a, r) => a + r.area, 0);
+    const areaCol = col.reduce((a, r) => a + r.area, 0);
+    const sc = col.reduce((a, r) => a + r.sacas, 0);
+    const custo = xs.reduce((a, r) => a + r.custo, 0);
+    const custoCol = col.reduce((a, r) => a + r.custo, 0);
+    const receita = xs.reduce((a, r) => a + r.receita, 0);
+    const receitaCol = col.reduce((a, r) => a + r.receita, 0);
+    const lucro = col.reduce((a, r) => a + r.lucro, 0);
+    const litros = ds.filter((d) => d.safra === safra);
+    const chs = [...fs].map((fo) => chuva.get(`${fo}|${safra}`)).filter((c) => c && c.dias > 0) as { mm: number }[];
+    return {
+      area: xs.length ? area : null,
+      scHa: col.length && areaCol > 0 ? sc / areaCol : null,
+      custoHa: xs.length && area > 0 ? custo / area : null,
+      custo: xs.length ? custo : null,
+      custoSaca: sc > 0 ? custoCol / sc : null,
+      receita: col.length || receita > 0 ? receita : null,
+      lucro: col.length ? lucro : null,
+      lucroHa: col.length && areaCol > 0 ? lucro / areaCol : null,
+      margem: col.length && receitaCol > 0 ? (lucro / receitaCol) * 100 : null,
+      diesel: litros.length ? litros.reduce((a, d) => a + d.litros, 0) : null,
+      chuva: chs.length ? chs.reduce((a, c) => a + c.mm, 0) / chs.length : null,
+    };
+  };
+  const safras = [...f.safras].sort();
+  const series: SerieComparativo[] = [...grupos.entries()]
+    .sort((a, b) => a[1].rotulo.localeCompare(b[1].rotulo, 'pt-BR', { numeric: true }))
+    .map(([id, g]) => ({
+      id,
+      rotulo: g.rotulo,
+      culturas: [...new Set(g.linhas.map((l) => culturaPadrao(l.cultura)))],
+      valores: Object.fromEntries(safras.map((s) => [s, calcular(g.linhas, g.diesel, g.fontes.size ? g.fontes : new Set(fontes.map((x) => x.id)), s)])),
+    }));
+  // sem nenhuma lavoura, a consolidada ainda mostra chuva e diesel da propriedade
+  if (grupo === 'consolidado' && !series.length && fontes.length)
+    series.push({ id: 'total', rotulo: 'Consolidado', culturas: [], valores: Object.fromEntries(safras.map((s) => [s, calcular([], diesel, new Set(fontes.map((x) => x.id)), s)])) });
+  if (comMedia && grupo !== 'consolidado' && series.length > 1)
+    series.push({
+      id: 'media',
+      rotulo: 'Total / média ponderada',
+      media: true,
+      culturas: [...new Set(linhas.map((l) => culturaPadrao(l.cultura)))],
+      valores: Object.fromEntries(safras.map((s) => [s, calcular(linhas, diesel, new Set(fontes.map((x) => x.id)), s)])),
+    });
+  return { safras, series };
+}

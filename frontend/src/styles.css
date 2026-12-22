@@ -2405,3 +2405,20 @@ select option:checked { background: var(--mata-clara); color: #fff; }
   .tabela-nfe tr:not(.nfe-detalhe) td > input, .tabela-nfe tr:not(.nfe-detalhe) td > select { margin-left: auto; }
   .tabela-nfe tr:not(.nfe-detalhe) td > small { flex-basis: 100%; text-align: right; }
 }
+
+/* V18 — comparativo entre safras: gráfico de linhas com legenda interativa */
+.linhas-grafico { width: 100%; }
+.legenda-interativa button { display: inline-flex; align-items: center; gap: 6px; background: none; border: 1px solid transparent; border-radius: 999px; padding: 2px 8px; font: inherit; color: inherit; cursor: pointer; }
+.legenda-interativa button:hover { border-color: var(--linha); background: var(--nevoa, #F2F6F3); }
+.legenda-interativa button.oculta { opacity: .45; text-decoration: line-through; }
+.tooltip-linhas { align-items: flex-start; }
+.tooltip-linhas span { display: inline-flex; align-items: center; gap: 6px; }
+.tooltip-linhas i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.graficos-comparativo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 18px 24px; }
+.graficos-comparativo h4 { margin: 0 0 4px; font-size: var(--t-sm); }
+.filtros-multi { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; margin-top: 10px; }
+.filtros-multi fieldset.lista-talhoes { max-height: 160px; }
+.modo-comparativo { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; margin-top: 10px; }
+.modo-comparativo label { display: inline-flex; align-items: center; gap: 6px; }
+td .sem-registro { color: var(--tinta-2, #6B7A70); font-style: italic; font-size: var(--t-xs); }
+.tabela-centro td.continua { border-top-color: transparent; }

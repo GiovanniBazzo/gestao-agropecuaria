@@ -48,3 +48,23 @@ describe('análises', () => {
     expect(resumoPrecos(h)!.media).toBeCloseTo(6400 / 300);
   });
 });
+
+describe('comparativo em séries', () => {
+  it('consolida igual ao comparativo e separa por talhão, sem confundir zero com sem registro', async () => {
+    const { comparativoSeries } = await import('./analises.ts');
+    const preco = () => 100;
+    const fontes = [{ id: 'f', nome: 'Fazenda', db, preco }];
+    const antigo = comparativoSafras(db, preco, { safras: ['2025/26'] })[0];
+    const c = comparativoSeries(fontes, { safras: ['2025/26', '2024/25'] }, 'consolidado');
+    expect(c.series).toHaveLength(1);
+    const v = c.series[0].valores['2025/26'];
+    expect(v.area).toBe(antigo.area);
+    expect(v.scHa).toBeCloseTo(antigo.scHa);
+    expect(v.chuva).toBe(25);
+    expect(c.series[0].valores['2024/25'].area).toBeNull(); // sem registro, não zero
+    const t = comparativoSeries(fontes, { safras: ['2025/26'] }, 'talhao');
+    expect(t.series.map((s) => s.rotulo)).toEqual(['A', 'B', 'Total / média ponderada']);
+    expect(t.series[1].valores['2025/26'].scHa).toBeCloseTo(70);
+    expect(t.series[2].valores['2025/26'].scHa).toBeCloseTo(antigo.scHa);
+  });
+});
