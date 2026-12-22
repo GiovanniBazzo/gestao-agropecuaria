@@ -53,7 +53,9 @@ import {
   cultivaresDaCultura,
   TIPOS_FERTILIZANTE,
   cultivarOpcional,
+  funcoesAdjuvante,
 } from '@agro/shared';
+import { FuncoesAdjuvante } from './FuncoesAdjuvante.tsx';
 import { ProdutosAplicacaoEditor } from './ProdutosAplicacao.tsx';
 import { InsumosPlanoEditor, MixPlanoEditor } from './Planejamento.tsx';
 import { MaquinasEditor, PlanoTanquesPainel } from './Operacoes.tsx';
@@ -659,7 +661,8 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
   const adubo = cat === 'Fertilizantes';
   const defensivo = cat === 'Defensivos agrícolas';
   const inoculante = cat === 'Inoculantes';
-  const comEmbalagem = defensivo || inoculante;
+  const adjuvante = cat === 'Adjuvantes';
+  const comEmbalagem = defensivo || inoculante || adjuvante;
   const comDesconto = semente || adubo;
   const itens = props.value ? itensCompra({ itens: props.value }) : [];
   const lista = itens.length ? itens : [ITEM_VAZIO];
@@ -681,6 +684,8 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
           if (c) {
             if (defensivo) Object.assign(y, { principioAtivo: c.principioAtivo ?? '', classificacao: c.classificacao ?? '' });
             if (inoculante) y.microrganismos = c.microrganismos ?? '';
+            // adjuvante já cadastrado: a classificação (funções) vem preenchida
+            if (adjuvante && c.classificacao) y.classificacao = c.classificacao;
             if (adubo) Object.assign(y, { n: c.n ?? '', p: c.p ?? '', k: c.k ?? '', s: c.s ?? '', micros: c.micros ?? [] });
             if (comEmbalagem && !y.unidade) Object.assign(y, { unidade: c.unidade, tamEmb: c.tamEmb ?? '' });
           }
@@ -717,7 +722,7 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
     <div className={'campo largo linhas' + (props.error ? ' erro' : '')}>
       <div className="linhas-topo">
         <span className="linhas-titulo">
-          {semente ? 'Sementes compradas' : adubo ? 'Fertilizantes comprados' : inoculante ? 'Inoculantes comprados' : props.field.label}
+          {semente ? 'Sementes compradas' : adubo ? 'Fertilizantes comprados' : inoculante ? 'Inoculantes comprados' : adjuvante ? 'Adjuvantes comprados' : props.field.label}
           <span className="obrig" aria-hidden>
             *
           </span>
@@ -803,6 +808,8 @@ function ItensEditor(props: { field: Field; value: string; error?: string; onCha
               </button>
             </div>
             {adubo && <ComposicaoFertilizante item={x} indice={i} onChange={(p) => mudar(i, p)} />}
+            {adjuvante && <FuncoesAdjuvante value={funcoesAdjuvante(x.classificacao)} onChange={(v) => mudar(i, { classificacao: v.join('; ') })} />}
+            {x.descricaoNota && <p className="muted small">Descrição na nota fiscal: {x.descricaoNota}</p>}
             {semente && sem > 0 && (
               <p className="item-resumo">
                 {fmt(sem, 0)} sementes{n(x.pms) > 0 ? ` · ${qtdExtenso((sem * n(x.pms)) / 1e6, 'kg', 1)}` : ''}

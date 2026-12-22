@@ -12,6 +12,10 @@ import {
   classificacaoDoItem,
   culturasUnicas,
   embalagemDaDescricao,
+  funcoesAdjuvante,
+  funcoesDoItem,
+  nomeComercial,
+  textoComparavel,
   fmt,
   fmtDate,
   formatarChave,
@@ -37,6 +41,7 @@ import {
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { Panel } from './ui.tsx';
+import { FuncoesAdjuvante } from './FuncoesAdjuvante.tsx';
 
 interface Linha {
   item: ItemNota;
@@ -58,6 +63,8 @@ interface Linha {
   classificacao: string;
   principioAtivo: string;
   microrganismos: string;
+  /** Adjuvantes: funções (antideriva, óleo mineral…). */
+  funcoes: string[];
   lote: string;
   validade: string;
   /** Composição herdada do cadastro (fertilizantes). */
@@ -256,15 +263,19 @@ function RevisaoNota(props: { nota: NotaFiscal; xml: string; posicao: string; on
   const compras = linhasCompra(db).filter((l) => l.tipo === 'Compra');
   const memoria = (farm.propriedade.nfeProdutos ?? {}) as Memoria;
   const culturas = culturasUnicas([...CULTURAS, ...((farm.propriedade.culturas ?? []) as { cultura?: string }[]).map((c) => c.cultura ?? '')]);
-  const produtosDa = (cat: string) => [...new Set(compras.filter((l) => l.categoria === cat).map((l) => l.produto.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  const cadastro = (cat: string, produto: string): LinhaCompra | undefined =>
-    [...compras].reverse().find((l) => l.categoria === cat && l.produto.trim().toLowerCase() === produto.trim().toLowerCase());
+  /** Compras da categoria; adjuvantes antigos, lançados como defensivo classificado como adjuvante, também contam. */
+  const daCategoria = (l: LinhaCompra, cat: string) => l.categoria === cat || (cat === 'Adjuvantes' && /adjuv/i.test(l.classificacao ?? ''));
+  const produtosDa = (cat: string) => [...new Set(compras.filter((l) => daCategoria(l, cat)).map((l) => l.produto.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  // o mesmo produto em outra embalagem é o mesmo cadastro (compara o nome comercial)
+  const mesmoNome = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase() || textoComparavel(nomeComercial(a)) === textoComparavel(nomeComercial(b));
+  const cadastro = (cat: string, produto: string): LinhaCompra | undefined => [...compras].reverse().find((l) => daCategoria(l, cat) && mesmoNome(l.produto, produto));
 
   /** Preenche produto, unidade, embalagem e dados do cadastro para a categoria e o produto escolhidos. */
   function montar(item: ItemNota, categoria: string, tipoFert: string, produto: string | undefined, culturaAtual: string, base?: Linha): Linha {
     const lembrado = memoria[chaveMemoria(nota.cnpj, item)];
     const nome = produto ?? (lembrado?.categoria === categoria ? lembrado.produto : '') ?? '';
-    const prod = nome || produtoCorrespondente(item.descricao, produtosDa(categoria)) || item.descricao;
+    // produto novo: só o nome comercial (a embalagem vai para o tamanho; a descrição original fica guardada)
+    const prod = nome || produtoCorrespondente(item.descricao, produtosDa(categoria)) || nomeComercial(item.descricao);
     const c = cadastro(categoria, prod);
     const doLembrado = lembrado?.produto === prod ? lembrado : undefined;
     let unidade = unidadeDoItem(item.unidade, categoria);
@@ -312,6 +323,7 @@ function RevisaoNota(props: { nota: NotaFiscal; xml: string; posicao: string; on
       classificacao: categoria === 'Defensivos agrícolas' ? c?.classificacao || classificacaoDoItem(item) : '',
       principioAtivo: categoria === 'Defensivos agrícolas' ? c?.principioAtivo ?? '' : '',
       microrganismos: categoria === 'Inoculantes' ? c?.microrganismos ?? '' : '',
+      funcoes: categoria === 'Adjuvantes' ? (c && c.categoria === 'Adjuvantes' && funcoesAdjuvante(c.classificacao).length ? funcoesAdjuvante(c.classificacao) : funcoesDoItem(item.descricao)) : [],
       lote: base?.lote ?? item.lote,
       validade: base?.validade ?? item.validade,
       extra: categoria === 'Fertilizantes' && c ? { n: c.n, p: c.p, k: c.k, s: c.s, micros: c.micros } : {},
@@ -320,7 +332,7 @@ function RevisaoNota(props: { nota: NotaFiscal; xml: string; posicao: string; on
 
   // estado inicial: categoria pela memória do fornecedor ou pelo NCM; cultura das sementes já compradas ou da descrição
   const [inicio] = useState(() => {
-    const cats = nota.itens.map((i) => memoria[chaveMemoria(nota.cnpj, i)] ?? { categoria: categoriaDoItem(i), tipoFert: '' });
+    const cats = nota.itens.map((i) => memoria[chaveMemoria(nota.cnpj, i)] ?? { categoria: produtoCorrespondente(i.descricao, produtosDa('Adjuvantes')) ? 'Adjuvantes' : categoriaDoItem(i), tipoFert: '' });
     let cult = '';
     nota.itens.forEach((i, k) => {
       if (cult || cats[k].categoria !== 'Sementes') return;
@@ -411,6 +423,9 @@ function RevisaoNota(props: { nota: NotaFiscal; xml: string; posicao: string; on
         if (cat === 'Fertilizantes') Object.assign(it, { classificacao: l.tipoFert, kgEmb: l.kgEmb, tamEmb: l.tamEmb });
         if (cat === 'Defensivos agrícolas') Object.assign(it, { classificacao: l.classificacao, principioAtivo: l.principioAtivo, tamEmb: l.tamEmb });
         if (cat === 'Inoculantes') Object.assign(it, { microrganismos: l.microrganismos, tamEmb: l.tamEmb });
+        if (cat === 'Adjuvantes') Object.assign(it, { classificacao: l.funcoes.join('; '), tamEmb: l.tamEmb });
+        // a descrição original da nota fica guardada no item (o cadastro usa só o nome comercial)
+        if (l.item.descricao.trim() !== it.produto) it.descricaoNota = l.item.descricao.trim();
         return it;
       });
       return {
@@ -550,6 +565,7 @@ function RevisaoNota(props: { nota: NotaFiscal; xml: string; posicao: string; on
                       <option value="Sementes">Sementes</option>
                       {TIPOS_FERTILIZANTE.map((t) => <option key={t} value={`Fertilizantes|${t}`}>{t}</option>)}
                       <option value="Defensivos agrícolas">Defensivos agrícolas</option>
+                      <option value="Adjuvantes">Adjuvantes</option>
                       <option value="Inoculantes">Inoculantes</option>
                     </select>
                   </td>
@@ -651,6 +667,7 @@ function RevisaoNota(props: { nota: NotaFiscal; xml: string; posicao: string; on
                             </label>
                           </>
                         )}
+                        {cat === 'Adjuvantes' && <FuncoesAdjuvante value={l.funcoes} onChange={(v) => mudar(k, { funcoes: v })} />}
                         {cat === 'Inoculantes' && (
                           <label className="mini largo">
                             <span>Microrganismos e estirpes</span>

@@ -231,7 +231,11 @@ export const FASES_CUSTO = [
 ];
 
 export const CULTURAS = ['Soja', 'Milho', 'Milho para silagem', 'Trigo', 'Feijão', 'Aveia', 'Cevada', 'Canola', 'Sorgo', 'Arroz', 'Algodão', 'Pastagem'];
-export const CATEGORIAS_COMPRA = ['Sementes', 'Fertilizantes', 'Defensivos agrícolas', 'Inoculantes'];
+export const CATEGORIAS_COMPRA = ['Sementes', 'Fertilizantes', 'Defensivos agrícolas', 'Adjuvantes', 'Inoculantes'];
+/** Funções do adjuvante (o produtor pode marcar várias e digitar outras). Ficam em classificacao, separadas por '; '. */
+export const CLASSES_ADJUVANTE = ['Antideriva', 'Corretor de pH', 'Óleo mineral', 'Óleo vegetal', 'Óleo vegetal metilado', 'Espalhante adesivo', 'Redutor de espuma', 'Condicionador de água', 'Umectante', 'Penetrante', 'Multifuncional', 'Outros'];
+/** Lista de funções gravada em classificacao ('Antideriva; Óleo mineral'). */
+export const funcoesAdjuvante = (c?: string) => [...new Set(String(c ?? '').split(/\s*;\s*/).map((x) => x.trim()).filter((x) => x && !/^adjuvantes?$/i.test(x)))];
 /** Tipos de fertilizante (classificação do produto nas compras, no estoque, nas aplicações e no planejamento). */
 export const TIPOS_FERTILIZANTE = ['Fertilizantes sólidos', 'Fertilizantes líquidos', 'Fertilizantes foliares'];
 /** Unidades de comercialização de cada categoria de compra. */
@@ -239,9 +243,10 @@ export const UNIDADES_SEMENTE = ['sc', 'big bag', 't', 'kg'];
 export const UNIDADES_FERTILIZANTE = ['kg', 'sc', 'big bag', 't', 'L'];
 export const UNIDADES_DEFENSIVO = ['L', 'kg', 'mL', 'g', 'un', 'dose'];
 export const UNIDADES_INOCULANTE = ['L', 'mL', 'kg', 'g', 'dose'];
+export const UNIDADES_ADJUVANTE = ['L', 'mL', 'kg', 'g', 'un'];
 export const UNIDADES_COMPRA = ['kg', 'g', 't', 'sc', 'big bag', 'L', 'mL', 'un', 'dose'];
 export const unidadesDaCategoria = (categoria?: string) =>
-  categoria === 'Sementes' ? UNIDADES_SEMENTE : categoria === 'Fertilizantes' ? UNIDADES_FERTILIZANTE : categoria === 'Defensivos agrícolas' ? UNIDADES_DEFENSIVO : categoria === 'Inoculantes' ? UNIDADES_INOCULANTE : UNIDADES_COMPRA;
+  categoria === 'Sementes' ? UNIDADES_SEMENTE : categoria === 'Fertilizantes' ? UNIDADES_FERTILIZANTE : categoria === 'Defensivos agrícolas' ? UNIDADES_DEFENSIVO : categoria === 'Inoculantes' ? UNIDADES_INOCULANTE : categoria === 'Adjuvantes' ? UNIDADES_ADJUVANTE : UNIDADES_COMPRA;
 /** Dose do fertilizante de base. */
 export const UNIDADES_DOSE_FERTILIZANTE = ['kg/ha', 'sc/ha'];
 /** Dose do tratamento de sementes: por 100 kg de sementes ou por hectare. */
@@ -274,6 +279,7 @@ export const CLASSES_DEFENSIVO = ['Herbicida', 'Fungicida', 'Inseticida', 'Acari
 /** Classificação da compra → tipo de aplicação e classe (para preencher a aplicação sozinha). */
 export function tipoPelaClassificacao(classificacao?: string, categoria?: string, unidade?: string): { tipo: string; classe: string } | null {
   const c = (classificacao ?? '').toLowerCase();
+  if (categoria === 'Adjuvantes') return { tipo: 'Adjuvantes', classe: 'Adjuvante' };
   if (/foliar/.test(c)) return { tipo: 'Fertilizantes foliares', classe: '' };
   if (/adjuv/.test(c)) return { tipo: 'Adjuvantes', classe: 'Adjuvante' };
   if (/biol|inocul|bioestim/.test(c) || categoria === 'Inoculantes') return { tipo: 'Produtos biológicos', classe: '' };

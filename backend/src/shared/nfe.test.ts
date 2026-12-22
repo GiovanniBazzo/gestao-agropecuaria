@@ -60,3 +60,32 @@ describe('fertilizantes e embalagens', () => {
     expect(embalagemDaDescricao('UREIA GRANULADA')).toBeNull();
   });
 });
+
+import { nomeComercial as nc, funcoesDoItem, produtoCorrespondente as pc, categoriaDoItem as cat } from './nfe.ts';
+describe('nome comercial (sem embalagem)', () => {
+  it('tira a embalagem e mantém formulação e concentração', () => {
+    const casos: [string, string][] = [
+      ['ABSOLUTO FIX (EMB. 20 L)', 'ABSOLUTO FIX'],
+      ['BLAVITY (EMB. 5 L)', 'BLAVITY'],
+      ['MATCH EC (EMB. 5 L)', 'MATCH EC'],
+      ['DIMIBOR (EMB. 5L)', 'DIMIBOR'],
+      ['ROUNDUP ORIGINAL MAIS (20 L)', 'ROUNDUP ORIGINAL MAIS'],
+      ['FOX XPRO EMB 20L', 'FOX XPRO'],
+      ['NIMBUS 5 LT', 'NIMBUS'],
+      ['KCL SC 50KG', 'KCL'],
+      ['GLIFOSATO 480 G/L SL GL 20L', 'GLIFOSATO 480 G/L SL'],
+      ['PRIORI XTRA SC - 5 L', 'PRIORI XTRA SC'],
+      ['UREIA 45% 25 KG', 'UREIA 45%'],
+      ['ENGEO PLENO S', 'ENGEO PLENO S'],
+    ];
+    for (const [d, e] of casos) expect(nc(d), d).toBe(e);
+  });
+  it('reconhece o mesmo produto em outra embalagem', () => {
+    expect(pc('BLAVITY (EMB. 20 L)', ['BLAVITY', 'OUTRO'])).toBe('BLAVITY');
+    expect(pc('BLAVITY (EMB. 20 L)', ['BLAVITY 5L'])).toBe('BLAVITY 5L');
+  });
+  it('adjuvantes', () => {
+    expect(cat({ ncm: '38089199', descricao: 'NIMBUS OLEO MINERAL 5L' })).toBe('Adjuvantes');
+    expect(funcoesDoItem('AGRAL ESPALHANTE ADESIVO ANTIDERIVA')).toEqual(['Antideriva', 'Espalhante adesivo']);
+  });
+});

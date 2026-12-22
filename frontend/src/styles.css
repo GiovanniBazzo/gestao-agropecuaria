@@ -2440,3 +2440,16 @@ td .sem-registro { color: var(--tinta-2, #6B7A70); font-style: italic; font-size
   .chuva-indicadores .metricas { --cols: 2 !important; }
   .periodos-rapidos .chip.limpar { margin-left: 0; }
 }
+
+/* V20 — classificação do adjuvante (várias funções) */
+.funcoes-adjuvante { border: 1px solid var(--linha); border-radius: var(--r-campo); padding: 8px 12px 10px; margin: 6px 0 0; width: 100%; flex-basis: 100%; }
+.funcoes-adjuvante legend { font-size: var(--t-sm); padding: 0 4px; color: var(--tinta-2); }
+.funcoes-lista { display: flex; flex-wrap: wrap; gap: 6px; }
+.funcoes-lista label { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--linha); border-radius: 999px; font-size: var(--t-sm); cursor: pointer; background: var(--papel); }
+.funcoes-lista label.marcada { border-color: var(--mata-clara, #28604E); background: #E8F1EC; color: var(--mata, #102D25); }
+.funcoes-lista input { accent-color: var(--mata-clara, #28604E); margin: 0; }
+.funcoes-nova { display: flex; gap: 6px; margin-top: 8px; max-width: 360px; }
+.funcoes-nova input { flex: 1; min-width: 0; }
+.funcoes-adjuvante .funcoes-lista label { display: inline-flex; flex-direction: row; justify-content: flex-start; width: auto; min-width: 0; text-align: left; font-weight: 500; }
+.funcoes-adjuvante .funcoes-lista input[type=checkbox] { width: auto; min-width: 0; height: auto; padding: 0; }
+.funcoes-adjuvante .funcoes-nova input { text-align: left; width: auto; }

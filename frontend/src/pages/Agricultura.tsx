@@ -12,6 +12,7 @@ const SLUG: Record<string, string> = {
   Sementes: 'sementes',
   Fertilizantes: 'fertilizantes',
   'Defensivos agrícolas': 'defensivos',
+  Adjuvantes: 'adjuvantes',
   Inoculantes: 'inoculantes',
 };
 const OUTRAS = 'Outras (registros antigos)';

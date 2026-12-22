@@ -38,7 +38,7 @@ function combina(e: SaldoInsumo, tipo: string) {
     case 'Defensivos agrícolas':
       return e.categoria === 'Defensivos agrícolas' && !/biol|inocul|bioestim|foliar|adjuv/.test(cls);
     case 'Adjuvantes':
-      return /adjuv/.test(cls);
+      return e.categoria === 'Adjuvantes' || /adjuv/.test(cls);
     case 'Produtos biológicos':
       return /biol|inocul|bioestim/.test(cls);
     case 'Corretivos de solo':

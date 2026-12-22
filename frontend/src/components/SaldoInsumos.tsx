@@ -41,7 +41,7 @@ export function SaldoInsumos(props: { categoria?: string; titulo?: string }) {
   const categoria = props.categoria ?? (aba === TODAS ? '' : aba);
   const daCategoria = todos.filter((e) => !categoria || e.categoria === categoria);
   // classificação só faz sentido nos defensivos (herbicida, fungicida…)
-  const comClasse = !categoria || categoria === 'Defensivos agrícolas';
+  const comClasse = !categoria || categoria === 'Defensivos agrícolas' || categoria === 'Adjuvantes';
   const classes = comClasse ? [...new Set(daCategoria.flatMap((e) => e.classificacoes))].sort((a, b) => a.localeCompare(b, 'pt-BR')) : [];
   const lista = daCategoria.filter((e) => !classe || e.classificacoes.includes(classe));
   const minimos = (farm.propriedade?.estoqueMinimo ?? {}) as Record<string, number>;

@@ -1,5 +1,5 @@
 // Regras de negócio e cálculos, portados do app original.
-import { CULTURAS, CATEGORIAS_FINANCEIRO, CATEGORIAS_INVESTIMENTO, DEPRECIACAO_PADRAO, VALORIZA, type Rec } from './sections.ts';
+import { CULTURAS, CATEGORIAS_FINANCEIRO, CATEGORIAS_INVESTIMENTO, DEPRECIACAO_PADRAO, VALORIZA, funcoesAdjuvante, type Rec } from './sections.ts';
 import { custoArrendamento, culturaArrendamento, parcelasDe, valorParcela, valorPagoParcela, antecipacoesDe, resumoFinanciamento, totalParcelas, situacaoParcela, inicioDaSafra, talhoesArrendamento, talhaoDaSafra, formaParcela, pagaAntecipada, resumoArrendamento, emGraos } from './financas.ts';
 
 export type Db = Record<string, Rec[]>;
@@ -184,6 +184,8 @@ export interface ItemCompra {
   tamEmb?: string;
   /** Inoculantes: microrganismos e estirpes. */
   microrganismos?: string;
+  /** Descrição original do produto na NF-e (o nome do cadastro fica só com o nome comercial). */
+  descricaoNota?: string;
 }
 /** Produtos de uma compra. Compras antigas (um produto só) viram uma lista de um item. */
 export function itensCompra(r: Rec): ItemCompra[] {
@@ -207,7 +209,8 @@ export function categoriaCompra(r: Rec): string {
   if (/semente/i.test(c)) return 'Sementes';
   if (/fertiliz|corretiv|biol[oó]g/i.test(c)) return 'Fertilizantes';
   if (/inocul/i.test(c)) return 'Inoculantes';
-  if (/defensiv|herbic|fungic|inseti|adjuv/i.test(c)) return 'Defensivos agrícolas';
+  if (/adjuv/i.test(c)) return 'Adjuvantes';
+  if (/defensiv|herbic|fungic|inseti/i.test(c)) return 'Defensivos agrícolas';
   return c;
 }
 export interface LinhaCompra extends ItemCompra {
@@ -441,7 +444,9 @@ export function estoqueInsumos(db: Db, ignorar?: string): SaldoInsumo[] {
     e.comprado += q;
     e.valor += n(l.total);
     if (has(l.cultura) && !e.culturas.some((c) => norm(c) === norm(l.cultura))) e.culturas.push(culturaPadrao(l.cultura));
-    if (has(l.classificacao) && !e.classificacoes.some((c) => norm(c) === norm(l.classificacao))) e.classificacoes.push(l.classificacao!.trim());
+    // adjuvantes: cada função (antideriva, óleo mineral…) entra como uma classificação
+    for (const cl of l.categoria === 'Adjuvantes' ? funcoesAdjuvante(l.classificacao) : has(l.classificacao) ? [l.classificacao!.trim()] : [])
+      if (!e.classificacoes.some((c) => norm(c) === norm(cl))) e.classificacoes.push(cl);
     if (has(l.principioAtivo)) e.principioAtivo = l.principioAtivo!.trim();
     if (has(l.microrganismos)) e.microrganismos = l.microrganismos!.trim();
     e.emb = { unidade: l.unidade, quantidade: porEmb };

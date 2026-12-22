@@ -130,7 +130,8 @@ export function categoriaDoItem(i: Pick<ItemNota, 'ncm' | 'descricao'>): string 
   const d = textoComparavel(i.descricao);
   if (/inocul|bradyrhiz|azospiril|rhizobium/.test(d)) return 'Inoculantes';
   if (/semente|cultivar/.test(d) || /^(1201|1005|1001|1003|1004|1007|1008|0713|1209)/.test(ncm)) return 'Sementes';
-  if (/^3808/.test(ncm) || /herbic|fungic|insetic|acaric|nematic|adjuv|oleo mineral|espalhante/.test(d)) return 'Defensivos agrícolas';
+  if (/adjuv|oleo mineral|oleo vegetal|espalhante|antideriva|redutor de espuma|antiespumante|condicionador de agua|corretor de ph|umectante|penetrante/.test(d)) return 'Adjuvantes';
+  if (/^3808/.test(ncm) || /herbic|fungic|insetic|acaric|nematic/.test(d)) return 'Defensivos agrícolas';
   if (/^(31|2510|2521|2522|2834|2835|2836|3824)/.test(ncm) || /fertiliz|adubo|ureia|calcario|gesso|cloreto de potassio|superfosfato|\bmap\b|npk|foliar/.test(d)) return 'Fertilizantes';
   return '';
 }
@@ -154,10 +155,10 @@ export function unidadeDoItem(u: string, categoria: string): string {
   if (/^(KG|KGS|KILO|QUILO)$/.test(x)) return 'kg';
   if (/^(G|GR|GRAMA)$/.test(x)) return 'g';
   if (/^(T|TON|TONELADA|TN)$/.test(x)) return 't';
-  if (/^(SC|SACO|SACA|SCS)$/.test(x)) return categoria === 'Defensivos agrícolas' || categoria === 'Inoculantes' ? '' : 'sc';
+  if (/^(SC|SACO|SACA|SCS)$/.test(x)) return categoria === 'Defensivos agrícolas' || categoria === 'Inoculantes' || categoria === 'Adjuvantes' ? '' : 'sc';
   if (/^(BB|BAG|BIGBAG)$/.test(x)) return categoria === 'Sementes' || categoria === 'Fertilizantes' ? 'big bag' : '';
   if (/^(DOSE|DOSES|DS)$/.test(x)) return 'dose';
-  if (/^(UN|UND|UNID|PC|PCT)$/.test(x) && categoria === 'Defensivos agrícolas') return 'un';
+  if (/^(UN|UND|UNID|PC|PCT)$/.test(x) && (categoria === 'Defensivos agrícolas' || categoria === 'Adjuvantes')) return 'un';
   return '';
 }
 
@@ -175,10 +176,14 @@ export const textoComparavel = (s: string) =>
  */
 export function produtoCorrespondente(descricao: string, produtos: string[]): string {
   const d = ` ${textoComparavel(descricao)} `;
+  // o mesmo produto em outra embalagem: compara só o nome comercial (sem "EMB. 5 L", "20L"…)
+  const nome = textoComparavel(nomeComercial(descricao));
+  const igual = produtos.find((p) => textoComparavel(nomeComercial(p)) === nome);
+  if (igual) return igual;
   let melhor = '';
   let tam = 0;
   for (const p of produtos) {
-    const palavras = textoComparavel(p).split(' ').filter(Boolean);
+    const palavras = textoComparavel(nomeComercial(p) || p).split(' ').filter(Boolean);
     if (!palavras.length) continue;
     if (palavras.every((w) => d.includes(` ${w} `)) && textoComparavel(p).length > tam) {
       melhor = p;
@@ -202,4 +207,42 @@ export function embalagemDaDescricao(d: string): { unidade: string; tam: string 
   if (!m) return null;
   const u = m[2].toUpperCase();
   return { unidade: /^L/.test(u) ? 'L' : /^KG/.test(u) ? 'kg' : u === 'ML' ? 'mL' : 'g', tam: m[1].replace(',', '.') };
+}
+
+const UN_EMB = '(?:L|LT|LTS|LITROS?|KG|KGS|QUILOS?|ML|G|GR|GRAMAS?)';
+const NUM_EMB = '\\d+(?:[.,]\\d+)?';
+/** Tamanho com unidade que não é concentração ("5 L", "20KG"; não "480 g/L" nem "10%"). */
+const TAM_EMB = `${NUM_EMB}\\s*${UN_EMB}\\b(?!\\s*[/%])`;
+const RECIPIENTE = '(?:EMB(?:ALAGEM)?\\.?|GL|GAL(?:AO|ÃO)?|BD|BOMB(?:ONA)?|BB|BALDE|FR|FRASCO|CX|CAIXA|SC|SACO|PCT|PACOTE|TB|TAMBOR|C\\/|COM)';
+/**
+ * Nome comercial do produto, sem a embalagem: "ABSOLUTO FIX (EMB. 20 L)" → "ABSOLUTO FIX", "DIMIBOR (EMB. 5L)" → "DIMIBOR",
+ * "FOX XPRO 5LT" → "FOX XPRO". Formulação e concentração ficam (EC, SC, WG, SL, "480 g/L", "10%").
+ */
+export function nomeComercial(descricao: string): string {
+  let s = ` ${descricao} `;
+  // parênteses ou colchetes que só falam da embalagem
+  s = s.replace(new RegExp(`[(\\[]\\s*(?:${RECIPIENTE}\\s*(?:DE\\s*)?)?${TAM_EMB}\\s*(?:${RECIPIENTE})?\\s*[)\\]]`, 'gi'), ' ');
+  // "EMB. 5 L", "GL 20L", "SC 25 KG", "C/ 20L"
+  s = s.replace(new RegExp(`(^|\\s|[-,/])${RECIPIENTE}\\s*(?:DE\\s*)?${TAM_EMB}`, 'gi'), ' ');
+  // "5 LT", "20 KG" soltos no nome
+  s = s.replace(new RegExp(`(^|\\s|[-,])${TAM_EMB}(?=\\s|$|[-,)])`, 'gi'), ' ');
+  s = s.replace(/[(\[]\s*[)\]]/g, ' ').replace(/\s+/g, ' ').replace(/^[\s\-–,.;:/]+|[\s\-–,.;:/]+$/g, '').trim();
+  return s || descricao.trim();
+}
+/** Funções prováveis do adjuvante pela descrição. */
+export function funcoesDoItem(descricao: string): string[] {
+  const d = textoComparavel(descricao);
+  const f: string[] = [];
+  if (/antideriva|anti deriva/.test(d)) f.push('Antideriva');
+  if (/corretor de ph|redutor de ph|\bph\b/.test(d)) f.push('Corretor de pH');
+  if (/oleo mineral/.test(d)) f.push('Óleo mineral');
+  if (/metilad/.test(d)) f.push('Óleo vegetal metilado');
+  else if (/oleo vegetal/.test(d)) f.push('Óleo vegetal');
+  if (/espalhante|adesivo/.test(d)) f.push('Espalhante adesivo');
+  if (/espuma/.test(d)) f.push('Redutor de espuma');
+  if (/condicionador/.test(d)) f.push('Condicionador de água');
+  if (/umectante/.test(d)) f.push('Umectante');
+  if (/penetrante/.test(d)) f.push('Penetrante');
+  if (/multifuncional/.test(d)) f.push('Multifuncional');
+  return f;
 }
