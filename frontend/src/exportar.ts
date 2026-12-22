@@ -1,7 +1,7 @@
 // Exportação de relatórios: Excel (.xlsx montado à mão, com fflate) e PDF (modelo padrão em pdf.ts).
 import { strToU8, zipSync } from 'fflate';
 import { fmt, fmtDate, money } from '@agro/shared';
-import { contextoPdf, gerarPdf, nomeArquivo, type BlocoPdf } from './pdf.ts';
+import { comIndicador, contextoPdf, gerarPdf, nomeArquivo, type BlocoPdf } from './pdf.ts';
 
 export type TipoColuna = 'texto' | 'numero' | 'dinheiro' | 'data';
 export interface Coluna {
@@ -143,5 +143,5 @@ export function baixarXlsx(titulo: string, secoes: Secao[]) {
   const ctx = contextoPdf();
   const nome = titulo.split(' — ').filter((p) => p !== ctx.propriedade).join(' — ');
   const meta = [nome, [ctx.propriedade, ctx.safra ? 'Safra ' + ctx.safra : '', 'Emitido em ' + new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })].filter(Boolean).join(' · ')];
-  baixar(gerarXlsx(secoes, meta), nomeArquivo(nome, 'xlsx', ctx.propriedade, ctx.safra));
+  void comIndicador('Gerando Excel…', () => baixar(gerarXlsx(secoes, meta), nomeArquivo(nome, 'xlsx', ctx.propriedade, ctx.safra)));
 }

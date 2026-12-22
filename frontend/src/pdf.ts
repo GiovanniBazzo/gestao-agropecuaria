@@ -106,7 +106,7 @@ function tamanhoImagem(dataUrl: string): Promise<{ w: number; h: number } | null
 }
 
 /** Gera o PDF e baixa o arquivo. */
-export async function gerarPdf(r: RelatorioPdf): Promise<void> {
+async function montarPdf(r: RelatorioPdf): Promise<void> {
   const [{ jsPDF }, { autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')]);
   const larga = r.blocos.some((b) => b.tipo === 'tabela' && (b.colunas.length > 7 || estimarLargura(b) > 125));
   const paisagem = r.paisagem ?? larga;
@@ -668,10 +668,11 @@ export const contextoPdf = () => contexto;
 
 /** Exporta a página aberta como PDF no modelo padrão. */
 export async function exportarPaginaPdf(titulo: string, info?: string) {
+  await comIndicador('Gerando PDF…', async () => {
   const raiz = document.querySelector('main .conteudo') ?? document.querySelector('main') ?? document.body;
   const blocos = await blocosDaPagina(raiz);
   const nome = titulo.split(' — ')[0];
-  await gerarPdf({
+  await montarPdf({
     titulo: nome,
     propriedade: contexto.propriedade,
     logo: contexto.logo,
@@ -679,4 +680,49 @@ export async function exportarPaginaPdf(titulo: string, info?: string) {
     info: info && !/^safra\s\S+$/i.test(info) ? [info.charAt(0).toUpperCase() + info.slice(1)] : undefined,
     blocos,
   });
+  });
+}
+
+// ---------------- indicador de geração (todas as abas) ----------------
+let gerando = false;
+function aviso(texto: string, erro = false) {
+  document.querySelector('.aviso-exportacao')?.remove();
+  const el = document.createElement('div');
+  el.className = 'aviso-exportacao no-print' + (erro ? ' erro' : '');
+  el.setAttribute('role', erro ? 'alert' : 'status');
+  el.innerHTML = erro ? '' : '<span class="girando" aria-hidden="true"></span>';
+  el.append(texto);
+  if (erro) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Fechar';
+    b.onclick = () => el.remove();
+    el.append(b);
+    setTimeout(() => el.remove(), 8000);
+  }
+  document.body.append(el);
+  return el;
+}
+/** Executa uma exportação mostrando "Gerando…" e, se falhar, uma mensagem de erro (o botão nunca fica sem resposta). */
+export async function comIndicador(texto: string, tarefa: () => Promise<void> | void): Promise<boolean> {
+  if (gerando) return false;
+  gerando = true;
+  const el = aviso(texto);
+  try {
+    await new Promise((ok) => setTimeout(ok, 30)); // deixa o aviso aparecer antes do trabalho pesado
+    await tarefa();
+    el.remove();
+    return true;
+  } catch (e) {
+    console.error(e);
+    el.remove();
+    aviso('Não foi possível gerar o arquivo. Verifique a conexão e tente de novo.', true);
+    return false;
+  } finally {
+    gerando = false;
+  }
+}
+/** Gera e baixa o PDF com indicador de carregamento e mensagem de erro. */
+export async function gerarPdf(r: RelatorioPdf): Promise<void> {
+  await comIndicador('Gerando PDF…', () => montarPdf(r));
 }
