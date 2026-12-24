@@ -89,6 +89,9 @@ export function Login(props: { onLogin: (u: User, f: Farm[]) => void }) {
               {modo === 'entrar' ? 'Criar conta' : 'Entrar'}
             </button>
           </p>
+          <p className="muted small" style={{ textAlign: 'center' }}>
+            <a href="/apresentacao/">Conheça o Integrare</a>
+          </p>
         </form>
       </section>
     </div>

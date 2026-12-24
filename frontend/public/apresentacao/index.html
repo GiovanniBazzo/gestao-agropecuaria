@@ -1,0 +1,917 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1F4A36">
+<meta name="description" content="Integrare: gestão agropecuária para agricultura, pecuária de corte e pecuária de leite. Talhões, solo, plantio, custos, rebanho, leite, financeiro e máquinas num só lugar.">
+<title>Conheça o Integrare · Gestão agropecuária</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="archivo.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:"Archivo";src:url("archivo.woff2") format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+:root{
+  --mata:#1f4a36;--mata-escura:#143526;--mata-clara:#2e6a48;--folha:#6b9a5e;--folha-clara:#8dbb7e;
+  --trigo:#be9f5c;--trigo-claro:#d2b36c;--grao-claro:#f6ecd6;
+  --nevoa:#eef2ec;--papel:#fff;--tinta:#16241c;--tinta-2:#4f6157;--tinta-3:#6f8077;--linha:#d3ddd5;
+  --alerta:#a62a22;
+  --contorno:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='180' viewBox='0 0 520 180'%3E%3Cg fill='none' stroke='%23ffffff' stroke-opacity='.08' stroke-width='1.2'%3E%3Cpath d='M-20 150c60-30 120-40 180-22s110 30 170 4 120-50 210-30'/%3E%3Cpath d='M-20 126c70-34 130-42 190-24s100 24 160 0 120-52 210-36'/%3E%3Cpath d='M-20 102c80-38 140-44 200-26s90 18 150-4 120-54 210-42'/%3E%3Cpath d='M-20 78c90-40 150-46 210-28s80 12 140-8 120-56 210-48'/%3E%3Cpath d='M-20 54c100-42 160-48 220-30s70 6 130-12 120-58 210-54'/%3E%3Cpath d='M-20 30c110-44 170-50 230-32s60 0 120-16 120-60 210-60'/%3E%3Cellipse cx='400' cy='120' rx='46' ry='22'/%3E%3Cellipse cx='400' cy='120' rx='26' ry='11'/%3E%3C/g%3E%3C/svg%3E");
+  --larg:1180px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:76px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+body{margin:0;font-family:"Archivo",system-ui,sans-serif;font-size:16px;line-height:1.6;color:var(--tinta);background:var(--papel);-webkit-font-smoothing:antialiased}
+img,svg{display:block;max-width:100%}
+a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--trigo);outline-offset:2px;border-radius:4px}
+.wrap{max-width:var(--larg);margin:0 auto;padding:0 24px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* cabeçalho */
+.topo{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--linha)}
+.topo .wrap{display:flex;align-items:center;gap:24px;height:64px}
+.marca{display:flex;align-items:center;gap:10px;text-decoration:none;font-weight:700;font-stretch:118%;letter-spacing:.06em;font-size:19px;color:var(--mata)}
+.topo nav{margin-left:auto;display:flex;gap:4px}
+.topo nav a{padding:8px 12px;border-radius:6px;text-decoration:none;font-weight:500;font-size:15px;color:var(--tinta-2)}
+.topo nav a:hover{background:var(--nevoa);color:var(--tinta)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 20px;border-radius:8px;border:1.5px solid transparent;font-weight:600;font-size:15px;text-decoration:none;cursor:pointer;white-space:nowrap}
+.btn-mata{background:var(--mata);color:#fff}
+.btn-mata:hover{background:var(--mata-escura)}
+.btn-trigo{background:var(--trigo-claro);color:var(--mata-escura)}
+.btn-trigo:hover{background:#dcc185}
+.btn-contorno{border-color:rgba(255,255,255,.45);color:#fff}
+.btn-contorno:hover{border-color:#fff;background:rgba(255,255,255,.06)}
+.btn-linha{border-color:var(--linha);background:#fff;color:var(--tinta)}
+.btn-linha:hover{border-color:var(--mata)}
+.menu-btn{display:none;margin-left:auto;background:none;border:1px solid var(--linha);border-radius:8px;width:44px;height:44px;cursor:pointer}
+
+/* abertura */
+.abertura{background:var(--mata-escura) var(--contorno) repeat;background-size:520px 180px;color:#f4f4f1;overflow:hidden;position:relative}
+.abertura::after{content:"";position:absolute;inset:auto -10% -1px -10%;height:120px;background:linear-gradient(180deg,transparent,rgba(0,0,0,.18))}
+.abertura .wrap{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:56px;align-items:center;padding-top:72px;padding-bottom:88px}
+.abertura h1{margin:0 0 28px;font-size:clamp(38px,5.6vw,68px);line-height:1.02;font-weight:800;font-stretch:112%;letter-spacing:-.015em;text-wrap:balance}
+.abertura h1 span{display:block;color:var(--trigo-claro);font-weight:400;font-stretch:115%}
+.intro p{margin:0 0 16px;max-width:62ch;color:#d9e3dc;font-size:17px}
+.intro p.forte{color:#fff;font-weight:600}
+.acoes{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+
+.amostra{background:#fff;color:var(--tinta);border-radius:14px;padding:22px;box-shadow:0 30px 60px -20px rgba(0,0,0,.45)}
+.amostra-topo{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
+.amostra-topo strong{display:flex;align-items:center;gap:8px;font-stretch:112%;font-size:17px;color:var(--mata)}
+.amostra-topo small{color:var(--tinta-3);font-size:12.5px}
+.abas{display:flex;gap:4px;background:var(--nevoa);padding:4px;border-radius:9px}
+.abas button{flex:1;border:0;background:transparent;padding:9px 10px;border-radius:7px;cursor:pointer;font-weight:500;color:var(--tinta-2);font-size:14.5px}
+.abas button[aria-selected="true"]{background:#fff;color:var(--mata);font-weight:700;box-shadow:0 1px 3px rgba(20,53,38,.15)}
+.amostra h3{margin:18px 0 2px;font-size:19px;font-stretch:108%}
+.amostra .sub{margin:0 0 14px;color:var(--tinta-3);font-size:13.5px}
+.barra{margin:0 0 12px}
+.barra div{display:flex;justify-content:space-between;font-size:14.5px;margin-bottom:5px}
+.barra b{font-variant-numeric:tabular-nums}
+.barra i{display:block;height:9px;border-radius:5px;background:var(--nevoa);overflow:hidden}
+.barra i::before{content:"";display:block;height:100%;width:var(--v);background:var(--c,var(--mata-clara));border-radius:5px}
+.nota{margin:14px 0 0;padding:11px 13px;border-radius:8px;background:var(--grao-claro);color:#5d4a1f;font-size:13.5px;line-height:1.5}
+
+/* seções */
+section{padding:96px 0}
+.cab{max-width:760px;margin:0 0 40px}
+.cab h2{margin:0 0 12px;font-size:clamp(28px,3.4vw,42px);line-height:1.1;font-weight:750;font-stretch:110%;letter-spacing:-.01em;text-wrap:balance}
+.cab p{margin:0;color:var(--tinta-2);font-size:17px;max-width:66ch}
+.fundo-nevoa{background:var(--nevoa)}
+
+/* dia a dia */
+.dia .abas{display:inline-flex;flex-wrap:wrap;margin-bottom:28px;background:#fff;border:1px solid var(--linha)}
+.dia .abas button{flex:0 0 auto;padding:10px 16px}
+.dia .abas button[aria-selected="true"]{background:var(--mata);color:#fff;box-shadow:none}
+.painel{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:48px;align-items:center}
+.painel[hidden]{display:none}
+.painel h3{margin:0 0 12px;font-size:26px;line-height:1.15;font-stretch:110%}
+.painel p{margin:0 0 14px;color:var(--tinta-2)}
+.painel ul{margin:0;padding:0;list-style:none}
+.painel li{position:relative;padding:7px 0 7px 26px;border-top:1px solid var(--linha)}
+.painel li::before{content:"";position:absolute;left:4px;top:15px;width:9px;height:9px;border-radius:50%;background:var(--folha)}
+.tela{background:#fff;border:1px solid var(--linha);border-radius:12px;padding:18px;box-shadow:0 18px 40px -24px rgba(20,53,38,.35)}
+.tela-cab{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin-bottom:12px;font-size:14px;color:var(--tinta-3)}
+.tela-cab strong{color:var(--tinta);font-size:15.5px}
+.mapa{background:#2c3b2a;border-radius:8px;overflow:hidden}
+.mapa path.talhao{cursor:pointer;stroke:#fff;stroke-width:2;fill-opacity:.55;transition:fill-opacity .15s}
+.mapa path.talhao:hover,.mapa path.talhao:focus{fill-opacity:.8;outline:none}
+.mapa path.talhao[aria-pressed="true"]{fill-opacity:.85;stroke:var(--trigo-claro);stroke-width:3.5}
+.mapa text{fill:#fff;font-size:15px;font-weight:700;pointer-events:none;paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:3px}
+.ficha{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
+.ficha div{background:var(--nevoa);border-radius:8px;padding:9px 11px;font-size:13px;color:var(--tinta-3)}
+.ficha b{display:block;color:var(--tinta);font-size:16px}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;border-bottom:1px solid var(--linha);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{font-weight:600;color:var(--tinta-3);font-size:13px}
+.selo{display:inline-block;padding:2px 9px;border-radius:20px;font-size:12.5px;font-weight:600}
+.s-baixo{background:#f8e5e2;color:var(--alerta)}.s-medio{background:var(--grao-claro);color:#7a5a17}.s-alto{background:#e2efe6;color:var(--mata-clara)}
+.menor{background:#e2efe6;color:var(--mata-clara);font-weight:700}
+
+/* plantio */
+.sim{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+.cartao{background:#fff;border:1px solid var(--linha);border-radius:12px;padding:22px}
+.cartao h3{margin:0 0 4px;font-size:19px;font-stretch:108%}
+.cartao .sub{margin:0 0 16px;color:var(--tinta-3);font-size:14px}
+.campos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.campos label{display:flex;flex-direction:column;gap:5px;font-size:13.5px;font-weight:500;color:var(--tinta-2)}
+input[type=number],select{width:100%;height:42px;padding:0 11px;border:1px solid #b9c7bd;border-radius:6px;background:#fff;font-size:15px;font-variant-numeric:tabular-nums}
+input[type=number]:focus,select:focus{border-color:var(--mata);outline:2px solid rgba(46,106,72,.25);outline-offset:0}
+.linha-res{margin:14px 0 0;padding:10px 12px;background:var(--nevoa);border-radius:8px;font-size:14px;color:var(--tinta-2)}
+details.doses{margin-top:16px;border-top:1px solid var(--linha);padding-top:12px}
+details summary{cursor:pointer;font-weight:600;color:var(--mata);list-style:none;display:flex;align-items:center;gap:8px;min-height:36px}
+details summary::-webkit-details-marker{display:none}
+details summary::before{content:"+";display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--nevoa);font-weight:700}
+details[open] summary::before{content:"−"}
+.grupo-insumo{margin-top:12px;padding:12px;border:1px solid var(--linha);border-radius:8px}
+.grupo-insumo h4{margin:0 0 8px;font-size:14.5px}
+.total{background:var(--mata);color:#fff}
+.total td{border:0;font-weight:700}
+.estoque-ok{margin-top:12px;font-size:14px;color:var(--mata-clara);font-weight:600}
+.cenarios{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+.cenario{border:1px solid var(--linha);border-radius:10px;padding:14px;background:#fff}
+.cenario h4{margin:0 0 10px;font-size:15px}
+.cenario label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--tinta-3);margin-bottom:8px}
+.cenario .r{margin-top:10px;padding-top:10px;border-top:1px solid var(--linha);font-size:13px;color:var(--tinta-3)}
+.cenario .r b{display:block;font-size:20px;color:var(--tinta);font-variant-numeric:tabular-nums;font-stretch:108%}
+.cenario .r b.neg{color:var(--alerta)}
+.contrato{display:grid;grid-template-columns:1fr 1.3fr 1fr auto;gap:10px;align-items:end;margin-top:10px}
+.contrato label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--tinta-3)}
+.remover{height:42px;border:1px solid var(--linha);background:#fff;border-radius:6px;padding:0 12px;cursor:pointer;color:var(--alerta)}
+.vazio{font-size:14px;color:var(--tinta-3);margin:10px 0 0}
+.grafico-part .item{display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;align-items:center;margin-bottom:10px;font-size:14px}
+.grafico-part .item span:nth-child(2){font-variant-numeric:tabular-nums}
+.grafico-part .item span:nth-child(3){font-variant-numeric:tabular-nums;color:var(--tinta-3);min-width:56px;text-align:right}
+.grafico-part .item i{grid-column:1/-1;display:block;height:8px;background:var(--nevoa);border-radius:4px;overflow:hidden}
+.grafico-part .item i::before{content:"";display:block;height:100%;width:var(--v);background:var(--c);border-radius:4px}
+.colunas{display:flex;gap:22px;align-items:flex-end;height:190px;padding:10px 4px 0;border-bottom:1px solid var(--linha)}
+.colunas .g{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end}
+.colunas .par{display:flex;gap:6px;align-items:flex-end;height:100%;width:100%;justify-content:center}
+.colunas .par i{width:34%;max-width:38px;border-radius:5px 5px 0 0;position:relative}
+.colunas .par i span{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font-size:12px;font-style:normal;font-variant-numeric:tabular-nums;white-space:nowrap;padding-bottom:2px;color:var(--tinta-2)}
+.rotulos{display:flex;gap:22px;padding:6px 4px 0}
+.rotulos span{flex:1;text-align:center;font-size:13px;color:var(--tinta-2)}
+.legenda{display:flex;gap:16px;font-size:13px;color:var(--tinta-2);margin-bottom:6px}
+.legenda span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--c)}
+.aviso{margin-top:16px;font-size:13.5px;color:var(--tinta-3)}
+
+/* funcionalidades */
+.busca{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.busca input{flex:1 1 320px;height:46px;padding:0 14px;border:1px solid #b9c7bd;border-radius:8px;font-size:16px}
+.filtros{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.filtros button{border:1px solid var(--linha);background:#fff;border-radius:20px;padding:7px 14px;cursor:pointer;font-size:14px;font-weight:500;color:var(--tinta-2)}
+.filtros button[aria-pressed="true"]{background:var(--mata);border-color:var(--mata);color:#fff}
+.contagem{font-size:14px;color:var(--tinta-3);margin:0 0 18px}
+.modulos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.modulo{background:#fff;border:1px solid var(--linha);border-top:4px solid var(--c);border-radius:10px;padding:18px 18px 14px;display:flex;flex-direction:column}
+.modulo .ativ{font-size:12.5px;font-weight:600;color:var(--c)}
+.modulo h3{margin:4px 0 6px;font-size:18px;line-height:1.25;font-stretch:106%}
+.modulo p{margin:0 0 10px;font-size:14.5px;color:var(--tinta-2)}
+.modulo ul{margin:0 0 6px;padding-left:18px;font-size:14px;color:var(--tinta-2)}
+.modulo li{margin-bottom:3px}
+.modulo details{margin-top:auto;padding-top:8px}
+.modulo details summary{font-size:14px;min-height:32px}
+.modulo details p{margin:8px 0 0;font-size:14px}
+.sem-res{grid-column:1/-1;padding:30px;text-align:center;color:var(--tinta-3);background:#fff;border:1px dashed var(--linha);border-radius:10px}
+
+/* mercado */
+.mercado{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border:1px solid var(--linha);border-radius:12px;background:#fff;overflow:hidden}
+.mercado > div{padding:22px;border-left:1px solid var(--linha)}
+.mercado > div:first-child{border-left:0}
+.mercado h3{margin:0 0 6px;font-size:18px;font-stretch:106%}
+.mercado p{margin:0 0 10px;font-size:14.5px;color:var(--tinta-2)}
+.mercado .fonte{font-size:13px;color:var(--tinta-3)}
+
+/* planos */
+.planos{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.9fr);gap:28px;align-items:start}
+.atividade{display:flex;gap:14px;align-items:flex-start;padding:14px 16px;border:1.5px solid var(--linha);border-radius:10px;background:#fff;cursor:pointer;margin-bottom:10px}
+.atividade:has(input:checked){border-color:var(--mata);background:#f5f9f6}
+.atividade input{width:20px;height:20px;margin-top:2px;accent-color:var(--mata)}
+.atividade b{display:block}
+.atividade small{color:var(--tinta-3);font-size:14px}
+.preco{background:var(--mata-escura) var(--contorno);color:#fff;border-radius:12px;padding:26px}
+.preco h3{margin:0;font-size:18px;color:var(--trigo-claro);font-weight:600}
+.preco .valor{margin:6px 0 14px;font-size:44px;font-weight:800;font-stretch:112%;line-height:1.1;font-variant-numeric:tabular-nums}
+.preco .valor small{font-size:17px;font-weight:400;color:#d9e3dc}
+.cobranca{display:inline-flex;background:rgba(255,255,255,.1);border-radius:8px;padding:4px;margin-bottom:14px}
+.cobranca button{border:0;background:transparent;color:#d9e3dc;padding:8px 16px;border-radius:6px;cursor:pointer;font-weight:500}
+.cobranca button[aria-pressed="true"]{background:#fff;color:var(--mata-escura);font-weight:700}
+.preco p{margin:0 0 10px;color:#d9e3dc;font-size:14.5px}
+.preco select{max-width:220px;margin-bottom:8px}
+.parcelas[hidden]{display:none}
+.aviso-plano{margin-top:16px;padding:12px 14px;border-radius:8px;background:rgba(255,255,255,.08);font-size:13.5px;color:#d9e3dc}
+
+/* história */
+.historia .wrap{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:56px}
+.historia h2{position:sticky;top:96px;margin:0;font-size:clamp(28px,3.4vw,42px);line-height:1.12;font-weight:750;font-stretch:110%;text-wrap:balance}
+.historia .texto p{margin:0 0 18px;font-size:17.5px;line-height:1.7;color:var(--tinta-2);max-width:64ch}
+.historia .texto p.destaque{font-size:22px;line-height:1.45;color:var(--mata);font-weight:600;font-stretch:106%}
+.historia .texto p.fecho{color:var(--tinta);font-weight:600}
+
+.fim{background:var(--mata-escura);color:#d9e3dc;padding:48px 0;font-size:14px}
+.fim .wrap{display:flex;flex-wrap:wrap;gap:24px;justify-content:space-between;align-items:center}
+.fim .marca{color:#f4f4f1}
+.fim p{margin:0;max-width:60ch}
+
+@media (max-width:1000px){
+  .abertura .wrap,.painel,.sim,.planos,.historia .wrap{grid-template-columns:1fr}
+  .historia h2{position:static}
+  .modulos{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .mercado{grid-template-columns:1fr}
+  .mercado > div{border-left:0;border-top:1px solid var(--linha)}
+  .mercado > div:first-child{border-top:0}
+}
+@media (max-width:860px){
+  .topo nav{display:none;position:absolute;top:64px;left:0;right:0;flex-direction:column;background:#fff;border-bottom:1px solid var(--linha);padding:8px 16px 16px}
+  .topo nav.aberto{display:flex}
+  .topo nav a{padding:12px}
+  .menu-btn{display:grid;place-items:center}
+  .topo .btn-mata{display:none}
+}
+@media (max-width:640px){
+  .wrap{padding:0 18px}
+  section{padding:64px 0}
+  .abertura .wrap{padding-top:44px;padding-bottom:56px;gap:36px}
+  .modulos,.cenarios{grid-template-columns:1fr}
+  .campos{grid-template-columns:1fr 1fr}
+  .contrato{grid-template-columns:1fr 1fr}
+  .ficha{grid-template-columns:1fr 1fr 1fr}
+  .tabela-rola{overflow-x:auto}
+  .amostra{padding:16px}
+  th,td{padding:7px 6px}
+}
+</style>
+</head>
+<body>
+
+<header class="topo">
+  <div class="wrap">
+    <a class="marca" href="#inicio" aria-label="Integrare, início da página">
+      <svg width="34" height="28" viewBox="0 0 100 82" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="50" cy="7" r="5.5" fill="#1F4A36"/><path d="M9 77 50 19l41 58" stroke="#1F4A36" stroke-width="7.5"/><path d="M24 77 50 41l26 36" stroke="#6B9A5E" stroke-width="7.5"/><path d="M38 77 50 60l12 17" stroke="#BE9F5C" stroke-width="7.5"/></svg>
+      INTEGRARE
+    </a>
+    <nav id="menu" aria-label="Seções da página">
+      <a href="#dia-a-dia">Dia a dia</a>
+      <a href="#plantio">Plantio</a>
+      <a href="#funcionalidades">Funcionalidades</a>
+      <a href="#mercado">Mercado</a>
+      <a href="#planos">Planos</a>
+      <a href="#historia">História</a>
+    </nav>
+    <a class="btn btn-mata" href="/">Entrar no Integrare</a>
+    <button class="menu-btn" type="button" aria-controls="menu" aria-expanded="false" aria-label="Abrir menu">
+      <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="#16241c" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+<div class="abertura" id="inicio">
+  <div class="wrap">
+    <div class="intro">
+      <h1>Da necessidade de um produtor, <span>para a necessidade de todos.</span></h1>
+      <p>O Integrare nasceu da vivência no campo e das dificuldades enfrentadas diariamente na gestão de uma propriedade rural. O que surgiu como solução para um produtor se transformou num projeto pensado para muitos outros.</p>
+      <p>Desenvolvido com o olhar de quem produz, ele simplifica a gestão agropecuária, automatiza cálculos e transforma os registros do dia a dia em informações para decidir.</p>
+      <p>Na agricultura, na pecuária de corte ou na pecuária de leite, o sistema reúne informações técnicas, produtivas, operacionais e financeiras numa única plataforma, respeitando as particularidades de cada propriedade.</p>
+      <p>Queremos que o produtor saiba quanto investiu, quanto produziu, quanto realmente ganhou e onde pode melhorar, sem cálculos complexos e sem inúmeras planilhas.</p>
+      <p class="forte">Porque administrar uma propriedade rural já exige muito. A tecnologia precisa facilitar essa rotina.</p>
+      <div class="acoes">
+        <a class="btn btn-trigo" href="#funcionalidades">Pesquisar recursos</a>
+        <a class="btn btn-contorno" href="#plantio">Simular um plantio</a>
+      </div>
+    </div>
+
+    <div class="amostra" aria-label="Exemplo de tela com dados fictícios">
+      <div class="amostra-topo">
+        <strong>
+          <svg width="22" height="18" viewBox="0 0 100 82" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="50" cy="7" r="5.5" fill="#1F4A36"/><path d="M9 77 50 19l41 58" stroke="#1F4A36" stroke-width="9"/><path d="M24 77 50 41l26 36" stroke="#6B9A5E" stroke-width="9"/><path d="M38 77 50 60l12 17" stroke="#BE9F5C" stroke-width="9"/></svg>
+          Integrare
+        </strong>
+        <small>Exemplo com dados fictícios</small>
+      </div>
+      <div class="abas" role="tablist" aria-label="Atividade do exemplo">
+        <button role="tab" aria-selected="true" aria-controls="am-agro" id="t-agro">Agricultura</button>
+        <button role="tab" aria-selected="false" aria-controls="am-corte" id="t-corte" tabindex="-1">Corte</button>
+        <button role="tab" aria-selected="false" aria-controls="am-leite" id="t-leite" tabindex="-1">Leite</button>
+      </div>
+      <div role="tabpanel" id="am-agro" aria-labelledby="t-agro">
+        <h3>Ranking de talhões</h3>
+        <p class="sub">Soja 2025/26, produtividade em sc/ha</p>
+        <div class="barra" style="--v:100%"><div><span>Talhão da Sede</span><b>78 sc/ha</b></div><i></i></div>
+        <div class="barra" style="--v:88%;--c:#4f8a5e"><div><span>Talhão do Açude</span><b>69 sc/ha</b></div><i></i></div>
+        <div class="barra" style="--v:78%;--c:#7aa96c"><div><span>Talhão do Fundo</span><b>61 sc/ha</b></div><i></i></div>
+        <p class="nota">Compare os talhões da mesma safra e o desempenho de cada cultivar.</p>
+      </div>
+      <div role="tabpanel" id="am-corte" aria-labelledby="t-corte" hidden>
+        <h3>Ganho médio diário</h3>
+        <p class="sub">GMD por lote entre as duas últimas pesagens</p>
+        <div class="barra" style="--v:100%;--c:#7a5538"><div><span>Lote Recria</span><b>0,92 kg/dia</b></div><i></i></div>
+        <div class="barra" style="--v:83%;--c:#9a7457"><div><span>Lote Terminação</span><b>0,76 kg/dia</b></div><i></i></div>
+        <div class="barra" style="--v:62%;--c:#b8987c"><div><span>Lote Desmama</span><b>0,57 kg/dia</b></div><i></i></div>
+        <p class="nota">Registre a pesagem do lote de uma vez: o peso anterior e os dias entre pesagens entram sozinhos.</p>
+      </div>
+      <div role="tabpanel" id="am-leite" aria-labelledby="t-leite" hidden>
+        <h3>Produção de leite</h3>
+        <p class="sub">Média diária por vaca nos últimos 30 dias</p>
+        <div class="barra" style="--v:100%;--c:#2f6378"><div><span>Mimosa</span><b>31,4 L/dia</b></div><i></i></div>
+        <div class="barra" style="--v:86%;--c:#4b8197"><div><span>Estrela</span><b>27,0 L/dia</b></div><i></i></div>
+        <div class="barra" style="--v:71%;--c:#76a2b3"><div><span>Pintada</span><b>22,3 L/dia</b></div><i></i></div>
+        <p class="nota">Manhã, tarde e noite somam o total do dia; o leite descartado não conta como vendável.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section class="dia fundo-nevoa" id="dia-a-dia">
+  <div class="wrap">
+    <div class="cab">
+      <h2>O que faz diferença no dia a dia?</h2>
+      <p>Cinco rotinas que o Integrare resolve sem planilha. As telas abaixo usam dados fictícios.</p>
+    </div>
+    <div class="abas" role="tablist" aria-label="Rotinas">
+      <button role="tab" aria-selected="true" aria-controls="p-mapa" id="d-mapa">Mapa de talhões</button>
+      <button role="tab" aria-selected="false" aria-controls="p-solo" id="d-solo" tabindex="-1">Análise de solo</button>
+      <button role="tab" aria-selected="false" aria-controls="p-insumos" id="d-insumos" tabindex="-1">Insumos e custos</button>
+      <button role="tab" aria-selected="false" aria-controls="p-peso" id="d-peso" tabindex="-1">Ganho de peso</button>
+      <button role="tab" aria-selected="false" aria-controls="p-leite" id="d-leite" tabindex="-1">Produção de leite</button>
+    </div>
+
+    <div class="painel" role="tabpanel" id="p-mapa" aria-labelledby="d-mapa">
+      <div>
+        <h3>Do mapa à ficha do talhão</h3>
+        <p>Importe o contorno em KML ou KMZ e associe a área à propriedade. A ficha do talhão reúne cultura, análises de solo, aplicações, colheitas e o resultado de cada safra.</p>
+        <ul>
+          <li>Área calculada pelo contorno e conferida com a área semeada</li>
+          <li>Previsão do tempo por talhão, pela localização do mapa</li>
+          <li>Relatório do talhão em PDF</li>
+        </ul>
+      </div>
+      <div class="tela">
+        <div class="tela-cab"><strong>Talhões da propriedade</strong><span>Toque num talhão</span></div>
+        <div class="mapa">
+          <svg viewBox="0 0 520 300" role="group" aria-label="Mapa ilustrativo com três talhões">
+            <rect width="520" height="300" fill="#34452f"/>
+            <path d="M0 230 C120 210 200 260 330 238 S470 200 520 214 V300 H0Z" fill="#2b3a28"/>
+            <path d="M0 60 C90 70 160 40 260 52" stroke="#4a5a3f" stroke-width="10" fill="none"/>
+            <path class="talhao" data-t="0" tabindex="0" role="button" aria-pressed="true" aria-label="Talhão da Sede" fill="#6b9a5e" d="M30 90 L210 70 L240 200 L50 222 Z"/>
+            <path class="talhao" data-t="1" tabindex="0" role="button" aria-pressed="false" aria-label="Talhão do Açude" fill="#be9f5c" d="M226 66 L392 58 L408 160 L252 186 Z"/>
+            <path class="talhao" data-t="2" tabindex="0" role="button" aria-pressed="false" aria-label="Talhão do Fundo" fill="#8dbb7e" d="M262 200 L414 172 L490 168 L496 262 L282 276 Z"/>
+            <ellipse cx="455" cy="95" rx="34" ry="20" fill="#3a6f8f" opacity=".85"/>
+            <text x="100" y="152">Sede</text><text x="282" y="128">Açude</text><text x="360" y="236">Fundo</text>
+          </svg>
+        </div>
+        <div class="ficha" aria-live="polite">
+          <div>Talhão<b id="f-nome">Sede</b></div>
+          <div>Área<b id="f-area">20,0 ha</b></div>
+          <div>Cultura<b id="f-cult">Soja</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="painel" role="tabpanel" id="p-solo" aria-labelledby="d-solo" hidden>
+      <div>
+        <h3>Laudo interpretado por talhão</h3>
+        <p>Lance a análise química de 0–10 e 10–20 cm e o Integrare interpreta os resultados pelo Manual de Calagem e Adubação para RS e SC (CQFS-RS/SC, 2016), com recomendação de calagem e adubação.</p>
+        <ul>
+          <li>Coletas por talhão com profundidades separadas</li>
+          <li>Evolução da fertilidade entre análises</li>
+          <li>Relatório da coleta e do talhão em PDF</li>
+        </ul>
+      </div>
+      <div class="tela tabela-rola">
+        <div class="tela-cab"><strong>Talhão da Sede, 0–10 cm</strong><span>Interpretação</span></div>
+        <table>
+          <thead><tr><th>Atributo</th><th>Resultado</th><th>Classe</th></tr></thead>
+          <tbody>
+            <tr><td>pH água</td><td>5,3</td><td><span class="selo s-baixo">Baixo</span></td></tr>
+            <tr><td>Fósforo (mg/dm³)</td><td>14,2</td><td><span class="selo s-medio">Médio</span></td></tr>
+            <tr><td>Potássio (mg/dm³)</td><td>168</td><td><span class="selo s-alto">Alto</span></td></tr>
+            <tr><td>Matéria orgânica (%)</td><td>3,1</td><td><span class="selo s-medio">Médio</span></td></tr>
+            <tr><td>Saturação por bases (%)</td><td>58</td><td><span class="selo s-baixo">Baixo</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="painel" role="tabpanel" id="p-insumos" aria-labelledby="d-insumos" hidden>
+      <div>
+        <h3>A nota fiscal vira estoque e custo</h3>
+        <p>Importe o XML da nota (arquivo ou texto colado). Os produtos entram nas compras com nome comercial, embalagem e preço, o estoque é atualizado e cada aplicação já sai com o custo por hectare.</p>
+        <ul>
+          <li>Comparação de preços entre fornecedores (Compra X Preço)</li>
+          <li>Histórico de preços e controle por embalagem</li>
+          <li>Saldo de insumos antes de plantar ou aplicar</li>
+        </ul>
+      </div>
+      <div class="tela tabela-rola">
+        <div class="tela-cab"><strong>Compra X Preço</strong><span>Glifosato, R$ por litro</span></div>
+        <table>
+          <thead><tr><th>Fornecedor</th><th>Embalagem</th><th>R$/L</th></tr></thead>
+          <tbody>
+            <tr><td>Agropecuária Boa Vista</td><td>20 L</td><td class="menor">24,90</td></tr>
+            <tr><td>Cooperativa do Vale</td><td>20 L</td><td>26,40</td></tr>
+            <tr><td>Casa do Produtor</td><td>5 L</td><td>29,80</td></tr>
+          </tbody>
+        </table>
+        <p class="nota">O menor preço aparece destacado. Os preços vêm das compras lançadas.</p>
+      </div>
+    </div>
+
+    <div class="painel" role="tabpanel" id="p-peso" aria-labelledby="d-peso" hidden>
+      <div>
+        <h3>Quanto o gado ganhou por dia</h3>
+        <p>A pesagem coletiva registra o lote inteiro de uma vez. O peso anterior, os dias entre pesagens e o GMD aparecem sem abrir ficha por ficha, e a pesagem atualiza o peso do animal.</p>
+        <ul>
+          <li>Cadastro de animais, brincos e lotes</li>
+          <li>Ficha do animal com custo e lucro</li>
+          <li>Reprodução, crias e manejos sanitários</li>
+        </ul>
+      </div>
+      <div class="tela tabela-rola">
+        <div class="tela-cab"><strong>Pesagem do Lote Recria</strong><span>12/11 a 12/12</span></div>
+        <table>
+          <thead><tr><th>Brinco</th><th>Anterior</th><th>Atual</th><th>Dias</th><th>GMD</th></tr></thead>
+          <tbody>
+            <tr><td>1042</td><td>286 kg</td><td>315 kg</td><td>30</td><td>0,97</td></tr>
+            <tr><td>1047</td><td>301 kg</td><td>328 kg</td><td>30</td><td>0,90</td></tr>
+            <tr><td>1051</td><td>274 kg</td><td>300 kg</td><td>30</td><td>0,87</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="painel" role="tabpanel" id="p-leite" aria-labelledby="d-leite" hidden>
+      <div>
+        <h3>Da ordenha à venda do leite</h3>
+        <p>Registre até três ordenhas por dia para cada vaca. O total vendável desconta o leite descartado por carência, mastite ou colostro.</p>
+        <ul>
+          <li>Ficha da vaca com produção e lactação</li>
+          <li>Reprodução, sanidade e qualidade do leite</li>
+          <li>Alimentação do rebanho leiteiro e vendas</li>
+        </ul>
+      </div>
+      <div class="tela tabela-rola">
+        <div class="tela-cab"><strong>Produção de 12/12</strong><span>Litros</span></div>
+        <table>
+          <thead><tr><th>Vaca</th><th>Manhã</th><th>Tarde</th><th>Noite</th><th>Total</th></tr></thead>
+          <tbody>
+            <tr><td>Mimosa</td><td>12,5</td><td>10,8</td><td>8,1</td><td>31,4</td></tr>
+            <tr><td>Estrela</td><td>11,0</td><td>9,2</td><td>6,8</td><td>27,0</td></tr>
+            <tr><td>Pintada</td><td>9,6</td><td>7,4</td><td>5,3</td><td>22,3</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="plantio">
+  <div class="wrap">
+    <div class="cab">
+      <h2>Quantas sacas de soja cobrem os custos da safra?</h2>
+      <p>Experimente o cálculo do plantio que o Integrare faz. Você informa área, espaçamento e doses; no sistema, os preços e o estoque vêm das compras lançadas. Aqui é só uma simulação e nada é gravado.</p>
+    </div>
+
+    <div class="sim">
+      <div class="cartao">
+        <h3>Plantio de soja</h3>
+        <p class="sub">Safra 2026/27, uma cultivar, dados de exemplo</p>
+        <div class="campos">
+          <label>Área semeada (ha)<input type="number" id="area" min="0" step="0.01" value="14.68"></label>
+          <label>Espaçamento (cm)<input type="number" id="esp" min="1" step="1" value="50"></label>
+          <label>Sementes por metro<input type="number" id="smetro" min="0" step="0.1" value="10.9"></label>
+          <label>Incremento (%)<input type="number" id="inc" min="0" step="1" value="0"></label>
+        </div>
+        <p class="linha-res" id="res-sementes" aria-live="polite"></p>
+
+        <details class="doses">
+          <summary>Ajustar doses e preços</summary>
+          <div class="grupo-insumo">
+            <h4>Sementes</h4>
+            <div class="campos"><label>R$ por saca de 125 mil<input type="number" id="pSem" min="0" step="0.01" value="307.35"></label></div>
+          </div>
+          <div class="grupo-insumo">
+            <h4>Coinoculação</h4>
+            <div class="campos">
+              <label>Doses por hectare<input type="number" id="dInoc" min="0" step="0.01" value="1.36"></label>
+              <label>R$ por dose<input type="number" id="pInoc" min="0" step="0.01" value="9.90"></label>
+            </div>
+          </div>
+          <div class="grupo-insumo">
+            <h4>Adubação de base (06-36-10)</h4>
+            <div class="campos">
+              <label>Dose (kg/ha)<input type="number" id="dBase" min="0" step="1" value="230"></label>
+              <label>R$ por kg<input type="number" id="pBase" min="0" step="0.01" value="5.00"></label>
+            </div>
+          </div>
+          <div class="grupo-insumo">
+            <h4>Cloreto de potássio (60% K₂O)</h4>
+            <div class="campos">
+              <label>Dose (kg/ha)<input type="number" id="dKcl" min="0" step="1" value="130"></label>
+              <label>R$ por kg<input type="number" id="pKcl" min="0" step="0.01" value="2.84"></label>
+            </div>
+          </div>
+          <button type="button" class="btn btn-linha" id="restaurar" style="margin-top:12px">Restaurar exemplo</button>
+        </details>
+      </div>
+
+      <div class="cartao tabela-rola">
+        <h3>Consumo e custo do plantio</h3>
+        <p class="sub">Calculado como no Integrare</p>
+        <table>
+          <thead><tr><th>Insumo</th><th>Consumo</th><th>No talhão</th></tr></thead>
+          <tbody id="tab-insumos"></tbody>
+          <tfoot><tr class="total"><td>Total do plantio</td><td id="t-ha"></td><td id="t-total"></td></tr></tfoot>
+        </table>
+        <h3 style="margin-top:22px">Nutrientes aplicados</h3>
+        <table>
+          <thead><tr><th>Nutriente</th><th>kg/ha</th><th>No talhão</th></tr></thead>
+          <tbody id="tab-nutr"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="cartao" style="margin-top:28px">
+      <h3>Do plantio ao custo da safra</h3>
+      <p class="sub">Acrescente os outros gastos do talhão (defensivos, máquinas, colheita) e os contratos de arrendamento. Para pagamento em soja, cada cenário usa o próprio preço da saca.</p>
+      <div class="campos" style="max-width:520px">
+        <label>Outras despesas no talhão (R$)<input type="number" id="outras" min="0" step="100" value="0"></label>
+      </div>
+      <div id="contratos"></div>
+      <p class="vazio" id="sem-contrato">Sem custo de arrendamento: área própria.</p>
+      <button type="button" class="btn btn-linha" id="add-contrato" style="margin-top:12px">Adicionar contrato</button>
+
+      <div class="cenarios" id="cenarios"></div>
+    </div>
+
+    <div class="sim" style="margin-top:28px">
+      <div class="cartao grafico-part">
+        <h3>Onde está o custo?</h3>
+        <p class="sub">Participação de cada gasto no cenário intermediário</p>
+        <div id="part"></div>
+      </div>
+      <div class="cartao">
+        <h3>Produção e custo em sacas</h3>
+        <p class="sub">Por hectare, em cada cenário</p>
+        <div class="legenda"><span style="--c:#2e6a48">Produção (sc/ha)</span><span style="--c:#be9f5c">Custo (sc/ha)</span></div>
+        <div class="colunas" id="colunas" role="img" aria-label="Produção e custo em sacas por hectare nos três cenários"></div>
+        <div class="rotulos"><span>Pessimista</span><span>Intermediário</span><span>Otimista</span></div>
+      </div>
+    </div>
+    <p class="aviso">Preços de venda e produtividades são hipóteses editáveis. O saldo considera só os gastos incluídos. No Integrare, os cenários ficam em Comparativos › Simulação de rentabilidade, com exportação em PDF e Excel.</p>
+  </div>
+</section>
+
+<section class="fundo-nevoa" id="funcionalidades">
+  <div class="wrap">
+    <div class="cab">
+      <h2>O que você quer acompanhar?</h2>
+      <p>Busque pelo nome da tarefa ou escolha uma atividade. A gestão geral (financeiro, estoque, máquinas, clima) serve para todas.</p>
+    </div>
+    <div class="busca">
+      <label class="sr" for="q">Pesquisar funcionalidades</label>
+      <input id="q" type="search" placeholder="Ex.: GMD, nota fiscal, calagem, diesel" autocomplete="off">
+      <button type="button" class="btn btn-linha" id="limpar">Limpar</button>
+    </div>
+    <div class="filtros" id="filtros" role="group" aria-label="Filtrar por atividade"></div>
+    <p class="contagem" id="contagem" aria-live="polite"></p>
+    <div class="modulos" id="modulos"></div>
+  </div>
+</section>
+
+<section id="mercado">
+  <div class="wrap">
+    <div class="cab">
+      <h2>Mercado na Visão geral</h2>
+      <p>Cotações reais, de fontes gratuitas e identificadas, atualizadas automaticamente. Se a fonte sair do ar, o Integrare mostra a última cotação guardada com a data.</p>
+    </div>
+    <div class="mercado">
+      <div>
+        <h3>Grãos em Chicago</h3>
+        <p>Soja, milho e trigo (ZS, ZC, ZW) com contrato, fechamento ou intradiária, variação em ¢ e %, horário e gráfico histórico.</p>
+        <p class="fonte">Fonte: Notícias Agrícolas (CME Group) e widget do Investing.com</p>
+      </div>
+      <div>
+        <h3>Boi gordo Brasil</h3>
+        <p>Indicador Cepea/Esalq à vista e a prazo, praças da Scot Consultoria e estados da Datagro, com filtro por estado.</p>
+        <p class="fonte">Fonte: Notícias Agrícolas</p>
+      </div>
+      <div>
+        <h3>Mercado pecuário do RS</h3>
+        <p>Gado gordo em kg vivo e carcaça, gado a invernar e matrizes por cabeça, com prazo e desconto à vista.</p>
+        <p class="fonte">Fonte: Orelhano</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="fundo-nevoa" id="planos">
+  <div class="wrap">
+    <div class="cab">
+      <h2>Um plano para a sua propriedade</h2>
+      <p>Escolha as atividades que você desenvolve e veja o valor proposto. No plano anual, pague 10 meses e leve 12.</p>
+    </div>
+    <div class="planos">
+      <div>
+        <label class="atividade"><input type="checkbox" value="agro" checked><span><b>Agricultura</b><small>Talhões, fertilidade, plantio, aplicações, colheita e resultados</small></span></label>
+        <label class="atividade"><input type="checkbox" value="corte"><span><b>Pecuária de corte</b><small>Rebanho, lotes, pesagens, reprodução, manejos e forragens</small></span></label>
+        <label class="atividade"><input type="checkbox" value="leite"><span><b>Pecuária de leite</b><small>Ordenhas, lactação, qualidade, alimentação e venda do leite</small></span></label>
+        <p class="aviso">Financeiro, estoque e compras, máquinas e diesel, contratos, patrimônio, chuvas, agenda, backup e lixeira fazem parte de todos os planos.</p>
+      </div>
+      <div class="preco" aria-live="polite">
+        <h3 id="plano-nome">Integrare Agrícola</h3>
+        <p class="valor" id="plano-valor"></p>
+        <div class="cobranca" role="group" aria-label="Forma de cobrança">
+          <button type="button" data-c="mensal" aria-pressed="true">Mensal</button>
+          <button type="button" data-c="anual" aria-pressed="false">Anual</button>
+        </div>
+        <p id="plano-economia"></p>
+        <div class="parcelas" id="parcelas" hidden>
+          <label for="nparc" class="sr">Parcelas no cartão</label>
+          <select id="nparc"></select>
+          <p id="plano-parcela"></p>
+        </div>
+        <a class="btn btn-trigo" href="/" style="margin-top:6px">Criar minha conta</a>
+        <p class="aviso-plano">Valores em avaliação, apresentados como proposta. Hoje o cadastro no Integrare é gratuito e esta página não gera nenhuma cobrança.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="historia" id="historia">
+  <div class="wrap">
+    <h2>Por trás de cada propriedade, existe uma história.</h2>
+    <div class="texto">
+      <p>Uma história de trabalho, de madrugadas, de mãos calejadas, de esperança a cada plantio e de incertezas a cada safra. Uma história construída por famílias que, muitas vezes, dedicaram gerações inteiras para conquistar aquilo que possuem hoje.</p>
+      <p class="destaque">O Integrare nasceu da necessidade de um produtor rural.</p>
+      <p>Surgiu dentro de uma propriedade, a partir das dificuldades enfrentadas diariamente para organizar informações, controlar despesas, acompanhar a produção e compreender os verdadeiros resultados de cada atividade.</p>
+      <p>Entre anotações em cadernos, planilhas, notas fiscais e informações guardadas na memória, surgiu a necessidade de encontrar uma forma mais simples e eficiente de administrar aquilo que foi construído com tanto esforço.</p>
+      <p>O que começou como uma solução para a própria realidade se transformou em um propósito maior: levar essa mesma facilidade a outros produtores que compartilham dos mesmos desafios.</p>
+      <p>Conhecemos a realidade do campo porque fazemos parte dela. Sabemos o que é investir sem ter a certeza de colher, acompanhar cada mudança no tempo, enfrentar dificuldades e, mesmo diante das incertezas, encontrar forças para recomeçar.</p>
+      <p>Sabemos também que, para o produtor rural, a propriedade representa muito mais do que uma fonte de renda. Representa suas raízes, seus sonhos, suas conquistas, o legado de seus pais e o futuro de seus filhos.</p>
+      <p>Foi com esse sentimento que desenvolvemos o Integrare, unindo a experiência do campo à tecnologia, sem perder a essência e a simplicidade de quem produz.</p>
+      <p>Porque existem coisas que nenhuma tecnologia é capaz de substituir: o amor pela terra, o conhecimento adquirido ao longo dos anos e o orgulho de ser produtor rural.</p>
+      <p>Você cuida da terra, do rebanho e do futuro da sua família. Nós queremos ajudar você a cuidar de tudo aquilo que construiu com tanto esforço e dedicação, simplificando a administração da sua propriedade e trazendo mais segurança para cada decisão.</p>
+      <p class="fecho">Para que o trabalho de hoje continue sendo o legado de amanhã.</p>
+      <a class="btn btn-mata" href="/">Entrar no Integrare</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="fim">
+  <div class="wrap">
+    <span class="marca">
+      <svg width="30" height="25" viewBox="0 0 100 82" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="50" cy="7" r="5.5" fill="#F4F4F1"/><path d="M9 77 50 19l41 58" stroke="#F4F4F1" stroke-width="7.5"/><path d="M24 77 50 41l26 36" stroke="#8DBB7E" stroke-width="7.5"/><path d="M38 77 50 60l12 17" stroke="#D2B36C" stroke-width="7.5"/></svg>
+      INTEGRARE
+    </span>
+    <p>Gestão &amp; inteligência agropecuária. Telas e números desta página são exemplos fictícios; preços e período de teste são propostas comerciais em avaliação.</p>
+  </div>
+</footer>
+
+<script>
+(function(){
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const num = (v, d = 0) => (Number.isFinite(v) ? v : 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const brl = (v) => (Number.isFinite(v) ? v : 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const val = (id) => { const n = parseFloat($('#' + id).value); return Number.isFinite(n) && n > 0 ? n : 0; };
+
+  // menu móvel
+  const mb = $('.menu-btn'), menu = $('#menu');
+  mb.addEventListener('click', () => { const a = menu.classList.toggle('aberto'); mb.setAttribute('aria-expanded', a); });
+  $$('#menu a').forEach((a) => a.addEventListener('click', () => { menu.classList.remove('aberto'); mb.setAttribute('aria-expanded', 'false'); }));
+
+  // abas acessíveis (setas do teclado)
+  $$('[role=tablist]').forEach((lista) => {
+    const tabs = $$('[role=tab]', lista);
+    const ativar = (t) => {
+      tabs.forEach((x) => { const sel = x === t; x.setAttribute('aria-selected', sel); x.tabIndex = sel ? 0 : -1; document.getElementById(x.getAttribute('aria-controls')).hidden = !sel; });
+    };
+    tabs.forEach((t, i) => {
+      t.addEventListener('click', () => ativar(t));
+      t.addEventListener('keydown', (e) => {
+        const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!d) return; e.preventDefault(); const n = tabs[(i + d + tabs.length) % tabs.length]; ativar(n); n.focus();
+      });
+    });
+  });
+
+  // mapa
+  const TALHOES = [['Sede', '20,0 ha', 'Soja'], ['Açude', '15,5 ha', 'Milho'], ['Fundo', '18,2 ha', 'Soja']];
+  $$('.mapa .talhao').forEach((p) => {
+    const sel = () => {
+      $$('.mapa .talhao').forEach((x) => x.setAttribute('aria-pressed', x === p));
+      const t = TALHOES[+p.dataset.t]; $('#f-nome').textContent = t[0]; $('#f-area').textContent = t[1]; $('#f-cult').textContent = t[2];
+    };
+    p.addEventListener('click', sel);
+    p.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sel(); } });
+  });
+
+  // simulação de plantio (mesmas fórmulas de planejarPlantio no Integrare)
+  const SEM_SACA = 125000;
+  const PADRAO = { area: 14.68, esp: 50, smetro: 10.9, inc: 0, pSem: 307.35, dInoc: 1.36, pInoc: 9.9, dBase: 230, pBase: 5, dKcl: 130, pKcl: 2.84, outras: 0 };
+  const CEN = [
+    { nome: 'Pessimista', preco: 105, prod: 45 },
+    { nome: 'Intermediário', preco: 115, prod: 60 },
+    { nome: 'Otimista', preco: 125, prod: 75 },
+  ];
+  let contratos = [];
+
+  const cenEl = $('#cenarios');
+  CEN.forEach((c, i) => {
+    const d = document.createElement('div'); d.className = 'cenario';
+    d.innerHTML = '<h4>' + c.nome + '</h4>' +
+      '<label>Preço (R$/sc)<input type="number" min="0" step="0.5" data-cp="' + i + '" value="' + c.preco + '"></label>' +
+      '<label>Produção (sc/ha)<input type="number" min="0" step="0.5" data-cq="' + i + '" value="' + c.prod + '"></label>' +
+      '<div class="r">Custo da safra<b data-custo="' + i + '"></b></div>' +
+      '<div class="r"><span data-rot="' + i + '">Sobram após os gastos</span><b data-sobra="' + i + '"></b></div>';
+    cenEl.append(d);
+  });
+
+  function desenharContratos() {
+    const box = $('#contratos'); box.replaceChildren();
+    contratos.forEach((c, i) => {
+      const d = document.createElement('div'); d.className = 'contrato';
+      d.innerHTML = '<label>Área arrendada (ha)<input type="number" min="0" step="0.01" value="' + c.area + '"></label>' +
+        '<label>Unidade do contrato<select><option value="scha">Sacas de soja por ha</option><option value="rha">Reais por ha</option><option value="sct">Sacas de soja no total</option><option value="rt">Reais no total</option></select></label>' +
+        '<label>Valor do contrato<input type="number" min="0" step="0.5" value="' + c.valor + '"></label>' +
+        '<button type="button" class="remover" aria-label="Remover contrato ' + (i + 1) + '">Remover</button>';
+      const [ia, sel, iv] = [d.querySelector('input'), d.querySelector('select'), d.querySelectorAll('input')[1]];
+      sel.value = c.unidade;
+      ia.addEventListener('input', () => { c.area = ia.value; calcular(); });
+      iv.addEventListener('input', () => { c.valor = iv.value; calcular(); });
+      sel.addEventListener('change', () => { c.unidade = sel.value; calcular(); });
+      d.querySelector('.remover').addEventListener('click', () => { contratos.splice(i, 1); desenharContratos(); calcular(); });
+      box.append(d);
+    });
+    $('#sem-contrato').hidden = contratos.length > 0;
+  }
+  $('#add-contrato').addEventListener('click', () => { contratos.push({ area: val('area') || '', unidade: 'scha', valor: 8 }); desenharContratos(); calcular(); });
+
+  // arrendamento em R$ no talhão para um preço de saca
+  function arrendamento(preco) {
+    return contratos.reduce((s, c) => {
+      const a = parseFloat(c.area) || 0, v = parseFloat(c.valor) || 0;
+      if (c.unidade === 'scha') return s + a * v * preco;
+      if (c.unidade === 'rha') return s + a * v;
+      if (c.unidade === 'sct') return s + v * preco;
+      return s + v;
+    }, 0);
+  }
+
+  function calcular() {
+    const area = val('area'), esp = val('esp'), inc = val('inc');
+    const metrosHa = esp > 0 ? 1e6 / esp : 0;
+    const semHa = val('smetro') * metrosHa;
+    const semHaTot = semHa * (1 + inc / 100);
+    const sementes = Math.round(semHaTot * area);
+    const sacas = sementes / SEM_SACA;
+    const cSem = sacas * val('pSem');
+    const doses = val('dInoc') * area, cInoc = doses * val('pInoc');
+    const kgBase = val('dBase') * area, cBase = kgBase * val('pBase');
+    const kgKcl = val('dKcl') * area, cKcl = kgKcl * val('pKcl');
+    const total = cSem + cInoc + cBase + cKcl;
+    const porHa = area > 0 ? total / area : 0;
+
+    $('#res-sementes').textContent = num(metrosHa * area) + ' metros lineares · ' + num(semHaTot) + ' sementes/ha · ' + num(sacas, 1) + ' sacas de 125 mil sementes';
+    const linhas = [
+      ['Sementes', num(sementes) + ' sementes', cSem],
+      ['Coinoculação', num(doses, 2) + ' doses', cInoc],
+      ['Adubação de base 06-36-10', num(kgBase, 1) + ' kg', cBase],
+      ['Cloreto de potássio', num(kgKcl, 1) + ' kg', cKcl],
+    ];
+    $('#tab-insumos').innerHTML = linhas.map((l) => '<tr><td>' + l[0] + '</td><td>' + l[1] + '</td><td>' + brl(l[2]) + '</td></tr>').join('');
+    $('#t-ha').textContent = brl(porHa) + '/ha';
+    $('#t-total').textContent = brl(total);
+
+    const N = val('dBase') * 0.06, P = val('dBase') * 0.36, K = val('dBase') * 0.10 + val('dKcl') * 0.60;
+    $('#tab-nutr').innerHTML = [['N', N], ['P₂O₅', P], ['K₂O', K]].map((x) => '<tr><td>' + x[0] + '</td><td>' + num(x[1], 1) + '</td><td>' + num(x[1] * area, 1) + ' kg</td></tr>').join('');
+
+    const outras = parseFloat($('#outras').value) || 0;
+    const res = CEN.map((c, i) => {
+      const preco = parseFloat($('[data-cp="' + i + '"]').value) || 0;
+      const prod = parseFloat($('[data-cq="' + i + '"]').value) || 0;
+      const arr = arrendamento(preco);
+      const custoHaR = area > 0 ? (total + outras + arr) / area : 0;
+      const custoSc = preco > 0 ? custoHaR / preco : 0;
+      return { preco, prod, arr, custoSc, sobra: prod - custoSc };
+    });
+    res.forEach((r, i) => {
+      $('[data-custo="' + i + '"]').textContent = num(r.custoSc, 2) + ' sc/ha';
+      const b = $('[data-sobra="' + i + '"]');
+      b.textContent = num(Math.abs(r.sobra), 2) + ' sc/ha';
+      b.classList.toggle('neg', r.sobra < 0);
+      $('[data-rot="' + i + '"]').textContent = r.sobra < 0 ? 'Faltam para cobrir os gastos' : 'Sobram após os gastos';
+    });
+
+    const mid = res[1];
+    const partes = [['Fertilizantes', cBase + cKcl, '#be9f5c'], ['Sementes', cSem, '#2e6a48'], ['Inoculante', cInoc, '#6b9a5e'], ['Outras despesas', outras, '#2f6378'], ['Arrendamento', mid.arr, '#7a5538']];
+    const soma = partes.reduce((s, p) => s + p[1], 0);
+    $('#part').innerHTML = partes.map((p) => {
+      const pc = soma > 0 ? (p[1] / soma) * 100 : 0;
+      return '<div class="item" style="--v:' + pc.toFixed(2) + '%;--c:' + p[2] + '"><span>' + p[0] + '</span><span>' + brl(p[1]) + '</span><span>' + num(pc, 2) + '%</span><i></i></div>';
+    }).join('') + '<div class="item"><b>Total</b><b>' + brl(soma) + '</b><span></span></div>';
+
+    const max = Math.max(1, ...res.map((r) => Math.max(r.prod, r.custoSc)));
+    $('#colunas').innerHTML = res.map((r) =>
+      '<div class="g"><div class="par">' +
+      '<i style="height:' + (r.prod / max * 86).toFixed(1) + '%;background:#2e6a48"><span>' + num(r.prod, 1) + '</span></i>' +
+      '<i style="height:' + (r.custoSc / max * 86).toFixed(1) + '%;background:#be9f5c"><span>' + num(r.custoSc, 1) + '</span></i>' +
+      '</div></div>').join('');
+  }
+  $$('#plantio input').forEach((i) => i.addEventListener('input', calcular));
+  $('#restaurar').addEventListener('click', () => {
+    Object.entries(PADRAO).forEach(([k, v]) => { $('#' + k).value = v; });
+    CEN.forEach((c, i) => { $('[data-cp="' + i + '"]').value = c.preco; $('[data-cq="' + i + '"]').value = c.prod; });
+    contratos = []; desenharContratos(); calcular();
+  });
+  calcular();
+
+  // funcionalidades (conferidas com os módulos do Integrare)
+  const C = { agro: '#2e6a48', corte: '#7a5538', leite: '#2f6378', geral: '#5f6283', forr: '#647f35' };
+  const ATIV = { agro: 'Agricultura', corte: 'Pecuária de corte', leite: 'Pecuária de leite', geral: 'Todos os planos', forr: 'Corte e leite' };
+  const MODS = [
+    ['agro', 'Talhões e mapas', 'Organize as áreas de cada propriedade e consulte a ficha de cada talhão.', ['Importação de mapas KML e KMZ', 'Área do contorno e área semeada', 'Ficha e relatório do talhão em PDF'], 'Várias propriedades na mesma conta, cada uma com seus talhões e safras.'],
+    ['agro', 'Planejamento de safras', 'Defina culturas, cultivares e datas previstas antes de plantar.', ['Safras e safra em consulta', 'Planejamento por talhão, cultivar e consórcio', 'Produtividade esperada e datas de plantio e colheita'], 'Organiza a safra antes da primeira compra.'],
+    ['agro', 'Plantio', 'Sementes, população, inoculação e adubação calculadas a partir da área e das doses.', ['Metros lineares, sementes/ha e incremento', 'Sacas, kg e big bags de sementes', 'Nutrientes aplicados e estoque previsto'], 'Preços e composição dos adubos vêm das compras lançadas.'],
+    ['agro', 'Aplicações', 'Registre defensivos, adjuvantes e biológicos por talhão com dose e custo.', ['Custo por hectare de cada aplicação', 'Princípio ativo ao lado do produto', 'Próximas aplicações e carência'], 'O estoque é baixado conforme as doses aplicadas.'],
+    ['agro', 'Fertilidade do solo', 'Interpretação de análises químicas pelo Manual de Calagem e Adubação RS/SC (CQFS, 2016).', ['Amostras de 0–10 e 10–20 cm', 'Interpretação automática por talhão', 'Recomendação de calagem e adubação'], 'Exclusivo para solos do Rio Grande do Sul e de Santa Catarina.'],
+    ['agro', 'Rotação, pragas e doenças', 'Consulte a sequência de culturas e os monitoramentos da lavoura.', ['Rotação de culturas por talhão', 'Monitoramento de pragas e doenças', 'Histórico de aplicações'], 'Ajuda a decidir a próxima cultura e o momento de aplicar.'],
+    ['agro', 'Colheitas e grãos', 'Lance as cargas e acompanhe produção, umidade, impureza e comercialização.', ['Sacas e sc/ha por talhão e cultura', 'Umidade e impureza ponderadas', 'Comercialização de grãos'], 'Avisa quando a mesma nota de colheita é lançada duas vezes.'],
+    ['agro', 'Ranking de talhões e cultivares', 'Qual talhão produziu mais? Compare áreas e variedades da safra.', ['Ranking de talhões', 'Desempenho de cultivares', 'Comparativo entre safras'], 'Mostra onde vale repetir a cultivar e onde rever o manejo.'],
+    ['agro', 'Simulação de rentabilidade', 'Quantas sacas por hectare cobrem os custos lançados em cada cenário.', ['Custo em sacas por hectare com arrendamento', 'Cenários pessimista, intermediário e otimista', 'Exportação em PDF e Excel'], 'Inclui ponto de equilíbrio e preço mínimo da saca.'],
+    ['agro', 'Cotações e preços de compra', 'Mercado de grãos na Visão geral e histórico de compra de insumos.', ['Soja, milho e trigo em Chicago', 'Compra X Preço entre fornecedores', 'Histórico de preços'], 'Fontes gratuitas e identificadas, com a última cotação guardada.'],
+    ['corte', 'Rebanho', 'Cadastro individual e por lote, com ficha do animal.', ['Animais, brincos e lotes', 'Matrizes, reprodutores e engorda', 'Custo e lucro do animal'], 'Crias nascidas vivas entram no rebanho sozinhas.'],
+    ['corte', 'Pesagens e ganho de peso', 'Veja quanto o gado ganhou por dia sem abrir cada ficha.', ['Pesagem coletiva por lote', 'Peso anterior, atual e dias entre pesagens', 'GMD em kg/dia'], 'A pesagem atualiza o peso do animal.'],
+    ['corte', 'Reprodução e manejos', 'Acompanhe crias, coberturas e manejos sanitários.', ['Reprodução e crias', 'Manejo animal com foto', 'Mercado do boi gordo e do RS'], 'Cotações de boi gordo (Cepea, Scot, Datagro) e do Orelhano na Visão geral.'],
+    ['leite', 'Produção de leite', 'Controle a produção individual de cada vaca.', ['Até três ordenhas por dia', 'Leite descartado separado do vendável', 'Ficha da vaca e lactação'], 'Registro rápido para lançar a ordenha do dia.'],
+    ['leite', 'Qualidade e venda do leite', 'Acompanhe a atividade leiteira da ordenha à venda.', ['Qualidade do leite', 'Reprodução e sanidade', 'Vendas de leite'], 'Mostra o resultado da atividade leiteira.'],
+    ['forr', 'Forragens e alimentação', 'Integre pastagens, alimentos e consumo dos animais.', ['Pastagens, silagem, feno e pré-secados', 'Rações, minerais e suplementos', 'Estoque de alimentos e consumo'], 'O consumo aparece na ficha do animal e do lote.'],
+    ['forr', 'Pastagens e perdas', 'Veja como as pastagens são usadas e o destino da forragem.', ['Utilização das pastagens', 'Consumo de alimentos', 'Perdas de alimentos'], 'Ajuda a dimensionar a reserva de alimento.'],
+    ['geral', 'Compras e estoque', 'Controle entradas, saldo e uso dos produtos.', ['Importação de nota fiscal por XML', 'Sementes, adubos, defensivos e produtos pecuários', 'Inventário e ajustes de estoque'], 'A importação automática é feita somente por XML.'],
+    ['geral', 'Financeiro', 'Receitas, despesas e resultado da propriedade.', ['Contas a pagar e a receber', 'Financiamentos e receitas passivas', 'Resultados por safra, talhão e cultura'], 'Saiba quanto investiu, produziu e ganhou.'],
+    ['geral', 'Máquinas e diesel', 'Organize a frota e os custos das operações.', ['Cadastro de máquinas e implementos', 'Horas trabalhadas e manutenções', 'Compras de diesel e abastecimentos'], 'O saldo de diesel é calculado pelas compras e abastecimentos.'],
+    ['geral', 'Chuvas e previsão', 'Histórico de chuva e previsão do tempo da propriedade.', ['Registro pluviométrico por ponto', 'Acumulados e dias com registro por safra', 'Previsão por talhão'], 'A média diária considera os pontos registrados, sem tratar ausência como zero.'],
+    ['geral', 'Contratos e patrimônio', 'Organize bens e compromissos da propriedade.', ['Arrendamentos em sacas ou reais', 'Contratos e vencimentos', 'Imóveis, veículos e máquinas'], 'Cada contrato mostra as parcelas e os vencimentos.'],
+    ['geral', 'Agenda, backup e lixeira', 'Compromissos, notificações e proteção dos registros.', ['Agenda e notificações', 'Backup e relatórios em PDF', 'Lixeira para recuperar registros'], 'Registros apagados podem ser restaurados.'],
+  ];
+  const FILTROS = [['todos', 'Todos os módulos'], ['agro', 'Agricultura'], ['corte', 'Pecuária de corte'], ['leite', 'Pecuária de leite'], ['geral', 'Gestão geral']];
+  let filtro = 'todos';
+  const fbox = $('#filtros');
+  FILTROS.forEach(([v, t]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.dataset.v = v; b.setAttribute('aria-pressed', v === filtro);
+    b.addEventListener('click', () => { filtro = v; $$('button', fbox).forEach((x) => x.setAttribute('aria-pressed', x === b)); render(); });
+    fbox.append(b);
+  });
+  const sem = (s) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  function render() {
+    const q = sem($('#q').value.trim());
+    const lista = MODS.filter((m) => {
+      const passa = filtro === 'todos' || m[0] === filtro || (m[0] === 'forr' && (filtro === 'corte' || filtro === 'leite'));
+      return passa && (!q || sem([m[1], m[2], ...m[3], m[4]].join(' ')).includes(q));
+    });
+    $('#contagem').textContent = lista.length === 1 ? '1 módulo encontrado' : lista.length + ' módulos encontrados';
+    const box = $('#modulos'); box.replaceChildren();
+    if (!lista.length) { const d = document.createElement('div'); d.className = 'sem-res'; d.textContent = 'Nenhum módulo com esse termo. Tente outra palavra ou limpe a busca.'; box.append(d); return; }
+    lista.forEach((m) => {
+      const a = document.createElement('article'); a.className = 'modulo'; a.style.setProperty('--c', C[m[0]]);
+      const el = (tag, txt, cls) => { const e = document.createElement(tag); e.textContent = txt; if (cls) e.className = cls; return e; };
+      const ul = document.createElement('ul'); m[3].forEach((i) => ul.append(el('li', i)));
+      const det = document.createElement('details'); det.append(el('summary', 'Como ajuda'), el('p', m[4]));
+      a.append(el('span', ATIV[m[0]], 'ativ'), el('h3', m[1]), el('p', m[2]), ul, det);
+      box.append(a);
+    });
+  }
+  $('#q').addEventListener('input', render);
+  $('#limpar').addEventListener('click', () => { $('#q').value = ''; filtro = 'todos'; $$('button', fbox).forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === 'todos')); render(); $('#q').focus(); });
+  render();
+
+  // planos (proposta em avaliação)
+  const PLANOS = { agro: ['Integrare Agrícola', 79.9], corte: ['Integrare Corte', 59.9], leite: ['Integrare Leite', 59.9], 'agro+corte': ['Agricultura + Corte', 119.9], 'agro+leite': ['Agricultura + Leite', 119.9], 'corte+leite': ['Corte + Leite', 99.9], 'agro+corte+leite': ['Integrare Completo', 149.9] };
+  let cobranca = 'mensal';
+  const nparc = $('#nparc');
+  for (let i = 1; i <= 12; i++) { const o = document.createElement('option'); o.value = i; o.textContent = i === 1 ? 'À vista no cartão' : i + 'x no cartão'; nparc.append(o); }
+  nparc.value = 12;
+  function plano() {
+    const k = $$('.atividade input:checked').map((i) => i.value).join('+');
+    const p = PLANOS[k]; const anual = cobranca === 'anual';
+    $('#plano-nome').textContent = p ? p[0] : 'Selecione uma atividade';
+    $('#plano-valor').innerHTML = p ? brl(anual ? p[1] * 10 : p[1]) + ' <small>/' + (anual ? 'ano' : 'mês') + '</small>' : '—';
+    $('#plano-economia').textContent = !p ? 'Marque uma ou mais atividades para ver o valor.' : anual ? '12 meses pelo preço de 10: economia de ' + brl(p[1] * 2) + ' em relação às mensalidades.' : 'No plano anual, 2 meses saem de graça e dá para parcelar em até 12x no cartão.';
+    $('#parcelas').hidden = !(p && anual);
+    if (p && anual) {
+      const cents = Math.round(p[1] * 100) * 10, n = +nparc.value, parte = Math.floor(cents / n), resto = cents % n;
+      $('#plano-parcela').textContent = resto ? resto + 'x de ' + brl((parte + 1) / 100) + ' e ' + (n - resto) + 'x de ' + brl(parte / 100) : n + 'x de ' + brl(parte / 100);
+    }
+  }
+  $$('.atividade input').forEach((i) => i.addEventListener('change', plano));
+  $$('.cobranca button').forEach((b) => b.addEventListener('click', () => { cobranca = b.dataset.c; $$('.cobranca button').forEach((x) => x.setAttribute('aria-pressed', x === b)); plano(); }));
+  nparc.addEventListener('change', plano);
+  plano();
+})();
+</script>
+</body>
+</html>
