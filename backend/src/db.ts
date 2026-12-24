@@ -87,6 +87,13 @@ async function sqliteDriver(): Promise<Driver> {
       updated_at TEXT NOT NULL DEFAULT ''
     );
     CREATE INDEX IF NOT EXISTS records_farm_section ON records(farm_id, section);
+    CREATE TABLE IF NOT EXISTS mercado (
+      chave TEXT NOT NULL,
+      dia TEXT NOT NULL,
+      dados TEXT NOT NULL,
+      atualizado TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY (chave, dia)
+    );
   `);
   const exec: Exec = {
     async all(sql, params = []) {
@@ -199,6 +206,14 @@ async function tidbDriver(url: string): Promise<Driver> {
       created_at VARCHAR(30) NOT NULL DEFAULT '',
       updated_at VARCHAR(30) NOT NULL DEFAULT '',
       INDEX records_farm_section (farm_id, section)
+    )`,
+    // cotações de mercado (comuns a todos os usuários): última leitura de cada fonte e histórico diário
+    `CREATE TABLE IF NOT EXISTS mercado (
+      chave VARCHAR(80) NOT NULL,
+      dia VARCHAR(10) NOT NULL,
+      dados MEDIUMTEXT NOT NULL,
+      atualizado VARCHAR(30) NOT NULL DEFAULT '',
+      PRIMARY KEY (chave, dia)
     )`,
   ];
   for (const sql of ddl) await pool.query(sql);
@@ -373,6 +388,28 @@ export const store = {
   },
   async deleteAllRecords(farmId: string) {
     await (await q()).run('DELETE FROM records WHERE farm_id = ?', [farmId]);
+  },
+  // ---- cotações de mercado (uma linha por fonte e dia)
+  async mercadoSalvar(chave: string, dia: string, dados: unknown) {
+    await this.transaction(async () => {
+      await (await q()).run('DELETE FROM mercado WHERE chave = ? AND dia = ?', [chave, dia]);
+      await (await q()).run('INSERT INTO mercado (chave, dia, dados, atualizado) VALUES (?, ?, ?, ?)', [chave, dia, JSON.stringify(dados), now()]);
+    });
+  },
+  /** Linhas da fonte a partir de `desde` (AAAA-MM-DD), da mais antiga para a mais nova. */
+  async mercadoLer<T>(chave: string, desde = ''): Promise<{ dia: string; dados: T; atualizado: string }[]> {
+    const rows = await (await q()).all('SELECT dia, dados, atualizado FROM mercado WHERE chave = ? AND dia >= ? ORDER BY dia', [chave, desde]);
+    return rows.map((r) => ({ dia: String(r.dia), dados: JSON.parse(String(r.dados)) as T, atualizado: String(r.atualizado ?? '') }));
+  },
+  async mercadoUltimos<T>(chave: string, n: number): Promise<{ dia: string; dados: T; atualizado: string }[]> {
+    const rows = await (await q()).all('SELECT dia, dados, atualizado FROM mercado WHERE chave = ? ORDER BY dia DESC LIMIT ?', [chave, n]);
+    return rows.map((r) => ({ dia: String(r.dia), dados: JSON.parse(String(r.dados)) as T, atualizado: String(r.atualizado ?? '') }));
+  },
+  /** Mantém só as `manter` linhas mais recentes da fonte. */
+  async mercadoPodar(chave: string, manter: number) {
+    const dias = (await this.mercadoUltimos(chave, manter)).map((r) => r.dia);
+    if (dias.length < manter) return;
+    await (await q()).run('DELETE FROM mercado WHERE chave = ? AND dia < ?', [chave, dias[dias.length - 1]]);
   },
   /** Tudo que rodar dentro de `fn` vai junto (commit) ou é desfeito (rollback). */
   async transaction<T>(fn: () => Promise<T>): Promise<T> {

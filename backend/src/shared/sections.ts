@@ -477,7 +477,7 @@ const list: Section[] = [
       f('proximaData', 'Data da próxima aplicação', 'date', false, undefined, { showIf: (r) => r.semProxima !== 'Sem próxima aplicação prevista', hint: 'Data planejada da entrada (diferente da carência dos produtos)' }),
       f('obs', 'Observações', 'textarea'),
       f('produto', 'Produtos', 'text', false, undefined, { computed: true }),
-      f('custoHa', 'Custo por ha (R$)', 'number', false, undefined, { computed: true }),
+      f('custoHa', 'Custo por hectare (R$/ha)', 'number', false, undefined, { computed: true, mediaPor: 'area' }),
       f('custo', 'Custo total (R$)', 'number', false, undefined, { computed: true }),
       f('agenda', 'Histórico da programação', 'text', false, undefined, { computed: true }),
       // registros anteriores (um produto por aplicação)
@@ -487,7 +487,8 @@ const list: Section[] = [
       f('precoFonte', 'Origem do preço (antigo)', 'text', false, undefined, { computed: true }),
       f('quantidadeTotal', 'Quantidade total (antigo)', 'text', false, undefined, { computed: true }),
     ],
-    columns: ['data', 'talhao', 'cultura', 'tipo', 'produto', 'area', 'custo'],
+    // custo por hectare = custo total ÷ hectares aplicados (o total fica em "Ver indicadores")
+    columns: ['data', 'talhao', 'cultura', 'tipo', 'produto', 'area', 'custoHa'],
   },
   {
     key: 'precos',

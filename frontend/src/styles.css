@@ -1722,7 +1722,7 @@ td.acoes { white-space: nowrap; }
 /* tabelas de aplicações e plantios: colunas centralizadas, produtos e cultivares em tópicos */
 .tabela-aplicacoes th, .tabela-aplicacoes td, .tabela-plantios th, .tabela-plantios td { text-align: center; vertical-align: middle; padding: 6px 8px; }
 .tabela-aplicacoes td.col-lista, .tabela-aplicacoes th.col-lista, .tabela-plantios td.col-lista, .tabela-plantios th.col-lista,
-.tabela-aplicacoes td.col-ind, .tabela-plantios td.col-ind, .tabela-aplicacoes th:nth-last-child(2), .tabela-plantios th:nth-last-child(2) { text-align: left; }
+.tabela-aplicacoes td.col-ind, .tabela-plantios td.col-ind, .tabela-plantios th:nth-last-child(2) { text-align: left; }
 .tabela-aplicacoes td.acoes, .tabela-plantios td.acoes { text-align: right; }
 ul.lista-celula { margin: 0; padding-left: 14px; font-size: var(--t-xs); line-height: 1.35; min-width: 150px; max-width: 240px; }
 ul.lista-celula li { margin: 0; overflow-wrap: anywhere; }
@@ -2467,23 +2467,11 @@ td .sem-registro { color: var(--tinta-2, #6B7A70); font-style: italic; font-size
 .cotacoes-mercado.aberto { color: #1F6B45; background: #E5F2EA; }
 .cotacoes-mercado.fechado { color: #6B7A70; background: #EEF1EF; }
 .cotacoes-bolsa { margin: -4px 0 10px; }
-.cotacoes-grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }
-.cotacao { border: 1px solid var(--linha); border-radius: var(--r-campo, 10px); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; text-align: center; align-items: center; background: var(--papel); }
-.cotacao-nome { display: flex; flex-direction: column; align-items: center; }
-.cotacao-nome small { color: var(--tinta-2); font-size: var(--t-xs); }
 .cotacao-preco { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
 .cotacao-var { font-size: var(--t-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
-.cotacao.alta .cotacao-var { color: #1F7A4A; }
-.cotacao.queda .cotacao-var { color: #B0362A; }
-.cotacao.estavel .cotacao-var { color: #6B7A70; }
-.cotacao small { font-size: 11.5px; }
-.cotacao-acoes { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin-top: 4px; }
 .link-externo { display: inline-flex; align-items: center; gap: 4px; font-size: var(--t-sm); color: var(--mata-clara, #28604E); font-weight: 600; }
 .cotacoes-fonte { margin: 10px 0 0; }
-.cotacoes-desatualizada { color: #8A5A00; }
 .cotacoes-rodape { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--linha); }
-.cotacao-grafico { margin-top: 12px; border: 1px solid var(--linha); border-radius: var(--r-campo, 10px); padding: 10px 12px; }
-.cotacao-grafico-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 
 /* previsão: coordenadas de talhão sem mapa */
 .coord-talhao { margin-top: 10px; padding: 12px; border: 1px dashed var(--linha, #d6ddd8); border-radius: 10px; }
@@ -2497,10 +2485,6 @@ td .sem-registro { color: var(--tinta-2, #6B7A70); font-style: italic; font-size
 .cotacao-item { border: 1px solid var(--linha); border-radius: var(--r-campo, 10px); padding: 10px 12px 8px; background: var(--papel); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .cotacao-item-topo { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .cotacao-item-topo small { font-size: var(--t-xs); }
-.cotacao-quote { height: 62px; overflow: hidden; }
-.cotacao-quote iframe { height: 62px !important; }
-.cotacao-widget { min-height: 120px; }
-.cotacao-widget iframe { display: block; }
 .cotacao-item-rodape { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; font-size: 11.5px; }
 
 /* importação: colar o XML */
@@ -2508,3 +2492,68 @@ td .sem-registro { color: var(--tinta-2, #6B7A70); font-style: italic; font-size
 .nfe-colar { display: flex; flex-direction: column; gap: 8px; }
 .nfe-colar textarea { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; min-height: 180px; resize: vertical; width: 100%; }
 .nfe-colar-rodape { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+
+/* ---------------- cotações de mercado (V23) ---------------- */
+.cotacoes-mercado-secao { margin-top: 20px; display: flex; flex-direction: column; gap: 16px; }
+.secao-titulo { font-size: var(--t-lg, 18px); margin: 0; color: var(--tinta); }
+@media (min-width: 900px) { .cotacoes-lista { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.cotacao-item-topo { align-items: center; flex-wrap: wrap; }
+.cotacao-item-topo strong { font-size: var(--t-md, 15px); }
+.cotacao-item-topo small { margin-right: auto; }
+.cotacao-tipo { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #EEF1EF; color: #4D5C53; }
+.cotacao-tipo.intradiaria { background: #E7F0F7; color: #2F5F86; }
+.cotacao-valor { display: flex; align-items: baseline; gap: 6px; }
+.cotacao-valor small { color: var(--tinta-2); font-size: var(--t-xs); }
+.cotacao-item .cotacao-preco { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.cotacao-item .cotacao-var { font-size: var(--t-sm); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cotacao-item.alta .cotacao-var, .var-alta { color: #1F7A4A; }
+.cotacao-item.queda .cotacao-var, .var-queda { color: #B0362A; }
+.cotacao-item.estavel .cotacao-var, .var-estavel { color: #6B7A70; }
+.cotacao-item small { font-size: 11.5px; }
+.cotacao-atraso { color: #8A5A00; }
+.cotacao-grafico-mini { min-height: 92px; margin-top: 4px; }
+.cotacao-grafico-mini p { margin: 8px 0; }
+.cotacoes-links { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; }
+.cotacoes-tempo-real { margin-top: 8px; }
+.investing-widget { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: flex-start; margin-top: 6px; }
+.investing-widget iframe { border: 1px solid var(--linha); border-radius: 8px; max-width: 100%; background: #fff; }
+.investing-widget .small { flex: 1 1 220px; color: var(--tinta-2); }
+.serie-tempo { position: relative; width: 100%; }
+.serie-tempo svg { display: block; touch-action: pan-y; }
+.serie-tempo-dica { position: absolute; top: 2px; right: 4px; background: rgba(255,255,255,.95); border: 1px solid var(--linha); border-radius: 6px; padding: 3px 8px; font-size: 11.5px; display: flex; flex-direction: column; gap: 1px; pointer-events: none; font-variant-numeric: tabular-nums; }
+.serie-tempo-dica i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+.mercado-sub { margin: -4px 0 10px; }
+.mercado-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 500px), 1fr)); gap: 14px; }
+.tabela-mercado td, .tabela-mercado th { white-space: nowrap; }
+.mercado-grupo h4, .mercado-historico h4 { margin: 4px 0 6px; font-size: var(--t-sm); }
+.mercado-grupo h4 small { font-weight: 400; }
+.tabela-mercado { width: 100%; font-size: var(--t-sm); }
+.tabela-mercado td.num, .tabela-mercado th:nth-child(n+3) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mercado-historico { margin-top: 12px; }
+.mercado-historico .campo { max-width: 460px; margin-bottom: 6px; }
+.indicador-boi { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: baseline; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--r-campo, 10px); background: var(--papel); margin-bottom: 10px; }
+.indicador-boi > div { display: flex; flex-direction: column; }
+.indicador-boi strong { font-size: 22px; font-variant-numeric: tabular-nums; }
+.indicador-boi > small { flex-basis: 100%; }
+.filtro-ufs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 12px; }
+.filtro-ufs .chip { border: 1px solid var(--linha); background: var(--papel); color: var(--tinta); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: var(--t-xs); cursor: pointer; }
+.filtro-ufs .chip.ativo { background: var(--mata-clara, #28604E); border-color: var(--mata-clara, #28604E); color: #fff; }
+.indicador-valor { white-space: nowrap; }
+.mercado-grupo .tabela-wrap { max-height: 380px; overflow: auto; }
+
+/* aplicações (V24): produtos com princípio ativo na mesma linha, colunas centralizadas, sem coluna Indicadores */
+.tabela-aplicacoes td.sel, .tabela-aplicacoes th.sel { text-align: center; vertical-align: middle; padding-left: 8px; padding-right: 4px; }
+.tabela-aplicacoes td.sel input, .tabela-aplicacoes th.sel input { margin: 0 auto; display: block; }
+.tabela-aplicacoes td.col-data, .tabela-aplicacoes td.col-talhao, .tabela-aplicacoes td.col-cultura, .tabela-aplicacoes td.col-tipo,
+.tabela-aplicacoes td.col-area, .tabela-aplicacoes td.col-custoHa, .tabela-aplicacoes th.col-custoHa, .tabela-aplicacoes th.col-area { text-align: center; vertical-align: middle; }
+.tabela-aplicacoes td.col-talhao ul.lista-celula { display: inline-block; text-align: center; padding-left: 0; list-style: none; min-width: 0; }
+.tabela-aplicacoes td.col-produto ul.lista-celula { max-width: none; min-width: 0; }
+.tabela-aplicacoes td.col-produto li { white-space: nowrap; overflow-wrap: normal; }
+.principio-ativo { color: var(--tinta-2, #6B7A70); font-size: .88em; white-space: nowrap; }
+.tabela-aplicacoes td.col-produto { width: 1%; }
+.tabela-aplicacoes td.col-produto ul.lista-celula { font-size: var(--t-sm); }
+.tabela-aplicacoes .linha-detalhe td { text-align: left; }
+.tabela-aplicacoes th.col-area, .tabela-aplicacoes th.col-custoHa { white-space: normal; min-width: 76px; max-width: 96px; line-height: 1.2; }
+.tabela-aplicacoes td.acoes { white-space: nowrap; }
+.tabela-aplicacoes td.acoes .btn { padding-left: 6px; padding-right: 6px; }
+.produto-cartao { display: block; }

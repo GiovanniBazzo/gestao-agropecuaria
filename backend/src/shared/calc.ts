@@ -1937,7 +1937,7 @@ export function indicadores(section: string, r: Rec, db: Db): string[] {
       for (const p of produtosAplicacao(r))
         if (n(p.dose) && n(r.area)) out.push(`${p.produto}: ${qtdExtenso(n(p.dose) * n(r.area), p.unidade)}${n(p.preco) ? ` · ${money(n(p.dose) * n(r.area) * n(p.preco))}` : ''}`);
       if (r.proximaData && r.semProxima !== 'Sem próxima aplicação prevista') out.push(`próxima${r.proximaEntrada ? ' (' + r.proximaEntrada + ')' : ''} em ${fmtDate(r.proximaData)}`);
-      if (n(r.custo)) out.push(`${money(n(r.custo) / (n(r.area) || 1))}/ha`, `total ${money(n(r.custo))}`);
+      if (n(r.custo)) out.push(`custo por hectare ${money(n(r.custo) / (n(r.area) || 1))}/ha`, `custo total ${money(n(r.custo))}`);
       const c = cargasTanque(r);
       if (c) out.push(`${c} carga(s) de tanque`);
       return out;

@@ -31,6 +31,7 @@ import {
 } from './shared/index.ts';
 import { store, type Farm, type StoredRecord } from './db.ts';
 import { requireAuth, setSession, clearSession } from './auth.ts';
+import { rotasMercado } from './mercado.ts';
 
 export const app = express();
 app.use(express.json({ limit: '8mb' }));
@@ -256,6 +257,9 @@ app.get(
   }),
 );
 
+
+// ---------------- Cotações de mercado (Notícias Agrícolas e Orelhano) ----------------
+rotasMercado(app, wrap);
 
 app.get('/api/farms', wrap(async (req, res) => res.json(await store.farms(req.userId!))));
 app.post(

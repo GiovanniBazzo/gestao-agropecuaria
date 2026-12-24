@@ -1,145 +1,165 @@
-// Painel "Cotações agrícolas" da Visão geral: soja, milho e trigo (referência Bolsa de Chicago — CBOT) em formato de
-// lista de acompanhamento, com widgets gratuitos do TradingView (sem conta, sem chave e sem custo) e acesso ao Investing.com.
-// O Investing.com não permite incorporar as suas cotações em outros sites (bloqueia a exibição em iframe), por isso
-// ele aparece como link; os widgets do TradingView não liberam os contratos da CBOT para sites externos, então são usados
-// os CFDs da Capital.com que acompanham esses contratos.
-import { useEffect, useRef, useState } from 'react';
-import { COMMODITIES, INVESTING_GRAOS, mercadoCbotAberto, type Commodity } from '@agro/shared';
+// Painel "Mercado de grãos" da Visão geral: soja (ZS), milho (ZC) e trigo (ZW) na Bolsa de Chicago (CBOT).
+// Valores: JSON público e gratuito do Notícias Agrícolas (dados do CME Group), exibidos com o visual do Integrare.
+// Tempo real: widget oficial do Investing.com ("Quadro de resumo técnico"), incorporado sem alterações, com o crédito exigido.
+// Nenhum CFD nem valor estimado: sem conexão, aparece a última cotação guardada, marcada como desatualizada.
+import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { INVESTING_GRAOS, NA_COTACOES, mercadoCbotAberto, type CotacaoGrao } from '@agro/shared';
+import { api } from '../api.ts';
 import { Panel, Tabs } from './ui.tsx';
+import { SerieTempoChart } from './charts.tsx';
 
-/** Símbolo exibido no widget do TradingView (CFD da Capital.com que acompanha o futuro da CBOT, em US¢/bushel). */
-const SIMBOLO_TV: Record<Commodity['chave'], string> = {
-  soybean: 'CAPITALCOM:SOYBEAN',
-  corn: 'CAPITALCOM:CORN',
-  wheat: 'CAPITALCOM:WHEAT',
-};
 const PERIODOS = [
-  ['1D', '1 dia'],
-  ['1M', '1 mês'],
-  ['3M', '3 meses'],
-  ['12M', '1 ano'],
+  ['7', '7 dias'],
+  ['30', '30 dias'],
+  ['180', '6 meses'],
+  ['365', '1 ano'],
 ] as const;
 type Periodo = (typeof PERIODOS)[number][0];
-const hora = (d: Date) => d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+/** Widget oficial do Investing.com com os grãos de Chicago (exige exatamente 7 instrumentos por aba). */
+const INVESTING_WIDGET = 'https://ssltsw.investing.com?lang=12&forex=&commodities=8916,8918,8917,8919,8915,13916,961618&indices=&stocks=&tabs=2';
 
-function IconeExterno() {
+export const dec = (v: number, casas = 2) => v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+export const sinal = (v: number) => (v > 0 ? '+' : v < 0 ? '−' : '');
+/** Alta (verde), queda (vermelho) ou estável (cinza). */
+export const tom = (v: number | null | undefined) => (v === null || v === undefined || Math.abs(v) < 1e-9 ? 'estavel' : v > 0 ? 'alta' : 'queda');
+export const dataHora = (s: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}))?/.exec(s);
+  return m ? `${m[3]}/${m[2]}/${m[1]}${m[4] ? ` ${m[4]}:${m[5]}` : ''}` : s;
+};
+const NOMES_MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const vencimento = (v: string) => (v ? `${NOMES_MES[Number(v.slice(5, 7)) - 1]}/${v.slice(0, 4)}` : '');
+/** Dias corridos desde a data da fonte (Brasília). */
+const diasDesde = (s: string) => (Date.now() - Date.parse(s.replace(' ', 'T') + '-03:00')) / 86400_000;
+
+export function IconeExterno() {
   return (
     <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
     </svg>
   );
 }
+export const LinkExterno = ({ href, children, rotulo }: { href: string; children: React.ReactNode; rotulo?: string }) => (
+  <a className="link-externo" href={href} target="_blank" rel="noopener noreferrer" aria-label={rotulo}>
+    {children} <IconeExterno />
+  </a>
+);
 
-/** Widget do TradingView (o script do próprio TradingView monta o iframe com a configuração). */
-function WidgetTV({ script, config, classe, versao, onCarregado }: { script: string; config: Record<string, unknown>; classe: string; versao: number; onCarregado?: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const aviso = useRef(onCarregado);
-  aviso.current = onCarregado;
-  const cfg = JSON.stringify(config);
-  useEffect(() => {
-    const caixa = ref.current;
-    if (!caixa) return;
-    // o script é inserido no próximo ciclo: se o painel for desmontado antes (troca de página), nada é carregado à toa
-    const t = setTimeout(() => {
-      caixa.innerHTML = '<div class="tradingview-widget-container__widget"></div>';
-      const s = document.createElement('script');
-      s.src = `https://s3.tradingview.com/external-embedding/${script}`;
-      s.async = true;
-      s.type = 'text/javascript';
-      s.innerHTML = cfg;
-      s.onload = () => aviso.current?.();
-      caixa.appendChild(s);
-    }, 0);
-    return () => {
-      clearTimeout(t);
-      caixa.innerHTML = '';
-    };
-  }, [script, cfg, versao]);
-  return <div className={'tradingview-widget-container ' + classe} ref={ref} />;
-}
-
-/**
- * Uma commodity: preço com a variação do dia em valor e em % ("single quote") e, abaixo, o gráfico do período
- * em verde ou vermelho conforme a tendência ("mini symbol overview", só o gráfico).
- */
-function MiniCotacao({ simbolo, periodo, versao, onCarregado }: { simbolo: string; periodo: Periodo; versao: number; onCarregado: () => void }) {
+function CartaoGrao({ c, desatualizado, historico, periodo }: { c: CotacaoGrao; desatualizado: boolean; historico: { dia: string; preco: number; contrato: string }[]; periodo: Periodo }) {
+  const desde = new Date(Date.now() - Number(periodo) * 86400_000).toISOString().slice(0, 10);
+  const pontos = historico.filter((p) => p.dia >= desde).map((p) => ({ dia: p.dia, valor: p.preco }));
+  const trocouContrato = new Set(historico.filter((p) => p.dia >= desde).map((p) => p.contrato)).size > 1;
+  const antiga = diasDesde(c.data) > 4; // fins de semana e feriados: mais de 4 dias sem pregão indica atraso da fonte
+  const t = tom(c.variacao);
   return (
-    <>
-      <WidgetTV script="embed-widget-single-quote.js" classe="cotacao-quote" versao={versao} onCarregado={onCarregado} config={{ symbol: simbolo, width: '100%', isTransparent: true, colorTheme: 'light', locale: 'br' }} />
-      <WidgetTV
-        script="embed-widget-mini-symbol-overview.js"
-        classe="cotacao-widget"
-        versao={versao}
-        config={{ symbol: simbolo, width: '100%', height: 120, locale: 'br', dateRange: periodo, colorTheme: 'light', isTransparent: true, autosize: false, chartOnly: true, noTimeScale: false }}
-      />
-    </>
+    <div className={'cotacao-item ' + t}>
+      <div className="cotacao-item-topo">
+        <strong>{c.nome}</strong>
+        <small className="muted">CBOT {c.simbolo}</small>
+        <span className={'cotacao-tipo ' + c.tipo}>{c.tipo === 'fechamento' ? 'Fechamento' : 'Intradiária'}</span>
+      </div>
+      <div className="cotacao-valor">
+        <span className="cotacao-preco">{dec(c.preco)}</span>
+        <small>US¢/bu</small>
+      </div>
+      <div className="cotacao-var">
+        {c.variacao === null ? 'variação não informada' : `${sinal(c.variacao)}${dec(Math.abs(c.variacao))} ¢`}
+        {c.variacaoPct !== null && ` (${sinal(c.variacaoPct)}${dec(Math.abs(c.variacaoPct))}%)`}
+      </div>
+      <small className="muted">
+        Contrato {c.contrato}
+        {c.vencimento ? ` · vencimento ${vencimento(c.vencimento)}` : ''}
+      </small>
+      <small className={desatualizado || antiga ? 'cotacao-atraso' : 'muted'}>
+        Cotação de {dataHora(c.data)} (Brasília){desatualizado ? ' · sem conexão com a fonte: última cotação guardada' : antiga ? ' · sem atualização recente na fonte' : ''}
+      </small>
+      <div className="cotacao-grafico-mini">
+        {pontos.length >= 2 ? (
+          <SerieTempoChart compacto titulo={`Evolução de ${c.nome} em Chicago`} formato={(v) => dec(v)} series={[{ id: c.chave, rotulo: c.nome, cor: t === 'queda' ? '#B0362A' : t === 'alta' ? '#1F7A4A' : '#6B7A70', pontos }]} />
+        ) : (
+          <p className="muted small">Histórico em formação: o Integrare guarda uma cotação por dia para montar o gráfico.</p>
+        )}
+        {trocouContrato && <small className="muted">O período inclui troca do contrato de referência.</small>}
+      </div>
+      <div className="cotacao-item-rodape">
+        <LinkExterno href={c.investing} rotulo={`${c.nome} no Investing.com (abre em nova aba)`}>Investing.com</LinkExterno>
+        <LinkExterno href={c.link} rotulo={`${c.nome} em Chicago no Notícias Agrícolas (abre em nova aba)`}>Notícias Agrícolas</LinkExterno>
+      </div>
+    </div>
   );
 }
 
 export function CotacoesAgricolas() {
-  const [periodo, setPeriodo] = useState<Periodo>('1D');
-  const [versao, setVersao] = useState(0);
-  const [carregado, setCarregado] = useState<Record<string, Date>>({});
+  const q = useQuery({ queryKey: ['mercado', 'graos'], queryFn: api.mercadoGraos, refetchInterval: 5 * 60_000, staleTime: 4 * 60_000, retry: 1 });
+  const [periodo, setPeriodo] = useState<Periodo>('30');
+  const [tempoReal, setTempoReal] = useState(false);
   const [agora, setAgora] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setAgora(new Date()), 60_000);
     return () => clearInterval(t);
   }, []);
-  // os widgets se atualizam sozinhos; a cada 30 minutos são recarregados para não ficarem parados se a conexão oscilar
-  useEffect(() => {
-    const t = setInterval(() => setVersao((v) => v + 1), 30 * 60_000);
-    return () => clearInterval(t);
-  }, []);
   const aberto = mercadoCbotAberto(agora);
+  const itens = q.data?.itens ?? [];
+  const fontes = [...new Set(itens.map((i) => i.cotacao.fonteOriginal))].join(', ') || 'CME Group';
   return (
     <Panel
-      title="Cotações agrícolas"
+      title="Mercado de grãos — Bolsa de Chicago"
       className="cotacoes-painel"
       aside={
         <div className="cotacoes-topo">
           <span className={'cotacoes-mercado ' + (aberto ? 'aberto' : 'fechado')} title="Pregão eletrônico dos grãos na CBOT (horário de Chicago); feriados americanos não são considerados">
             Mercado {aberto ? 'aberto' : 'fechado'}
           </span>
-          <button type="button" className="btn texto" onClick={() => setVersao((v) => v + 1)}>
-            Atualizar
+          <button type="button" className="btn texto" onClick={() => void q.refetch()} disabled={q.isFetching}>
+            {q.isFetching ? 'Atualizando…' : 'Atualizar'}
           </button>
         </div>
       }
     >
       <div className="cotacoes-cabecalho">
-        <p className="cotacoes-bolsa muted small">Referência: Bolsa de Chicago (CBOT) · US¢ por bushel</p>
+        <p className="cotacoes-bolsa muted small">Contrato futuro de referência (primeiro vencimento) · centavos de dólar por bushel (US¢/bu)</p>
         <Tabs<Periodo> label="Período do gráfico" value={periodo} onChange={setPeriodo} options={PERIODOS.map(([v, r]) => [v, r] as [Periodo, string])} />
       </div>
-      <div className="cotacoes-lista">
-        {COMMODITIES.map((c) => (
-          <div key={c.chave} className="cotacao-item">
-            <div className="cotacao-item-topo">
-              <strong>{c.nome}</strong>
-              <small className="muted">CBOT {c.simbolo}</small>
-            </div>
-            <MiniCotacao simbolo={SIMBOLO_TV[c.chave]} periodo={periodo} versao={versao} onCarregado={() => setCarregado((x) => ({ ...x, [c.chave]: new Date() }))} />
-            <div className="cotacao-item-rodape">
-              <small className="muted">{carregado[c.chave] ? `Painel atualizado às ${hora(carregado[c.chave])}` : 'Carregando…'}</small>
-              <a className="link-externo" href={c.investing} target="_blank" rel="noopener noreferrer" aria-label={`${c.nome} no Investing.com (abre em nova aba)`}>
-                Investing.com <IconeExterno />
+      {q.isLoading && <p className="muted small">Carregando cotações…</p>}
+      {q.isError && !q.data && <p className="form-erro">Cotações indisponíveis no momento. Consulte o Investing.com ou o Notícias Agrícolas pelos links abaixo.</p>}
+      {itens.length > 0 && (
+        <div className="cotacoes-lista">
+          {itens.map((i) => (
+            <CartaoGrao key={i.cotacao.chave} c={i.cotacao} desatualizado={i.desatualizado} historico={q.data!.historico[i.cotacao.chave] ?? []} periodo={periodo} />
+          ))}
+        </div>
+      )}
+      <p className="muted small cotacoes-fonte">
+        Fonte:{' '}
+        <a href={NA_COTACOES} target="_blank" rel="noopener noreferrer">
+          Notícias Agrícolas
+        </a>{' '}
+        (dados do {fontes}), atualizada automaticamente a cada 5 minutos conforme os termos da fonte. “Fechamento” é o valor publicado depois do pregão; “Intradiária”, um valor registrado com o pregão aberto. A fonte pode ter atraso em relação à bolsa.
+      </p>
+      <div className="cotacoes-tempo-real">
+        <button type="button" className="btn texto" aria-expanded={tempoReal} onClick={() => setTempoReal((v) => !v)}>
+          {tempoReal ? 'Ocultar cotação em tempo real (Investing.com)' : 'Ver cotação em tempo real (Investing.com)'}
+        </button>
+        {tempoReal && (
+          <div className="investing-widget">
+            <iframe title="Cotações de grãos em tempo real — Investing.com" src={INVESTING_WIDGET} width="317" height="467" loading="lazy" />
+            <div className="small">
+              Resumo Técnico fornecido por{' '}
+              <a href="https://br.investing.com/" rel="nofollow noopener noreferrer" target="_blank">
+                Investing.com Brasil
               </a>
+              . Widget oficial e gratuito do Investing.com com Soja, Milho e Trigo Chicago (contratos futuros), além de farelo e óleo de soja, arroz e novilho: o
+              widget exige sete instrumentos. Os sinais de compra/venda são do Investing.com, não recomendações do Integrare.
             </div>
           </div>
-        ))}
+        )}
       </div>
-      <p className="muted small cotacoes-fonte">
-        Cotações gratuitas exibidas por widgets do{' '}
-        <a href="https://br.tradingview.com/" target="_blank" rel="noopener noreferrer">
-          TradingView
-        </a>{' '}
-        (CFDs da Capital.com que acompanham os contratos futuros da CBOT). Podem ter atraso de alguns minutos e diferir da cotação oficial da bolsa: não são cotações em tempo real da CBOT. A
-        variação mostrada é a do dia; o horário de cada cotação aparece ao passar o mouse (ou tocar) no gráfico. Sem conexão, o painel fica vazio — nenhum valor é estimado.
-      </p>
       <div className="cotacoes-rodape">
-        <span className="muted small">Consultar outras cotações</span>
-        <a className="link-externo" href={INVESTING_GRAOS} target="_blank" rel="noopener noreferrer">
-          Acessar Investing.com <IconeExterno />
-        </a>
+        <span className="muted small">Consultar outras cotações agrícolas</span>
+        <span className="cotacoes-links">
+          <LinkExterno href={INVESTING_GRAOS}>Investing.com</LinkExterno>
+          <LinkExterno href={NA_COTACOES}>Notícias Agrícolas</LinkExterno>
+        </span>
       </div>
     </Panel>
   );

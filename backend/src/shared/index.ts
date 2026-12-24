@@ -14,3 +14,4 @@ export * from './previsao.ts';
 export * from './nfe.ts';
 export * from './chuvas.ts';
 export * from './cotacoes.ts';
+export * from './mercado.ts';

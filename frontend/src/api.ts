@@ -1,4 +1,4 @@
-import type { Rec, RespostaMet } from '@agro/shared';
+import type { BoiBrasil, CotacaoGrao, MercadoRS, Rec, RespostaMet } from '@agro/shared';
 
 export interface User {
   id: string;
@@ -50,6 +50,12 @@ export const api = {
   deleteFarm: (id: string) => request('DELETE', `/farms/${id}`),
 
   previsao: (lat: number, lon: number) => request<{ lat: number; lon: number; corpo: RespostaMet; desatualizada: boolean; fonte: string }>('GET', `/previsao?lat=${lat}&lon=${lon}`),
+  mercadoGraos: () =>
+    request<{ fonte: string; itens: { cotacao: CotacaoGrao; consultadoEm: number; desatualizado: boolean }[]; historico: Record<string, { dia: string; preco: number; contrato: string }[]> }>('GET', '/mercado/graos'),
+  mercadoBoi: () =>
+    request<{ fonte: string; dados: BoiBrasil | null; consultadoEm: number; desatualizado: boolean; historico: { cepea: { dia: string; valor: number }[]; estados: { dia: string; boi: Record<string, number> }[] } }>('GET', '/mercado/boi'),
+  mercadoRS: () =>
+    request<{ fonte: string; dados: MercadoRS | null; anterior: MercadoRS | null; historico: { dia: string; dados: MercadoRS }[]; historicoAtivo: boolean; consultadoEm: number; desatualizado: boolean }>('GET', '/mercado/pecuaria-rs'),
   localidade: (lat: number, lon: number) => request<{ municipio: string; uf: string; fonte: string }>('GET', `/localidade?lat=${lat}&lon=${lon}`),
   records: (farmId: string) => request<Records>('GET', `/farms/${farmId}/records`),
   create: (farmId: string, section: string, data: Rec) => request<Rec>('POST', `/farms/${farmId}/records/${section}`, data),

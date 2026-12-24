@@ -22,6 +22,7 @@ import {
 import { inventariosPendentes } from '@agro/shared';
 import { PrevisaoResumo } from './Previsao.tsx';
 import { CotacoesAgricolas } from '../components/Cotacoes.tsx';
+import { BoiGordoBrasil, MercadoPecuarioRS } from '../components/MercadoPecuario.tsx';
 import { useApp } from '../state.tsx';
 import { Metrics, Panel, Empty } from '../components/ui.tsx';
 import { ProximasAplicacoes } from '../components/ProximasAplicacoes.tsx';
@@ -169,9 +170,12 @@ export function Overview() {
       <div style={{ marginTop: 16 }}>
         <PrevisaoResumo />
       </div>
-      <div style={{ marginTop: 16 }}>
+      <section className="cotacoes-mercado-secao" aria-labelledby="titulo-cotacoes">
+        <h2 id="titulo-cotacoes" className="secao-titulo">Cotações de mercado</h2>
         <CotacoesAgricolas />
-      </div>
+        <MercadoPecuarioRS />
+        <BoiGordoBrasil />
+      </section>
       <div className="grade" style={{ '--min': '340px', marginTop: 16 } as CSSProperties}>
         <ProximasAplicacoes />
         <Panel title="Precisa de atenção" aside={<span className="muted small">{alerts.length} aviso(s)</span>}>

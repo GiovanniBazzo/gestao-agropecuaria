@@ -403,3 +403,84 @@ export function LinhasMultiChart(props: { rotulos: string[]; linhas: LinhaSerie[
     </div>
   );
 }
+
+export interface SerieTempo {
+  id: string;
+  rotulo: string;
+  cor: string;
+  /** Pontos por dia (AAAA-MM-DD), em qualquer ordem. */
+  pontos: { dia: string; valor: number }[];
+}
+const diaCurto = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+/**
+ * Evolução no tempo de uma ou mais séries (cotações): o eixo vertical acompanha a faixa dos valores (não começa no zero,
+ * para que pequenas variações de preço apareçam) e, ao passar o mouse ou tocar, mostra a data e os valores do dia.
+ */
+export function SerieTempoChart(props: { series: SerieTempo[]; titulo: string; formato: (v: number) => string; altura?: number; compacto?: boolean }) {
+  const [ref, w] = useLargura(320);
+  const [foco, setFoco] = useState<number | null>(null);
+  const dias = [...new Set(props.series.flatMap((s) => s.pontos.map((p) => p.dia)))].sort();
+  const valores = props.series.flatMap((s) => s.pontos.map((p) => p.valor));
+  if (dias.length < 2 || !valores.length) return null;
+  const h = props.altura ?? (props.compacto ? 90 : 220);
+  const m = props.compacto ? { t: 6, r: 6, b: 16, l: 6 } : { t: 12, r: 12, b: 26, l: 52 };
+  let min = Math.min(...valores), max = Math.max(...valores);
+  if (max - min < 1e-9) [min, max] = [min - 1, max + 1];
+  const folga = (max - min) * 0.08;
+  [min, max] = [min - folga, max + folga];
+  const t0 = Date.parse(dias[0]), t1 = Date.parse(dias[dias.length - 1]);
+  const x = (d: string) => m.l + ((Date.parse(d) - t0) / Math.max(1, t1 - t0)) * (w - m.l - m.r);
+  const y = (v: number) => m.t + (1 - (v - min) / (max - min)) * (h - m.t - m.b);
+  const ticks = props.compacto ? [] : [0, 1, 2, 3].map((i) => min + ((max - min) * i) / 3);
+  const fd = foco !== null ? dias[foco] : null;
+  return (
+    <div className="serie-tempo" ref={ref}>
+      <svg width={w} height={h} role="img" aria-label={props.titulo} onMouseLeave={() => setFoco(null)}
+        onMouseMove={(e) => {
+          const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+          const px = e.clientX - r.left;
+          let melhor = 0;
+          dias.forEach((d, i) => { if (Math.abs(x(d) - px) < Math.abs(x(dias[melhor]) - px)) melhor = i; });
+          setFoco(melhor);
+        }}
+        onTouchStart={(e) => {
+          const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect();
+          const px = e.touches[0].clientX - r.left;
+          let melhor = 0;
+          dias.forEach((d, i) => { if (Math.abs(x(d) - px) < Math.abs(x(dias[melhor]) - px)) melhor = i; });
+          setFoco(melhor);
+        }}>
+        {ticks.map((v) => (
+          <g key={v}>
+            <line x1={m.l} x2={w - m.r} y1={y(v)} y2={y(v)} stroke="#E3E8E4" />
+            <text x={m.l - 6} y={y(v) + 4} textAnchor="end" fontSize="11" fill="#6B7A70">{props.formato(v)}</text>
+          </g>
+        ))}
+        {!props.compacto && [dias[0], dias[dias.length - 1]].map((d, i) => (
+          <text key={d} x={x(d)} y={h - 8} textAnchor={i ? 'end' : 'start'} fontSize="11" fill="#6B7A70">{diaCurto(d)}/{d.slice(2, 4)}</text>
+        ))}
+        {props.compacto && <text x={m.l} y={h - 3} fontSize="10" fill="#6B7A70">{diaCurto(dias[0])}</text>}
+        {props.compacto && <text x={w - m.r} y={h - 3} textAnchor="end" fontSize="10" fill="#6B7A70">{diaCurto(dias[dias.length - 1])}</text>}
+        {props.series.map((s) => {
+          const ps = [...s.pontos].sort((a, b) => a.dia.localeCompare(b.dia));
+          return (
+            <g key={s.id}>
+              <polyline fill="none" stroke={s.cor} strokeWidth={2} strokeLinejoin="round" points={ps.map((p) => `${x(p.dia)},${y(p.valor)}`).join(' ')} />
+              {ps.length <= 40 && ps.map((p) => <circle key={p.dia} cx={x(p.dia)} cy={y(p.valor)} r={2.5} fill={s.cor} />)}
+            </g>
+          );
+        })}
+        {fd && <line x1={x(fd)} x2={x(fd)} y1={m.t} y2={h - m.b} stroke="#9AA6A0" strokeDasharray="3 3" />}
+      </svg>
+      {fd && (
+        <div className="serie-tempo-dica" role="status">
+          <strong>{diaCurto(fd)}/{fd.slice(0, 4)}</strong>
+          {props.series.map((s) => {
+            const p = s.pontos.find((q) => q.dia === fd);
+            return p ? <span key={s.id}><i style={{ background: s.cor }} />{props.series.length > 1 ? `${s.rotulo}: ` : ''}{props.formato(p.valor)}</span> : null;
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

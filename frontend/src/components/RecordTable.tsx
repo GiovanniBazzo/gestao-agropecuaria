@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
-import { SECTIONS, REF_TARGET, produtosAplicacao, talhoesAplicacao, unidadeExtenso, indicadores, categoriaCompra, baseInsumo, qtdExtenso, itensCompra, microsDe, listaJSON, fmtDate, money, fmt, n, type Field, type Rec, tipoDoPlantio } from '@agro/shared';
+import { SECTIONS, linhasCompra, REF_TARGET, produtosAplicacao, talhoesAplicacao, unidadeExtenso, indicadores, categoriaCompra, baseInsumo, qtdExtenso, itensCompra, microsDe, listaJSON, fmtDate, money, fmt, n, type Field, type Rec, tipoDoPlantio } from '@agro/shared';
 import { api, ApiError } from '../api.ts';
 import { useApp } from '../state.tsx';
 import { Empty } from './ui.tsx';
@@ -74,18 +74,26 @@ export function RecordTable(props: {
     .map((c) => s.fields.find((f) => f.name === c)!)
     .filter(Boolean);
 
+  // princípio ativo de cada produto, do cadastro das compras (o mais recente informado)
+  const principios = useMemo(() => {
+    const m = new Map<string, string>();
+    if (section === 'aplicacoes') for (const l of linhasCompra(db)) if (l.principioAtivo?.trim() && l.categoria !== 'Adjuvantes') m.set(l.produto.trim().toLowerCase(), l.principioAtivo.trim());
+    return m;
+  }, [section, db]);
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
-    return rows
+    // aplicações: custo por hectare calculado (custo total ÷ hectares aplicados), também nos registros antigos
+    return (section === 'aplicacoes' ? rows.map((r) => ({ ...r, custoHa: n(r.area) > 0 && n(r.custo) > 0 ? String(n(r.custo) / n(r.area)) : '' }) as Rec) : rows)
       .filter((r) => !status || r[statusField!.name] === status)
       .filter((r) => !term || s.fields.some((f) => format(f, r).toLowerCase().includes(term)))
       .sort((a, b) => (b.data ?? '').localeCompare(a.data ?? '') || (a[s.labelField] ?? '').localeCompare(b[s.labelField] ?? '', 'pt-BR', { numeric: true }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, q, status, db]);
 
-  const showInd = ['plantios', 'aplicacoes', 'custos', 'colheitas', 'graos', 'precos', 'rebanho', 'forragens', 'alimentacao', 'diesel', 'estoque', 'patrimonio', 'financiamentos'].includes(section);
+  const showInd = ['plantios', 'custos', 'colheitas', 'graos', 'precos', 'rebanho', 'forragens', 'alimentacao', 'diesel', 'estoque', 'patrimonio', 'financiamentos'].includes(section);
   // arrendamentos: indicadores atrás do botão, para a tabela caber sem rolagem lateral
-  const indDetalhe = section === 'arrendamentos' || section === 'receitas';
+  // aplicações: a coluna Indicadores dá lugar aos produtos; tudo continua em "Ver indicadores"
+  const indDetalhe = section === 'arrendamentos' || section === 'receitas' || section === 'aplicacoes';
   // tabela larga: a unidade fica no cabeçalho e as células mostram só o número
   const unidadeNoCabecalho = section === 'arrendamentos';
 
@@ -232,7 +240,8 @@ export function RecordTable(props: {
           section={section}
           rows={filtered}
           cols={cols}
-          showInd={showInd}
+          showInd={showInd || section === 'aplicacoes'}
+          principios={principios}
           onEdit={props.onEdit}
           onOpen={props.onOpen}
           onRemove={remove}
@@ -296,9 +305,15 @@ export function RecordTable(props: {
                         </ul>
                       ) : (section === 'aplicacoes' && c.name === 'produto') || c.type === 'cultivares' ? (
                         <ul className="lista-celula">
-                          {(section === 'aplicacoes' ? produtosAplicacao(r).map((p) => p.produto) : listaJSON(r.cultivares).map((x) => x.cultivar)).filter(Boolean).map((x, k) => (
-                            <li key={k}>{x}</li>
-                          ))}
+                          {(section === 'aplicacoes' ? produtosAplicacao(r).map((p) => p.produto) : listaJSON(r.cultivares).map((x) => x.cultivar)).filter(Boolean).map((x, k) => {
+                            const pa = section === 'aplicacoes' ? principios.get(x.trim().toLowerCase()) : '';
+                            return (
+                              <li key={k}>
+                                {x}
+                                {pa && <span className="principio-ativo"> ({pa})</span>}
+                              </li>
+                            );
+                          })}
                           {c.type === 'cultivares' && !listaJSON(r.cultivares).length && r.cultivar && <li>{r.cultivar}</li>}
                         </ul>
                       ) : c.type === 'photo' ? (
@@ -401,6 +416,8 @@ function Cartoes(props: {
   rows: Rec[];
   cols: Field[];
   showInd: boolean;
+  /** Aplicações: princípio ativo de cada produto, ao lado do nome comercial. */
+  principios?: Map<string, string>;
   onEdit?: (r: Rec) => void;
   onOpen?: (r: Rec) => void;
   onRemove: (r: Rec) => void;
@@ -440,7 +457,19 @@ function Cartoes(props: {
                   .map((c) => (
                     <div key={c.name}>
                       <dt>{cabecalho(c, props.cols)}</dt>
-                      <dd>{format(c, r)}</dd>
+                      <dd>
+                        {props.section === 'aplicacoes' && c.name === 'produto'
+                          ? produtosAplicacao(r).map((p, k) => {
+                              const pa = props.principios?.get(p.produto.trim().toLowerCase());
+                              return (
+                                <span key={k} className="produto-cartao">
+                                  {p.produto}
+                                  {pa && <span className="principio-ativo"> ({pa})</span>}
+                                </span>
+                              );
+                            })
+                          : format(c, r)}
+                      </dd>
                     </div>
                   ))}
               </dl>
