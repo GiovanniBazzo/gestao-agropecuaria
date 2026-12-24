@@ -8,6 +8,7 @@
 <title>Conheça o Integrare · Gestão agropecuária</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="leaflet/leaflet.css">
 <style>
 @font-face{font-family:"Archivo";src:url("archivo.woff2") format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
 :root{
@@ -94,11 +95,13 @@ section{padding:96px 0}
 .tela{background:#fff;border:1px solid var(--linha);border-radius:12px;padding:18px;box-shadow:0 18px 40px -24px rgba(20,53,38,.35)}
 .tela-cab{display:flex;justify-content:space-between;gap:12px;align-items:baseline;margin-bottom:12px;font-size:14px;color:var(--tinta-3)}
 .tela-cab strong{color:var(--tinta);font-size:15.5px}
-.mapa{background:#2c3b2a;border-radius:8px;overflow:hidden}
-.mapa path.talhao{cursor:pointer;stroke:#fff;stroke-width:2;fill-opacity:.55;transition:fill-opacity .15s}
-.mapa path.talhao:hover,.mapa path.talhao:focus{fill-opacity:.8;outline:none}
-.mapa path.talhao[aria-pressed="true"]{fill-opacity:.85;stroke:var(--trigo-claro);stroke-width:3.5}
-.mapa text{fill:#fff;font-size:15px;font-weight:700;pointer-events:none;paint-order:stroke;stroke:rgba(0,0,0,.35);stroke-width:3px}
+.mapa{height:340px;background:#2c3b2a;border-radius:8px;overflow:hidden;z-index:0}
+.mapa.sem-mapa{display:grid;place-items:center;color:#d9e3dc;font-size:14px}
+.mapa .leaflet-tooltip{font-family:inherit;font-weight:600}
+.escolha-talhao{display:flex;gap:4px}
+.escolha-talhao button{border:1px solid var(--linha);background:#fff;border-radius:6px;padding:5px 11px;cursor:pointer;font-size:13.5px;font-weight:500;color:var(--tinta-2)}
+.escolha-talhao button[aria-pressed="true"]{background:var(--mata);border-color:var(--mata);color:#fff}
+.credito-mapa{margin:10px 0 0;font-size:12.5px;color:var(--tinta-3)}
 .ficha{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}
 .ficha div{background:var(--nevoa);border-radius:8px;padding:9px 11px;font-size:13px;color:var(--tinta-3)}
 .ficha b{display:block;color:var(--tinta);font-size:16px}
@@ -238,6 +241,8 @@ details[open] summary::before{content:"−"}
   .campos{grid-template-columns:1fr 1fr}
   .contrato{grid-template-columns:1fr 1fr}
   .ficha{grid-template-columns:1fr 1fr 1fr}
+  .mapa{height:260px}
+  .tela-cab{flex-wrap:wrap}
   .tabela-rola{overflow-x:auto}
   .amostra{padding:16px}
   th,td{padding:7px 6px}
@@ -349,24 +354,21 @@ details[open] summary::before{content:"−"}
         </ul>
       </div>
       <div class="tela">
-        <div class="tela-cab"><strong>Talhões da propriedade</strong><span>Toque num talhão</span></div>
-        <div class="mapa">
-          <svg viewBox="0 0 520 300" role="group" aria-label="Mapa ilustrativo com três talhões">
-            <rect width="520" height="300" fill="#34452f"/>
-            <path d="M0 230 C120 210 200 260 330 238 S470 200 520 214 V300 H0Z" fill="#2b3a28"/>
-            <path d="M0 60 C90 70 160 40 260 52" stroke="#4a5a3f" stroke-width="10" fill="none"/>
-            <path class="talhao" data-t="0" tabindex="0" role="button" aria-pressed="true" aria-label="Talhão da Sede" fill="#6b9a5e" d="M30 90 L210 70 L240 200 L50 222 Z"/>
-            <path class="talhao" data-t="1" tabindex="0" role="button" aria-pressed="false" aria-label="Talhão do Açude" fill="#be9f5c" d="M226 66 L392 58 L408 160 L252 186 Z"/>
-            <path class="talhao" data-t="2" tabindex="0" role="button" aria-pressed="false" aria-label="Talhão do Fundo" fill="#8dbb7e" d="M262 200 L414 172 L490 168 L496 262 L282 276 Z"/>
-            <ellipse cx="455" cy="95" rx="34" ry="20" fill="#3a6f8f" opacity=".85"/>
-            <text x="100" y="152">Sede</text><text x="282" y="128">Açude</text><text x="360" y="236">Fundo</text>
-          </svg>
+        <div class="tela-cab">
+          <strong>Talhões da propriedade</strong>
+          <div class="escolha-talhao" role="group" aria-label="Escolher talhão">
+            <button type="button" data-t="0" aria-pressed="true">Sede</button>
+            <button type="button" data-t="1" aria-pressed="false">Açude</button>
+            <button type="button" data-t="2" aria-pressed="false">Fundo</button>
+          </div>
         </div>
+        <div class="mapa" id="mapa" role="img" aria-label="Imagem de satélite com o contorno de três talhões"></div>
         <div class="ficha" aria-live="polite">
           <div>Talhão<b id="f-nome">Sede</b></div>
-          <div>Área<b id="f-area">20,0 ha</b></div>
+          <div>Área<b id="f-area">91,2 ha</b></div>
           <div>Cultura<b id="f-cult">Soja</b></div>
         </div>
+        <p class="credito-mapa">Imagem de satélite Esri World Imagery, a mesma do mapa do Integrare. Lavouras reais no noroeste do RS; nomes, contornos e culturas são fictícios.</p>
       </div>
     </div>
 
@@ -671,6 +673,7 @@ details[open] summary::before{content:"−"}
   </div>
 </footer>
 
+<script src="leaflet/leaflet.js"></script>
 <script>
 (function(){
   const $ = (s, r = document) => r.querySelector(s);
@@ -700,15 +703,40 @@ details[open] summary::before{content:"−"}
   });
 
   // mapa
-  const TALHOES = [['Sede', '20,0 ha', 'Soja'], ['Açude', '15,5 ha', 'Milho'], ['Fundo', '18,2 ha', 'Soja']];
-  $$('.mapa .talhao').forEach((p) => {
-    const sel = () => {
-      $$('.mapa .talhao').forEach((x) => x.setAttribute('aria-pressed', x === p));
-      const t = TALHOES[+p.dataset.t]; $('#f-nome').textContent = t[0]; $('#f-area').textContent = t[1]; $('#f-cult').textContent = t[2];
-    };
-    p.addEventListener('click', sel);
-    p.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sel(); } });
-  });
+  // mapa de satélite: mesmo provedor (Esri World Imagery) e mesmo estilo de contorno da tela Talhões do app
+  const TALHOES = [
+    { nome: 'Sede', area: '91,2 ha', cultura: 'Soja', geo: [[-28.562285,-53.698812],[-28.560853,-53.695464],[-28.559345,-53.691602],[-28.55829,-53.688383],[-28.559722,-53.686023],[-28.562436,-53.684821],[-28.563943,-53.686881],[-28.564697,-53.688598],[-28.566695,-53.68937],[-28.568579,-53.689671],[-28.568466,-53.691602],[-28.567713,-53.693962],[-28.566129,-53.696322],[-28.564433,-53.698382]] },
+    { nome: 'Açude', area: '26,3 ha', cultura: 'Milho', geo: [[-28.568466,-53.685937],[-28.568203,-53.681946],[-28.56971,-53.680873],[-28.571406,-53.680015],[-28.573291,-53.68053],[-28.574799,-53.680959],[-28.574233,-53.68259],[-28.57216,-53.684306],[-28.570276,-53.685508]] },
+    { nome: 'Fundo', area: '62,6 ha', cultura: 'Soja', geo: [[-28.558968,-53.676667],[-28.558214,-53.669629],[-28.560476,-53.6692],[-28.563566,-53.669715],[-28.564999,-53.670316],[-28.566695,-53.671432],[-28.568203,-53.671861],[-28.568579,-53.672805],[-28.567637,-53.674006],[-28.566695,-53.675466],[-28.564923,-53.675809],[-28.562737,-53.676925]] },
+  ];
+  const NORMAL = { color: '#D9B45A', weight: 2, fillColor: '#2E6A48', fillOpacity: 0.25 };
+  const ESCOLHIDO = { color: '#F2C94C', weight: 3.5, fillColor: '#2E6A48', fillOpacity: 0.42 };
+  let mapa = null, grupo = null; const polis = [];
+  function escolher(i) {
+    const t = TALHOES[i];
+    $('#f-nome').textContent = t.nome; $('#f-area').textContent = t.area; $('#f-cult').textContent = t.cultura;
+    $$('.escolha-talhao button').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.t === i));
+    polis.forEach((p, j) => { p.setStyle(j === i ? ESCOLHIDO : NORMAL); if (j === i) p.bringToFront(); });
+  }
+  function enquadrar() { if (mapa && $("#mapa").offsetWidth) { mapa.invalidateSize(); mapa.fitBounds(grupo.getBounds(), { padding: [16, 16] }); } }
+  if (window.L) {
+    mapa = L.map('mapa', { scrollWheelZoom: false, dragging: !L.Browser.mobile, tap: false });
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 19, maxNativeZoom: 18, attribution: 'Imagens © Esri' }).addTo(mapa);
+    grupo = L.featureGroup().addTo(mapa);
+    TALHOES.forEach((t, i) => {
+      const p = L.polygon(t.geo, NORMAL).addTo(grupo);
+      p.bindTooltip(t.nome + ' · ' + t.area, { sticky: true });
+      p.on('click', () => escolher(i));
+      polis.push(p);
+    });
+    enquadrar();
+    // reenquadra quando a aba volta a aparecer ou a largura muda
+    new ResizeObserver(() => { clearTimeout(enquadrar.t); enquadrar.t = setTimeout(enquadrar, 60); }).observe($('#mapa'));
+  } else {
+    $('#mapa').classList.add('sem-mapa'); $('#mapa').textContent = 'Não foi possível carregar o mapa de satélite.';
+  }
+  $$('.escolha-talhao button').forEach((b) => b.addEventListener('click', () => escolher(+b.dataset.t)));
+  escolher(0);
 
   // simulação de plantio (mesmas fórmulas de planejarPlantio no Integrare)
   const SEM_SACA = 125000;
