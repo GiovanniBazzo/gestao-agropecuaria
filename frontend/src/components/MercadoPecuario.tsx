@@ -1,7 +1,7 @@
 // Painéis pecuários da Visão geral, com fontes separadas (as referências do Orelhano não se misturam às nacionais):
 // - Mercado pecuário — RS: cotações publicadas pelo Orelhano Agronegócios (Dom Pedrito/RS).
 // - Boi gordo — Brasil: Cepea/Esalq, Scot Consultoria e Datagro, via JSON público do Notícias Agrícolas.
-import { useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { NA_BOI, ORELHANO, chaveItemPecuario, type GrupoPecuario, type ItemPecuario, type MercadoRS } from '@agro/shared';
 import { api } from '../api.ts';
@@ -10,15 +10,73 @@ import { PALETA, SerieTempoChart } from './charts.tsx';
 import { LinkExterno, dataHora, dec, sinal, tom } from './Cotacoes.tsx';
 
 const reais = (v: number) => `R$ ${dec(v)}`;
-const Variacao = ({ v, pct, unidade = '' }: { v: number | null; pct: number | null; unidade?: string }) =>
+
+/** Variação em valor e % na mesma linha: verde (alta), vermelho (queda), cinza (estável). */
+const Variacao = ({ v, pct }: { v: number | null; pct: number | null }) =>
   v === null && pct === null ? (
     <span className="muted">—</span>
   ) : (
-    <span className={'var-' + tom(v ?? pct)}>
-      {v !== null && `${sinal(v)}${unidade}${dec(Math.abs(v))}`}
-      {pct !== null && ` (${sinal(pct)}${dec(Math.abs(pct))}%)`}
+    <span className={'var-celula var-' + tom(v ?? pct)}>
+      {v !== null && `${sinal(v)}${dec(Math.abs(v))}`}
+      {pct !== null && <small>{v !== null ? ' ' : ''}({sinal(pct)}{dec(Math.abs(pct))}%)</small>}
     </span>
   );
+
+/** Preço em destaque e variação % entre parênteses, sem quebra de linha. */
+const PrecoVar = ({ preco, pct }: { preco: number | null; pct: number | null }) =>
+  preco === null ? (
+    <span className="muted">—</span>
+  ) : (
+    <span className="preco-var">
+      <strong>{reais(preco)}</strong> {pct !== null && <small className={'var-' + tom(pct)}>({sinal(pct)}{dec(Math.abs(pct))}%)</small>}
+    </span>
+  );
+
+/** Primeira letra maiúscula e o resto como na fala ("Kg Vivo" → "Kg vivo", "À Vista" → "À vista"); só para exibir. */
+const frase = (t: string) => {
+  const s = (t ?? '').trim().replace(/\s+/g, ' ');
+  return s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : s;
+};
+
+/** Ícone ⓘ com a explicação num balão (abre no clique ou toque; fecha fora, no ✕ ou com Esc). */
+function Info({ rotulo, children }: { rotulo: string; children: ReactNode }) {
+  const [aberto, set] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!aberto) return;
+    const fora = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && set(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && set(false);
+    document.addEventListener('pointerdown', fora);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', fora);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [aberto]);
+  return (
+    <span className="info-dica" ref={ref}>
+      <button type="button" className="info-botao" aria-expanded={aberto} aria-label={rotulo} title={rotulo} onClick={() => set((v) => !v)}>
+        i
+      </button>
+      {aberto && (
+        <span className="info-balao" role="note">
+          {children}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Título da tabela em destaque e, abaixo, fonte e data em letra menor. */
+const TituloTabela = ({ titulo, unidade, detalhe }: { titulo: string; unidade?: string; detalhe?: ReactNode }) => (
+  <div className="tabela-titulo">
+    <h4>
+      {titulo}
+      {unidade && <span className="unidade-chip">{unidade}</span>}
+    </h4>
+    {detalhe && <small>{detalhe}</small>}
+  </div>
+);
 
 /** Painel que o usuário pode recolher (a escolha fica guardada no aparelho). */
 function useRecolhido(chave: string) {
@@ -65,19 +123,10 @@ export function MercadoPecuarioRS() {
     ? (d?.historico ?? []).flatMap((h) => h.dados.grupos.flatMap((g) => g.itens.filter((i) => chaveItemPecuario(g.titulo, i) === escolhida.chave).map((i) => ({ dia: h.dia, valor: i.preco }))))
     : [];
   return (
-    <Panel
-      title="Mercado pecuário — RS"
-      className="mercado-painel"
-      aside={
-        <div className="cotacoes-topo">
-          <LinkExterno href={ORELHANO} rotulo="Acessar Orelhano Agronegócios (abre em nova aba)">Orelhano</LinkExterno>
-          <BotaoRecolher recolhido={recolhido} alternar={alternar} id="painel-pecuaria-rs" />
-        </div>
-      }
-    >
+    <Panel title="Mercado pecuário — RS" className="mercado-painel" aside={<BotaoRecolher recolhido={recolhido} alternar={alternar} id="painel-pecuaria-rs" />}>
       <div id="painel-pecuaria-rs" hidden={recolhido}>
-        <p className="muted small mercado-sub">
-          Gado de corte no Rio Grande do Sul · fonte: Orelhano Agronegócios
+        <p className="mercado-sub">
+          Gado de corte no Rio Grande do Sul
           {m?.atualizado && <> · publicação de {dataHora(m.atualizado)}</>}
         </p>
         {q.isLoading && <p className="muted small">Carregando cotações…</p>}
@@ -87,60 +136,76 @@ export function MercadoPecuarioRS() {
         )}
         {m && (
           <div className="mercado-grupos">
-            {gruposExibidos(m).map((g) => (
-              <div key={g.titulo} className="mercado-grupo">
-                <h4>
-                  {g.titulo} <small className="muted">{g.titulo === 'Matrizes bovinas' ? 'R$/cabeça' : 'R$/kg'}</small>
-                </h4>
-                <div className="tabela-wrap">
-                  <table className="tabela-mercado">
-                    <thead>
-                      <tr>
-                        <th>Animal</th>
-                        <th>Categoria</th>
-                        <th>Preço</th>
-                        {g.descontoVista !== null && <th>À vista (−{dec(g.descontoVista, 1)}%)</th>}
-                        <th>Prazo</th>
-                        <th>Variação</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {g.itens.map((i) => {
-                        const v = variacao(g, i);
-                        return (
-                          <tr key={i.animal + i.categoria}>
-                            <td>
-                              {i.animal}
-                              {sexo(i.animal) && <small className="muted"> · {sexo(i.animal)}</small>}
-                            </td>
-                            <td>{i.categoria}</td>
-                            <td className="num">
-                              {reais(i.preco)}
-                              <small className="muted"> {i.unidade.replace('R$', '')}</small>
-                            </td>
-                            {g.descontoVista !== null && <td className="num">{reais(i.preco * (1 - g.descontoVista / 100))}</td>}
-                            <td>{i.prazo || '—'}</td>
-                            <td className="num">
-                              <Variacao v={v.v} pct={v.pct} unidade="R$ " />
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+            {gruposExibidos(m).map((g) => {
+              const porCabeca = g.titulo === 'Matrizes bovinas';
+              const vista = g.descontoVista !== null;
+              return (
+                <div key={g.titulo} className="mercado-grupo">
+                  <TituloTabela titulo={g.titulo} unidade={porCabeca ? 'R$/cabeça' : 'R$/kg'} />
+                  <div className="tabela-wrap">
+                    <table className={'tabela-mercado tabela-rs' + (vista ? '' : ' sem-vista')}>
+                      <colgroup>
+                        <col className="c-animal" />
+                        <col className="c-categoria" />
+                        <col className="c-preco" />
+                        {vista && <col className="c-vista" />}
+                        <col className="c-prazo" />
+                        <col className="c-var" />
+                      </colgroup>
+                      <thead>
+                        <tr>
+                          <th>Animal</th>
+                          <th>Categoria</th>
+                          <th>Preço</th>
+                          {vista && <th title={`À vista, com ${dec(g.descontoVista!, 1)}% de desconto`}>À vista</th>}
+                          <th>Prazo</th>
+                          <th>Variação</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {g.itens.map((i) => {
+                          const v = variacao(g, i);
+                          return (
+                            <tr key={i.animal + i.categoria}>
+                              <td className="esq">
+                                {frase(i.animal)}
+                                {sexo(i.animal) && <small className="muted"> · {sexo(i.animal)}</small>}
+                              </td>
+                              <td>{frase(i.categoria)}</td>
+                              <td className="num">
+                                <strong>{reais(i.preco)}</strong>
+                              </td>
+                              {vista && <td className="num">{reais(i.preco * (1 - g.descontoVista! / 100))}</td>}
+                              <td>{i.prazo ? frase(i.prazo) : '—'}</td>
+                              <td className="num var">
+                                <Variacao v={v.v} pct={v.pct} />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  {g.nota && <p className="mercado-nota">{g.nota}{vista ? ` (coluna À vista: −${dec(g.descontoVista!, 1)}%, calculada pelo Integrare)` : ''}.</p>}
                 </div>
-                {g.nota && <p className="muted small">{g.nota}{g.descontoVista !== null ? ' (valor à vista calculado pelo Integrare)' : ''}.</p>}
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
         {m && (
-          <p className="muted small">
-            Variação em relação à publicação anterior do Orelhano{d?.anterior ? ` (${dataHora(d.anterior.atualizado)})` : ': aparece a partir da próxima publicação'}. Valores conforme publicados pela fonte, consultada no máximo uma vez por hora.
+          <p className="mercado-nota">
+            Variação em relação à publicação anterior{d?.anterior ? ` (${dataHora(d.anterior.atualizado)})` : ': aparece a partir da próxima publicação'}.
+            <Info rotulo="Sobre as cotações do Orelhano">Valores conforme publicados pelo Orelhano Agronegócios, consultado no máximo uma vez por hora. A variação compara cada categoria com a publicação anterior guardada.</Info>
           </p>
         )}
         <div className="mercado-historico">
-          <h4>Evolução dos preços</h4>
+          <h4>
+            Evolução dos preços
+            <Info rotulo="Sobre a evolução dos preços">
+              Os gráficos de evolução dependem da autorização do Orelhano para guardar o histórico de preços. Até lá, o Integrare guarda só a publicação atual e a anterior (para a variação).
+              {d?.historicoAtivo && ' Com a autorização ativa, cada publicação fica guardada e o gráfico aparece a partir da segunda.'}
+            </Info>
+          </h4>
           {d?.historicoAtivo && pontos.length >= 2 ? (
             <>
               <label className="campo">
@@ -154,13 +219,11 @@ export function MercadoPecuarioRS() {
               <SerieTempoChart titulo={escolhida!.rotulo} formato={(v) => dec(v)} series={[{ id: 'rs', rotulo: escolhida!.rotulo, cor: PALETA[0], pontos }]} />
             </>
           ) : (
-            <p className="muted small">
-              {d?.historicoAtivo ? 'Histórico em formação: o gráfico aparece a partir da segunda publicação guardada.' : 'Os gráficos de evolução dependem da autorização do Orelhano para guardar o histórico de preços. Até lá, o Integrare guarda só a publicação atual e a anterior (para a variação).'}
-            </p>
+            <p className="mercado-nota">{d?.historicoAtivo ? 'Histórico em formação: o gráfico aparece a partir da segunda publicação guardada.' : 'Disponível com a autorização do Orelhano para guardar o histórico.'}</p>
           )}
         </div>
-        <div className="cotacoes-rodape">
-          <span className="muted small">Fonte: Orelhano Agronegócios — reprodução com crédito e link para a fonte.</span>
+        <div className="cotacoes-rodape mercado-rodape">
+          <span>Fonte: Orelhano Agronegócios, reprodução com crédito e link para a fonte.</span>
           <LinkExterno href={ORELHANO}>Acessar Orelhano Agronegócios</LinkExterno>
         </div>
       </div>
@@ -187,34 +250,31 @@ export function BoiGordoBrasil() {
   const v = d?.cepea?.vista;
   const p = d?.cepea?.prazo;
   return (
-    <Panel
-      title="Boi gordo — Brasil"
-      className="mercado-painel"
-      aside={
-        <div className="cotacoes-topo">
-          <LinkExterno href={NA_BOI} rotulo="Boi gordo no Notícias Agrícolas (abre em nova aba)">Notícias Agrícolas</LinkExterno>
-          <BotaoRecolher recolhido={recolhido} alternar={alternar} id="painel-boi-brasil" />
-        </div>
-      }
-    >
+    <Panel title="Boi gordo — Brasil" className="mercado-painel" aside={<BotaoRecolher recolhido={recolhido} alternar={alternar} id="painel-boi-brasil" />}>
       <div id="painel-boi-brasil" hidden={recolhido}>
-        <p className="muted small mercado-sub">Mercado nacional · fonte: Notícias Agrícolas (Cepea/Esalq, Scot Consultoria e Datagro)</p>
+        <p className="mercado-sub">Mercado nacional do boi gordo, em R$ por arroba</p>
         {q.isLoading && <p className="muted small">Carregando cotações…</p>}
         {!d && !q.isLoading && <p className="form-erro">Cotações do boi gordo indisponíveis no momento. Consulte o Notícias Agrícolas.</p>}
         {q.data?.desatualizado && d && <p className="cotacao-atraso small">Sem conexão com a fonte: mostrando a última cotação guardada.</p>}
         {v && (
           <div className="indicador-boi">
-            <div>
-              <span className="muted small">Indicador do Boi Gordo Cepea/Esalq · à vista</span>
-              <span className="indicador-valor"><strong>{v.valor !== null ? reais(v.valor) : '—'}</strong><small className="muted"> R$/@</small> <Variacao v={null} pct={v.variacaoPct} /></span>
+            <div className="indicador-celula">
+              <span className="indicador-rotulo">Indicador do Boi Gordo Cepea/Esalq, à vista</span>
+              <span className="indicador-valor">
+                <strong>{v.valor !== null ? reais(v.valor) : '—'}</strong>
+                <small className="muted"> R$/@</small> <Variacao v={null} pct={v.variacaoPct} />
+              </span>
             </div>
             {p && (
-              <div>
-                <span className="muted small">Média SP a prazo (Cepea/Esalq)</span>
-                <span className="indicador-valor"><strong>{p.valor !== null ? reais(p.valor) : '—'}</strong><small className="muted"> R$/@</small> <Variacao v={null} pct={p.variacaoPct} /></span>
+              <div className="indicador-celula">
+                <span className="indicador-rotulo">Média SP a prazo (Cepea/Esalq)</span>
+                <span className="indicador-valor">
+                  <strong>{p.valor !== null ? reais(p.valor) : '—'}</strong>
+                  <small className="muted"> R$/@</small> <Variacao v={null} pct={p.variacaoPct} />
+                </span>
               </div>
             )}
-            <small className="muted">
+            <small className="indicador-fonte">
               Indicador de {dataHora(v.data)} · fonte original: {d!.cepea!.fonte} ·{' '}
               <a href={d!.cepea!.link} target="_blank" rel="noopener noreferrer">
                 ver no Notícias Agrícolas
@@ -237,15 +297,21 @@ export function BoiGordoBrasil() {
         )}
         {d?.pracas && (
           <div className="mercado-grupo">
-            <h4>
-              Boi e vaca gorda por praça <small className="muted">fonte original: {d.pracas.fonte} · {dataHora(d.pracas.data)}</small>
-            </h4>
+            <TituloTabela titulo="Boi e vaca gorda por praça" detalhe={<>Fonte original: {d.pracas.fonte} · {dataHora(d.pracas.data)}</>} />
             <div className="tabela-wrap">
-              <table className="tabela-mercado">
+              <table className="tabela-mercado tabela-pracas">
+                <colgroup>
+                  <col className="c-uf" />
+                  <col className="c-praca" />
+                  <col className="c-valor" />
+                  <col className="c-valor" />
+                  <col className="c-valor" />
+                  <col className="c-unidade" />
+                </colgroup>
                 <thead>
                   <tr>
                     <th>Estado</th>
-                    <th>Praça</th>
+                    <th className="esq">Praça</th>
                     <th>Boi à vista</th>
                     <th>Boi a prazo</th>
                     <th>Vaca gorda à vista</th>
@@ -256,29 +322,38 @@ export function BoiGordoBrasil() {
                   {filtrar(d.pracas.linhas).map((l) => (
                     <tr key={l.uf + l.praca}>
                       <td>{l.uf || '—'}</td>
-                      <td>{l.praca}</td>
-                      <td className="num">{l.vista !== null ? reais(l.vista) : '—'}</td>
-                      <td className="num">{l.prazo !== null ? reais(l.prazo) : '—'}</td>
-                      <td className="num">{l.vaca !== null ? reais(l.vaca) : '—'}</td>
-                      <td>{l.unidade}</td>
+                      <td className="esq">{l.praca}</td>
+                      <td className="num">{l.vista !== null ? <strong>{reais(l.vista)}</strong> : '—'}</td>
+                      <td className="num">{l.prazo !== null ? <strong>{reais(l.prazo)}</strong> : '—'}</td>
+                      <td className="num">{l.vaca !== null ? <strong>{reais(l.vaca)}</strong> : '—'}</td>
+                      <td className="muted">{l.unidade}</td>
                     </tr>
                   ))}
+                  {!filtrar(d.pracas.linhas).length && (
+                    <tr>
+                      <td colSpan={6} className="muted">Sem praça da Scot Consultoria para os estados escolhidos.</td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
-            {d.pracas.nota && <p className="muted small">{d.pracas.nota}</p>}
+            {d.pracas.nota && <p className="mercado-nota">{d.pracas.nota}</p>}
           </div>
         )}
         {d?.estados && (
           <div className="mercado-grupo">
-            <h4>
-              Indicadores por estado <small className="muted">fonte original: {d.estados.fonte} · {dataHora(d.estados.data)} · R$/@ e variação diária</small>
-            </h4>
+            <TituloTabela titulo="Indicadores por estado" detalhe={<>Fonte original: {d.estados.fonte} · {dataHora(d.estados.data)} · R$/@ e variação diária</>} />
             <div className="tabela-wrap">
-              <table className="tabela-mercado">
+              <table className="tabela-mercado tabela-estados">
+                <colgroup>
+                  <col className="c-estado" />
+                  <col className="c-valor" />
+                  <col className="c-valor" />
+                  <col className="c-valor" />
+                </colgroup>
                 <thead>
                   <tr>
-                    <th>Estado</th>
+                    <th className="esq">Estado</th>
                     <th>Boi gordo</th>
                     <th>Vaca gorda</th>
                     <th>Novilha</th>
@@ -287,10 +362,10 @@ export function BoiGordoBrasil() {
                 <tbody>
                   {filtrar(d.estados.linhas).map((e) => (
                     <tr key={e.uf}>
-                      <td>{e.estado}</td>
+                      <td className="esq">{e.estado}</td>
                       {(['boi', 'vaca', 'novilha'] as const).map((k) => (
                         <td key={k} className="num">
-                          {e[k] !== null ? reais(e[k]!) : '—'} <Variacao v={null} pct={e[`${k}Var`]} />
+                          <PrecoVar preco={e[k]} pct={e[`${k}Var`]} />
                         </td>
                       ))}
                     </tr>
@@ -306,15 +381,20 @@ export function BoiGordoBrasil() {
           </div>
         )}
         <div className="mercado-historico">
-          <h4>Evolução {ufs.length ? 'por estado (Datagro, R$/@)' : 'do indicador Cepea/Esalq (R$/@)'}</h4>
+          <h4>
+            Evolução {ufs.length ? 'por estado (Datagro, R$/@)' : 'do indicador Cepea/Esalq (R$/@)'}
+            <Info rotulo="Sobre a evolução do boi gordo">
+              O Integrare guarda uma cotação por dia; o gráfico aparece a partir do segundo dia. Sem estados escolhidos, mostra o indicador Cepea/Esalq; escolha estados acima para comparar os indicadores da Datagro.
+            </Info>
+          </h4>
           {comGrafico ? (
             <SerieTempoChart titulo="Evolução do boi gordo" formato={(x) => dec(x)} series={series} />
           ) : (
-            <p className="muted small">Histórico em formação: o Integrare guarda uma cotação por dia; o gráfico aparece a partir do segundo dia. Escolha estados acima para comparar.</p>
+            <p className="mercado-nota">Histórico em formação: o gráfico aparece a partir do segundo dia.</p>
           )}
         </div>
-        <div className="cotacoes-rodape">
-          <span className="muted small">Fonte: Notícias Agrícolas — dados gratuitos com crédito e link, atualizados a cada 5 minutos.</span>
+        <div className="cotacoes-rodape mercado-rodape">
+          <span>Fonte: Notícias Agrícolas (Cepea/Esalq, Scot Consultoria e Datagro), dados gratuitos com crédito e link, atualizados a cada 5 minutos.</span>
           <LinkExterno href={NA_BOI}>Acessar Notícias Agrícolas</LinkExterno>
         </div>
       </div>

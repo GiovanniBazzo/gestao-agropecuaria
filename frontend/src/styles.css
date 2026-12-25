@@ -2522,24 +2522,81 @@ td .sem-registro { color: var(--tinta-2, #6B7A70); font-style: italic; font-size
 .serie-tempo svg { display: block; touch-action: pan-y; }
 .serie-tempo-dica { position: absolute; top: 2px; right: 4px; background: rgba(255,255,255,.95); border: 1px solid var(--linha); border-radius: 6px; padding: 3px 8px; font-size: 11.5px; display: flex; flex-direction: column; gap: 1px; pointer-events: none; font-variant-numeric: tabular-nums; }
 .serie-tempo-dica i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
-.mercado-sub { margin: -4px 0 10px; }
-.mercado-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 500px), 1fr)); gap: 14px; }
-.tabela-mercado td, .tabela-mercado th { white-space: nowrap; }
-.mercado-grupo h4, .mercado-historico h4 { margin: 4px 0 6px; font-size: var(--t-sm); }
-.mercado-grupo h4 small { font-weight: 400; }
-.tabela-mercado { width: 100%; font-size: var(--t-sm); }
-.tabela-mercado td.num, .tabela-mercado th:nth-child(n+3) { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* mercado pecuário (V27): tabelas compactas e padronizadas, títulos centralizados, preços em negrito, cabeçalho fixo */
+.mercado-sub { margin: -6px 0 10px; font-size: var(--t-xs); color: var(--tinta-3); }
+.mercado-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 500px), 1fr)); gap: 12px 16px; align-items: start; }
+.mercado-grupo { margin-bottom: 10px; }
+.mercado-grupos .mercado-grupo { margin-bottom: 0; }
+.tabela-titulo { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 5px; }
+.tabela-titulo h4 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--t-base); font-weight: 680; color: var(--tinta); }
+.tabela-titulo small { font-size: 11.5px; color: var(--tinta-3); }
+.unidade-chip { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--nevoa); border: 1px solid var(--linha); font-size: 11.5px; font-weight: 560; color: var(--tinta-2); }
+.mercado-grupo .tabela-wrap { max-height: 360px; overflow: auto; }
+.tabela-mercado { width: 100%; table-layout: fixed; font-size: var(--t-sm); }
+.tabela-mercado th, .tabela-mercado td { height: 34px; padding: 5px 8px; text-align: center; vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: var(--t-sm); }
+.tabela-mercado th { position: sticky; top: 0; z-index: 1; height: 32px; font-size: 12.5px; background: #f6f8f5; }
+.tabela-mercado th.esq, .tabela-mercado td.esq { text-align: left; }
+.tabela-mercado td.num { font-variant-numeric: tabular-nums; }
+.tabela-mercado td strong { font-weight: 680; }
+.tabela-mercado td[colspan] { text-align: left; }
+.tabela-rs { min-width: 500px; }
+.tabela-rs td:first-child, .tabela-rs th:first-child { text-align: left; }
+.tabela-rs .c-animal { width: 23%; }
+.tabela-rs .c-categoria { width: 19%; }
+.tabela-rs .c-preco { width: 16%; }
+.tabela-rs .c-vista { width: 14%; }
+.tabela-rs .c-prazo { width: 13%; }
+.tabela-rs .c-var { width: 15%; }
+.tabela-rs td.var { line-height: 1.15; }
+.tabela-rs td.var .var-celula small { display: block; }
+.tabela-rs th, .tabela-rs td { padding-left: 6px; padding-right: 6px; }
+.tabela-rs.sem-vista .c-animal { width: 27%; }
+.tabela-rs.sem-vista .c-categoria { width: 24%; }
+.tabela-rs.sem-vista .c-preco { width: 19%; }
+.tabela-rs.sem-vista .c-prazo { width: 14%; }
+.tabela-rs.sem-vista .c-var { width: 16%; }
+.tabela-pracas { min-width: 680px; }
+.tabela-pracas .c-uf { width: 10%; }
+.tabela-pracas .c-praca { width: 24%; }
+.tabela-pracas .c-valor { width: 18%; }
+.tabela-pracas .c-unidade { width: 12%; }
+.tabela-estados { min-width: 640px; }
+.tabela-estados .c-estado { width: 28%; }
+.tabela-estados .c-valor { width: 24%; }
+.preco-var { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.preco-var strong { font-size: var(--t-base); }
+.preco-var small, .var-celula small { font-size: 11.5px; }
+.var-celula { white-space: nowrap; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.mercado-nota { margin: 5px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--tinta-3); }
 .mercado-historico { margin-top: 12px; }
+.mercado-historico h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: var(--t-base); font-weight: 680; }
 .mercado-historico .campo { max-width: 460px; margin-bottom: 6px; }
-.indicador-boi { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: baseline; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--r-campo, 10px); background: var(--papel); margin-bottom: 10px; }
-.indicador-boi > div { display: flex; flex-direction: column; }
+.mercado-rodape { margin-top: 10px; padding-top: 8px; font-size: 11.5px; color: var(--tinta-3); }
+/* indicadores Cepea/Esalq: distribuídos por igual e centralizados */
+.indicador-boi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; padding: 10px 12px; border: 1px solid var(--linha); border-radius: var(--r-campo, 10px); background: var(--papel); margin-bottom: 10px; text-align: center; }
+.indicador-celula { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.indicador-rotulo { font-size: var(--t-xs); color: var(--tinta-3); }
 .indicador-boi strong { font-size: 22px; font-variant-numeric: tabular-nums; }
-.indicador-boi > small { flex-basis: 100%; }
-.filtro-ufs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 12px; }
-.filtro-ufs .chip { border: 1px solid var(--linha); background: var(--papel); color: var(--tinta); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: var(--t-xs); cursor: pointer; }
-.filtro-ufs .chip.ativo { background: var(--mata-clara, #28604E); border-color: var(--mata-clara, #28604E); color: #fff; }
 .indicador-valor { white-space: nowrap; }
-.mercado-grupo .tabela-wrap { max-height: 380px; overflow: auto; }
+.indicador-fonte { grid-column: 1 / -1; font-size: 11.5px; color: var(--tinta-3); }
+/* filtro de estados: botões do mesmo tamanho */
+.filtro-ufs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 12px; }
+.filtro-ufs > span { margin-right: 2px; }
+.filtro-ufs .chip { display: inline-flex; align-items: center; justify-content: center; min-width: 42px; height: 28px; padding: 0 10px; border: 1px solid var(--linha); background: var(--papel); color: var(--tinta); border-radius: 999px; font: inherit; font-size: var(--t-xs); font-weight: 560; cursor: pointer; }
+.filtro-ufs .chip:hover { border-color: var(--mata-clara, #28604E); }
+.filtro-ufs .chip.ativo { background: var(--mata-clara, #28604E); border-color: var(--mata-clara, #28604E); color: #fff; }
+/* ícone de informação (ⓘ) com balão */
+.info-dica { position: relative; display: inline-flex; vertical-align: middle; margin-left: 4px; }
+.info-botao { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1.5px solid var(--tinta-3); background: var(--papel); color: var(--tinta-2); font: italic 700 11px/1 Georgia, serif; cursor: pointer; }
+.info-botao:hover, .info-botao[aria-expanded="true"] { border-color: var(--mata-clara, #28604E); color: var(--mata-clara, #28604E); }
+.info-balao { position: absolute; z-index: 30; top: calc(100% + 6px); left: 50%; transform: translateX(-50%); width: min(300px, 80vw); padding: 9px 11px; border-radius: 8px; background: var(--tinta, #16241c); color: #fff; font-size: 12px; font-weight: 400; line-height: 1.45; text-align: left; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+@media (max-width: 600px) { .indicador-boi { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .info-balao { left: auto; right: -8px; transform: none; } }
+/* resumo do lote (V27): preço do kg vivo numa linha só, campos na mesma altura */
+.campos-lote { grid-template-columns: max-content repeat(2, minmax(170px, 220px)); align-items: end; }
+.campos-lote .campo > span { white-space: nowrap; }
+.campos-lote .campo-preco-kg { min-width: 290px; }
+@media (max-width: 640px) { .campos-lote { grid-template-columns: 1fr; } .campos-lote .campo > span { white-space: normal; } .campos-lote .campo-preco-kg { min-width: 0; } }
 
 /* aplicações (V24): produtos com princípio ativo na mesma linha, colunas centralizadas, sem coluna Indicadores */
 .tabela-aplicacoes td.sel, .tabela-aplicacoes th.sel { text-align: center; vertical-align: middle; padding-left: 8px; padding-right: 4px; }

@@ -215,8 +215,8 @@ export function LoteRebanho() {
           ]}
         />
         <p className="muted small">Categorias: {r.categorias.map((c) => `${c.nome} (${c.cabecas})`).join(' · ') || '—'}. O GMD médio usa só os {r.comGmd} animal(is) com duas pesagens ou mais no período.</p>
-        <div className="campos" style={{ marginTop: 8 }}>
-          <label className="campo">
+        <div className="campos campos-lote" style={{ marginTop: 8 }}>
+          <label className="campo campo-preco-kg">
             <span>Preço do kg vivo (R$) para o valor estimado</span>
             <input type="number" min={0} step="any" defaultValue={bruto(lote)} key={lote} onBlur={(e) => salvar(lote, e.target.value)} />
           </label>
